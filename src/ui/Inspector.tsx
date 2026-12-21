@@ -2,11 +2,11 @@ import { ArrowLeft, Check, ChevronRight, ClipboardPaste, Copy, Eye, EyeOff, High
 import { Fragment, useEffect, useRef, useState } from 'react'
 import { runChecks } from '../chart/checks'
 import { readTable } from '../chart/data'
-import { colorOf, entities, formatter, typedNumber } from '../chart/render'
+import { axisEnds, colorOf, drawn, entities, formatter, reach, typedNumber } from '../chart/render'
 import { activeSettings, getAt, PARTS, settingId, type Part } from '../chart/settings'
 import { THEMES } from '../chart/themes'
 import { hasLines, isLine, TYPES, type Spec } from '../chart/types'
-import { edit, openPart, pick, put, styleAll, useChart, useStore } from '../store'
+import { edit, jump, openPart, pick, put, styleAll, useChart, useStore } from '../store'
 import { removeLine, removeNote, toggleEmphasis } from './Canvas'
 import { Thumb } from './Chart'
 import { ColorButton, Field, Segment } from './controls'
@@ -27,7 +27,14 @@ export function Inspector() {
   const { part, flash } = useStore()
   const body = useRef<HTMLDivElement>(null)
 
-  useEffect(() => { body.current?.scrollTo(0, 0) }, [part])
+  const before = useRef(part)
+  useEffect(() => {
+    body.current?.scrollTo(0, 0)
+    // Opening a panel or going back removes the button that was pressed, so focus follows to where it leads.
+    if (before.current !== part && (!document.activeElement || document.activeElement === document.body))
+      document.querySelector<HTMLElement>(part ? '.inspector > header button' : `.inspector [data-part-row="${before.current}"]`)?.focus()
+    before.current = part
+  }, [part])
   useEffect(() => {
     if (!flash) return
     const el = body.current?.querySelector<HTMLElement>(`[data-setting="${flash}"]`)
@@ -73,7 +80,7 @@ function Overview({ spec }: { spec: Spec }) {
   const settings = activeSettings(spec)
   const checks = runChecks(spec).length
   const has = (p: Part) => p === 'series' || p === 'notes' || (p === 'refs' && hasLines(spec.type)) || settings.some((x) => x.part === p)
-  const row = (p: Part) => <button key={p} className="row" onClick={() => openPart(p)}><span>{PARTS[p]}</span><em>{summary(spec, p)}</em><ChevronRight /></button>
+  const row = (p: Part) => <button key={p} data-part-row={p} className="row" onClick={() => openPart(p)}><span>{PARTS[p]}</span><em>{summary(spec, p)}</em><ChevronRight /></button>
   return <>
     <section>
       <h3>Type<em>{peek ?? TYPES.find((t) => t.id === spec.type)!.name}</em></h3>
@@ -93,11 +100,13 @@ function Overview({ spec }: { spec: Spec }) {
       <div className="rows">{row('chart')}</div>
     </section>
     {GROUPS.map((g, i) => <section key={i} className="rows">{g.filter(has).map(row)}</section>)}
-    <section className="rows"><button className="row" onClick={() => openPart('checks')}><span>Suggestions</span><em>{checks || 'None'}</em><ChevronRight /></button></section>
+    <section className="rows"><button className="row" data-part-row="checks" onClick={() => openPart('checks')}><span>Suggestions</span><em>{checks || 'None'}</em><ChevronRight /></button></section>
   </>
 }
 
 function Detail({ spec, part, flash }: { spec: Spec; part: Part; flash: string | null }) {
+  const ends = part === 'values' ? axisEnds(spec, reach(spec, drawn(spec))) : {}
+  const errors: Record<string, string | undefined> = { 'values.values.min': ends.minError, 'values.values.max': ends.maxError }
   return (
     <section className="settings">
       {part === 'series' && <Series spec={spec} />}
@@ -108,8 +117,9 @@ function Detail({ spec, part, flash }: { spec: Spec; part: Part; flash: string |
           {x.group && <h3>{x.group}</h3>}
           <div className="setting" data-setting={settingId(x)} data-wide={['area', 'segment'].includes(x.control.kind) || undefined} data-flash={flash === settingId(x) || undefined}>
             {!(x.control.kind === 'area' && x.label === PARTS[part]) && <span>{x.label}</span>}
-            <Field label={x.label} control={x.control} value={getAt(spec, x.path)} onChange={(v) => put(x.path, v)} />
+            <Field label={x.label} control={x.control} error={errors[settingId(x)]} value={getAt(spec, x.path)} onChange={(v) => put(x.path, v)} />
           </div>
+          {errors[settingId(x)] && <p className="error" role="status">{errors[settingId(x)]}</p>}
         </Fragment>
       ))}
       {part === 'chart' && <Look spec={spec} />}
@@ -122,16 +132,19 @@ function Checks({ spec }: { spec: Spec }) {
   return (
     <section className="settings">
       {checks.length === 0 && <p className="hint">Nothing to fix. The chart has a title, a source, alt text and readable colors.</p>}
-      {checks.map((c) => <div key={c.id} className="check"><p>{c.text}</p><button className="btn" onClick={() => (c.fix ? edit(c.fix.apply) : openPart(c.part))}>{c.fix?.label ?? `Open ${PARTS[c.part].toLowerCase()}`}</button></div>)}
+      {checks.map((c) => <div key={c.id} className="check"><p>{c.text}</p><button className="btn" onClick={() => (c.fix ? edit(c.fix.apply) : c.go ? jump(c.part, c.go.setting) : openPart(c.part))}>{c.fix?.label ?? c.go?.label ?? `Open ${PARTS[c.part].toLowerCase()}`}</button></div>)}
     </section>
   )
 }
 
 function Look({ spec }: { spec: Spec }) {
   const copied = useStore((s) => s.copiedStyle)
+  const sight = useStore((s) => s.sight)
   return <>
     <h3>Palette</h3>
     <div className="palette">{spec.style.palette.map((c, i) => <ColorButton key={i} label={`Palette color ${i + 1}`} value={c} onChange={(v) => put(['style', 'palette'], spec.style.palette.map((x, j) => (j === i ? v : x)))} />)}</div>
+    <span className="hint">See the sheet as</span>
+    <Segment label="See the sheet as" value={sight} options={[{ value: 'normal', label: 'Normal' }, { value: 'blind', label: 'Color blind' }, { value: 'grey', label: 'Grey print' }]} onChange={(v) => useStore.setState({ sight: v })} />
     <h3>Reuse this style</h3>
     <div className="pair">
       <button className="btn" onClick={() => copyStyle(spec)}><Copy />Copy style</button>
@@ -177,7 +190,7 @@ function Notes({ spec }: { spec: Spec }) {
     {spec.notes.length === 0 && <p className="hint">Point out what matters, then drag the note into place</p>}
     {spec.notes.map((n, i) => (
       <div className="note" key={n.id}>
-        <textarea className="field" rows={2} aria-label={`Note ${i + 1}`} value={n.text} placeholder="New note" onFocus={() => pick('note:' + n.id)}
+        <textarea className="field" rows={2} aria-label={`Note ${i + 1}`} value={n.text} placeholder="New note" autoFocus={n.text === ''} onFocus={() => pick('note:' + n.id)}
           onChange={(e) => edit((s) => ({ ...s, notes: s.notes.map((x) => (x.id === n.id ? { ...x, text: e.target.value } : x)) }), 'note' + n.id)} />
         <button className="icon" aria-label={`Delete note ${i + 1}`} onClick={() => removeNote(n.id)}><Trash2 /></button>
       </div>

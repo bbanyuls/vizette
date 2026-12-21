@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import { runChecks } from './checks'
-import { parseText, readTable, suggestTypes } from './data'
-import { render } from './render'
+import { parseText, readPaste, readTable, readUnit, suggestTypes, timesOf } from './data'
+import { axisEnds, colorOf, formatter, render } from './render'
 import { newSpec, readSpec } from './themes'
 import { toPage } from './page'
-import { TYPES } from './types'
+import { TYPES, type Spec } from './types'
 
 const values = (csv: string) => readTable(parseText(csv)).series.map((s) => s.values)
 
@@ -17,6 +17,31 @@ describe('reading pasted tables', () => {
   })
   it('handles currency, percent, minus signs and gaps', () => {
     expect(values('a\tb\nx\t€ 12\ny\t−3%\nz\t')).toEqual([[12, -3, null]])
+  })
+  it('reads bracketed negatives from accounting tables', () => {
+    expect(values('a\tb\nx\t(230,000)\ny\t5')).toEqual([[-230000, 5]])
+  })
+  it('keeps the first row when it holds data instead of names', () => {
+    expect(readPaste('Madrid,3\nParis,5')).toMatchObject({ named: true, total: 2, table: [['', 'Value'], ['Madrid', '3'], ['Paris', '5']] })
+    expect(readPaste('City,2015,2025\nMadrid,3,4').named).toBe(false)
+    expect(readPaste('City,Visits\nMadrid,3').named).toBe(false)
+  })
+  it('finds a unit only when every number has it', () => {
+    expect(readUnit(parseText('a\tb\nx\t12%\ny\t3 %'))).toMatchObject({ prefix: '' })
+    expect(readUnit(parseText('a\tb\nx\t12%\ny\t3%'))).toEqual({ prefix: '', suffix: '%' })
+    expect(readUnit(parseText('a\tb\nx\t€1,200\ny\t-€3'))).toEqual({ prefix: '€', suffix: '' })
+    expect(readUnit(parseText('a\tb\nx\t€12\ny\t3'))).toEqual({ prefix: '', suffix: '' })
+  })
+  it('reads dates in common spellings and rejects lookalikes', () => {
+    const day = (s: string) => new Date(s).getTime()
+    expect(timesOf(['1 Jan 2024', '30 Mar 2024'])).toEqual([day('2024-01-01'), day('2024-03-30')])
+    expect(timesOf(['13/02/2024', '01/03/2024'])).toEqual([day('2024-02-13'), day('2024-03-01')])
+    expect(timesOf(['02/13/2024', '03/01/2024'])).toEqual([day('2024-02-13'), day('2024-03-01')])
+    expect(timesOf(['Q1 2024', 'Q3 2024'])).toEqual([day('2024-01-01'), day('2024-07-01')])
+    const winter = timesOf(['Nov', 'Dec', 'Jan'])!
+    expect(winter[2]).toBeGreaterThan(winter[1])
+    expect(timesOf(['Margaret', 'Julian'])).toBeNull()
+    expect(timesOf(['2020', '2020'])).toBeNull()
   })
   it('ignores text columns and keeps duplicate names apart', () => {
     const d = readTable(parseText('a,note,v,v\nx,hello,1,2\ny,there,3,4'))
@@ -97,4 +122,68 @@ it('published pages escape data inside the script-free table and hold no remote 
   const page = toPage(newSpec({ title: '</title><script>bad()</script>', table: [['a', '<img src=x>'], ['</script><b>', '1']] }), 'data:font/woff2;base64,AA')
   expect(page).not.toMatch(/bad\(\)<\/script>|<img|<\/script><b>/)
   expect(page.replaceAll('http://www.w3.org/2000/svg', '')).not.toMatch(/https?:/)
+})
+
+describe('charts tell the truth', () => {
+  const chart = (type: Spec['type'], csv: string, patch: Partial<Spec> = {}) => newSpec({ type, table: parseText(csv), ...patch })
+  const words = (s: Spec) => [...render(s).matchAll(/<text[^>]*>([^<]*)</g)].map((m) => m[1])
+  const base = newSpec()
+
+  it('gives a slope no end value when the table has none', () => {
+    const out = words(chart('slope', 'y,Madrid,Paris\n2020,10,12\n2024,,18'))
+    expect(out).toContain('Madrid')
+    expect(out).toContain('Paris 18')
+    expect(out).not.toContain('Madrid 10')
+  })
+  it('never lets an axis end hide data', () => {
+    const cut = chart('bar', 'p,v\nx,61\ny,70', { values: { ...base.values, max: '60' } })
+    expect(render(cut)).toBe(render({ ...cut, values: base.values }))
+    expect(axisEnds(cut, [61, 70]).maxError).toContain('70')
+    expect(axisEnds({ ...cut, values: { ...cut.values, max: 'abc' } }, [61, 70]).maxError).toBeTruthy()
+    expect(axisEnds({ ...cut, values: { ...cut.values, max: '80' } }, [61, 70])).toMatchObject({ max: 80 })
+  })
+  it('writes every axis step differently', () => {
+    const axis = (csv: string, decimals = 'auto') => words(chart('line', csv, { format: { ...base.format, decimals }, legend: 'none' })).filter((t) => /^[\d.]+$/.test(t) && !t.startsWith('20'))
+    for (const t of [axis('y,v\n2020,0.00001\n2021,0.00009'), axis('y,v\n2020,12.1\n2021,13.2', '0')]) {
+      expect(t.length).toBeGreaterThan(2)
+      expect(new Set(t).size).toBe(t.length)
+    }
+  })
+  it('never rounds a value down to zero on its own', () => {
+    expect(formatter(base, [0.00009, 5000])(0.00009)).toBe('0.00009')
+    expect(formatter(base, [200, 100])(200)).toBe('200')
+  })
+  it('spaces dates by when they happened', () => {
+    const at = (spacing: 'auto' | 'even') => /d="M([\d.]+),[\d.]+L([\d.]+),[\d.]+L([\d.]+)/.exec(render(chart('line', 'd,v\n1 Jan,1\n2 Jan,2\n30 Mar,3', { labels: { ...base.labels, spacing } })))!.slice(1).map(Number)
+    const [a, b, c] = at('auto')
+    expect(c - b).toBeGreaterThan((b - a) * 50)
+    const even = at('even')
+    expect(even[2] - even[1]).toBeCloseTo(even[1] - even[0], 0)
+  })
+  it('sizes scatter dots only by the column that was chosen', () => {
+    const s = chart('scatter', 'p,x,y,Size\nA,1,2,10\nB,2,3,-90\nC,3,4,40')
+    const radii = (x: Spec) => [...render(x, { tips: true }).matchAll(/r="([\d.]+)" fill="#/g)].map((m) => +m[1])
+    expect(new Set(radii(s)).size).toBe(1)
+    const sized = { ...s, marks: { ...s.marks, size: 'Size' } }
+    expect(words(sized)).toContain('Size')
+    const [big, small] = radii(sized)
+    expect((big / small) ** 2).toBeCloseTo(4)
+  })
+  it('gives twelve series twelve colours', () => {
+    const s = chart('line', 'y,' + 'abcdefghijkl'.split('').join(',') + '\n2020' + ',1'.repeat(12) + '\n2021' + ',2'.repeat(12))
+    const d = readTable(s.table)
+    expect(new Set(d.series.map((x) => colorOf(s, d, x.name))).size).toBe(12)
+  })
+  it('joins the smallest slices of a crowded donut and says how many', () => {
+    const out = words(chart('donut', 'p,v\n' + Array.from({ length: 40 }, (_, i) => `n${i},${i + 1}`).join('\n')))
+    expect(out.some((t) => t.startsWith('29 others'))).toBe(true)
+  })
+  it('says so when only some rows are drawn', () => {
+    expect(words(chart('bar', 'p,v\na,1\nb,2\nc,3', { marks: { ...base.marks, limit: 2, sort: 'desc' } }))).toEqual(expect.arrayContaining(['c', 'b', 'Showing 2 of 3']))
+  })
+  it('draws one panel per series on the same scale', () => {
+    const out = words(chart('column', 'p,Small,Large\na,1,100\nb,2,90', { panels: true, values: { ...base.values, axis: 'on' } }))
+    expect(out).toEqual(expect.arrayContaining(['Small', 'Large']))
+    expect(out.filter((t) => t === '100').length).toBeGreaterThanOrEqual(2)
+  })
 })

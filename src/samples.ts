@@ -27,7 +27,7 @@ export const samples = (): Spec[] => {
       table: parseText(`Year,Solar,Wind,Hydro\n2020,120,310,180\n2021,190,330,175\n2022,290,345,160\n2023,410,360,190\n2024,560,372,170\n2025,720,390,185`),
     }),
     newSpec({
-      type: 'scatter', title: 'Denser districts own fewer cars', description: 'Each dot is a district, sized by population in thousands', source: SAMPLE_SOURCE,
+      type: 'scatter', marks: { ...base.marks, size: 'Population', trend: true }, title: 'Denser districts own fewer cars', description: 'Each dot is a district, sized by population in thousands', source: SAMPLE_SOURCE,
       table: parseText(`District,People per hectare,Cars per 100 homes,Population\nCentre,212,31,96\nHarbour,168,42,71\nOld Town,190,28,38\nNorth,96,74,120\nWest,64,92,84\nSouth,118,66,105\nHills,31,121,22\nAirport,44,104,31\nUniversity,143,37,49`),
     }),
     newSpec({

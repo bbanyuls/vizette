@@ -120,6 +120,7 @@ main { display: flex; flex-direction: column; min-width: 0; min-height: 0; backg
 .grid input { display: block; width: 100%; height: 32px; padding: 0 12px; border: 0; background: none; outline-offset: -2px; }
 .grid td:hover:not(.index, .add) { background: var(--hover); }
 .grid [data-num] input { text-align: right; }
+.grid th input { min-width: 0; text-overflow: ellipsis; }
 .grid td[data-num] input { font-size: 12px; line-height: 32px; font-variant-numeric: tabular-nums; }
 .grid [data-bad] { background: var(--bad-wash); }
 .grid .index { min-width: 44px; width: 44px; text-align: center; font-size: 12px; line-height: 32px; font-variant-numeric: tabular-nums; color: var(--t3); }
@@ -161,7 +162,7 @@ th:hover .del, tr:hover td .del, .del:focus-visible { opacity: 1; }
 .settings > h3:first-child { margin-top: 0 !important; }
 .setting { display: grid; grid-template-columns: 80px minmax(0, 1fr); align-items: center; gap: 12px; min-height: 32px; border-radius: 8px; }
 .setting > span { color: var(--t2); }
-.setting > .switch { justify-self: end; }
+.setting:has(> .switch) { grid-template-columns: minmax(0, 1fr) auto; }
 .setting[data-wide] { grid-template-columns: minmax(0, 1fr); gap: 4px; }
 .setting[data-wide] + .setting, .setting + .setting[data-wide] { margin-top: 4px; }
 .setting[data-flash] { animation: flash 1.3s var(--ease); }
@@ -269,3 +270,14 @@ textarea.field { resize: vertical; display: block; }
 .web-top { display: flex; align-items: center; justify-content: space-between; gap: 24px; }
 .web-top .segment { width: 184px; flex: none; }
 .dialog-foot > div { display: flex; gap: 8px; align-items: center; }
+
+.error { color: var(--bad); font-size: 12px; line-height: 16px; padding-left: 92px; }
+.sight { position: absolute; top: 0; left: 50%; translate: -50% 0; max-width: calc(100% - 48px); font-weight: 400; }
+.sight svg { color: var(--bad); }
+.paper-svg:focus-visible { outline-offset: 6px; }
+.paper-svg[data-sight=blind] { filter: url(#see-blind); }
+.paper-svg[data-sight=grey] { filter: grayscale(1); }
+.unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.skips button { position: fixed; z-index: 60; top: 12px; left: 12px; height: 32px; padding: 0 12px; border-radius: 8px; background: var(--solid); color: var(--on-solid); font-weight: 500; }
+.skips { position: absolute; }
+.skips button:not(:focus) { clip-path: inset(50%); pointer-events: none; }

@@ -63,3 +63,9 @@ test('a backup restores next to existing charts', async ({ editor, page }, info)
   await page.getByLabel('Backup file').setInputFiles(other)
   await expect(page.locator('.toast')).toHaveText('That file is not a DataHandle backup')
 })
+
+test('units and missing headers are understood when pasting', async ({ editor }) => {
+  await editor.newChart('Madrid\t12%\nParis\t30%\nRome\t9%')
+  await editor.expectChart({ format: { suffix: '%' }, table: [['', 'Value'], ['Madrid', '12%'], ['Paris', '30%'], ['Rome', '9%']] })
+  await expect(editor.sheet.getByText('30%')).toBeVisible()
+})

@@ -48,7 +48,8 @@ export interface Spec {
   /** Names kept in colour while the rest go grey. Empty means no emphasis. */
   highlight: string[]
   values: { axis: Tri; grid: boolean; title: string; min: string; max: string; ticks: number }
-  labels: { show: boolean; title: string; line: boolean }
+  /** `spacing` places dates by when they happened, or evenly. */
+  labels: { show: boolean; title: string; line: boolean; spacing: 'auto' | 'even' }
   format: { locale: string; decimals: string; prefix: string; suffix: string; compact: boolean }
   marks: {
     thickness: number
@@ -61,8 +62,15 @@ export interface Spec {
     fill: number
     hole: number
     dot: number
+    /** How many rows to draw after ordering. Zero draws all. */
+    limit: number
+    /** Column that sets the size of scatter dots. Empty keeps them equal. */
+    size: string
+    trend: boolean
   }
   legend: 'auto' | 'direct' | 'top' | 'none'
+  /** One small chart per series, all on the same scale. */
+  panels: boolean
   notes: Note[]
   lines: RefLine[]
 }
@@ -85,6 +93,7 @@ export const TYPES: { id: ChartType; name: string; words: string }[] = [
 
 /** Types with a value axis that a target or average can be drawn on. */
 export const hasLines = (t: ChartType) => t !== 'donut' && t !== 'slope' && !isShare(t)
+export const canSplit = (t: ChartType) => t === 'bar' || t === 'column' || t === 'line' || t === 'area'
 export const isBar = (t: ChartType) => t.startsWith('bar') || t.startsWith('column')
 export const isFlat = (t: ChartType) => t.startsWith('bar') || t === 'dots'
 export const isStacked = (t: ChartType) => t.endsWith('stacked') || t.endsWith('share')
