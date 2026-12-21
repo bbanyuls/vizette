@@ -33,7 +33,7 @@ export class Editor {
 }
 
 export const test = base.extend<{ editor: Editor }>({
-  editor: async ({ page }, use) => {
+  editor: [async ({ page }, use) => {
     const errors: string[] = []
     page.on('pageerror', (e) => errors.push(e.message))
     page.on('console', (m) => { if (['error', 'warning'].includes(m.type())) errors.push(m.text()) })
@@ -41,6 +41,6 @@ export const test = base.extend<{ editor: Editor }>({
     await page.locator('.paper svg').waitFor()
     await use(new Editor(page))
     expect(errors).toEqual([])
-  },
+  }, { auto: true }],
 })
 export { expect }

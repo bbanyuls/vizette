@@ -2,7 +2,7 @@ import { Menu } from '@base-ui/react/menu'
 import { ChevronRight, Copy, HardDrive, MoreHorizontal, Moon, Plus, Redo2, Search, Sun, Trash2, Undo2 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { isTable, readFile } from '../import'
-import { parseText } from '../chart/data'
+import { MAX_ROWS, readPaste, readTable } from '../chart/data'
 import { copyPng, saveBackup, saveCsv, savePng, saveSvg } from '../export'
 import { add, draft, duplicate, open, pick, redo, remove, restore, undo, useChart, useStore } from '../store'
 import { Canvas, removeLine, removeNote } from './Canvas'
@@ -19,6 +19,7 @@ const typing = (t: EventTarget | null) => !!(t as Element | null)?.closest?.('in
 
 export function App() {
   const [search, setSearch] = useState(false)
+  const origin = useRef<Element | null>(null)
   /** Text waiting in the new chart window, or null when it is closed. */
   const [making, setMaking] = useState<string | null>(null)
   const [web, setWeb] = useState(false)
@@ -27,7 +28,7 @@ export function App() {
   useEffect(() => {
     const keys = (e: KeyboardEvent) => {
       const mod = e.metaKey || e.ctrlKey, k = e.key.toLowerCase()
-      if (mod && k === 'k') { e.preventDefault(); setSearch((v) => !v) }
+      if (mod && k === 'k') { e.preventDefault(); if (!document.querySelector('[cmdk-root]')) origin.current = document.activeElement; setSearch((v) => !v) }
       else if (mod && k === 'z') { e.preventDefault(); if (e.shiftKey) redo(); else undo() }
       else if (e.key === 'Escape' && !typing(e.target)) pick(null)
       else if ((e.key === 'Backspace' || e.key === 'Delete') && !typing(e.target)) {
@@ -38,20 +39,34 @@ export function App() {
     }
     const paste = (e: ClipboardEvent) => {
       if (typing(e.target)) return
-      const table = parseText(e.clipboardData?.getData('text/plain') ?? '')
-      if (isTable(table)) { add(draft(table)); toast('New chart from your clipboard') }
+      const { table, total } = readPaste(e.clipboardData?.getData('text/plain') ?? '')
+      if (!isTable(table)) return
+      if (!readTable(table).series.length) return toast('No column of numbers in what you pasted')
+      add(draft(table))
+      toast(total > MAX_ROWS ? `New chart from the first ${MAX_ROWS.toLocaleString('en-US')} of ${total.toLocaleString('en-US')} rows` : 'New chart from your clipboard')
     }
     window.addEventListener('keydown', keys)
     window.addEventListener('paste', paste)
     return () => { window.removeEventListener('keydown', keys); window.removeEventListener('paste', paste) }
   }, [])
 
+  // Search can open from anywhere, so remember where the keyboard was and go back there.
+  useEffect(() => {
+    if (search) return
+    const back = origin.current
+    const t = setTimeout(() => { if (document.activeElement === document.body && back?.isConnected) (back as HTMLElement).focus() })
+    return () => clearTimeout(t)
+  }, [search])
+
   return (
     <div className="app" data-drop={dropping || undefined}
       onDragOver={(e) => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); setDropping(true) } }}
       onDragLeave={(e) => e.currentTarget.contains(e.relatedTarget as Node) || setDropping(false)}
       onDrop={(e) => { e.preventDefault(); setDropping(false); void readFile(e.dataTransfer.files[0]).then((t) => t && setMaking(t)) }}>
-      <Rail onNew={() => setMaking('')} onSearch={() => setSearch(true)} />
+      <nav className="skips" aria-label="Skip to">
+        {[['Chart', '.paper-svg'], ['Data', '.dock-bar button'], ['Settings', '.inspector button']].map(([name, to]) => <button key={name} onClick={() => document.querySelector<HTMLElement>(to)?.focus()}>Skip to {name.toLowerCase()}</button>)}
+      </nav>
+      <Rail onNew={() => setMaking('')} onSearch={() => { origin.current = document.activeElement; setSearch(true) }} />
       <main><Top onWeb={() => setWeb(true)} /><Canvas /><Dock /></main>
       <Inspector />
       <Palette open={search} onOpen={setSearch} onNew={() => setMaking('')} onWeb={() => setWeb(true)} />

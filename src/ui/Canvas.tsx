@@ -1,9 +1,11 @@
-import { Highlighter, Pencil, Trash2 } from 'lucide-react'
+import { Highlighter, Pencil, Trash2, TriangleAlert } from 'lucide-react'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { runChecks } from '../chart/checks'
 import { readTable } from '../chart/data'
 import { colorOf, render } from '../chart/render'
 import type { Spec } from '../chart/types'
-import { edit, pick, put, useChart, useStore } from '../store'
+import { PARTS, type Part } from '../chart/settings'
+import { edit, mark, openPart, pick, put, rewind, useChart, useStore } from '../store'
 import { ColorButton } from './controls'
 
 type Box = { x: number; y: number; w: number; h: number; point?: boolean }
@@ -34,6 +36,10 @@ export function Canvas() {
   const [hover, setHover] = useState<Box[]>([])
   const [tip, setTip] = useState<{ x: number; y: number; text: string } | null>(null)
   const [editing, setEditing] = useState<string | null>(null)
+  const sight = useStore((s) => s.sight)
+  const last = useRef<string | null>(null)
+  const undoText = useRef<ReturnType<typeof mark>>(null)
+  const warning = useMemo(() => runChecks(spec).find((c) => c.serious), [spec])
   const html = useMemo(() => ({ __html: render(spec, { edit: true }) }), [spec])
   const scale = Math.min(1, (room.w - 112) / spec.width, (room.h - 96) / spec.height)
 
@@ -70,6 +76,28 @@ export function Canvas() {
       ...s, notes: s.notes.map((n) => (n.id === note.id ? { ...n, x: clamp(note.x + dx / spec.width, 0, 0.98), y: clamp(note.y + dy / spec.height, 0.03, 0.99) } : n)),
     }), 'drag' + id))
   }
+  /** Arrow keys walk through the parts of the chart, and move a note once it is picked. */
+  function key(e: React.KeyboardEvent) {
+    if (e.target !== e.currentTarget || e.metaKey || e.ctrlKey || e.altKey) return
+    const dir = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key]
+    if (dir && picked?.startsWith('note:')) {
+      e.preventDefault()
+      const far = e.shiftKey ? 10 : 1
+      return edit((s) => ({ ...s, notes: s.notes.map((n) => ('note:' + n.id === picked ? { ...n, x: clamp(n.x + (dir[0] * far) / s.width, 0, 0.98), y: clamp(n.y + (dir[1] * far) / s.height, 0.03, 0.99) } : n)) }), 'nudge' + picked)
+    }
+    if (dir) {
+      e.preventDefault()
+      const ids = [...new Set([...paper.current!.querySelectorAll('[data-part]')].map((el) => el.getAttribute('data-part')!))].filter((id) => id !== 'chart')
+      const from = ids.indexOf(picked ?? last.current ?? ''), step = dir[0] + dir[1]
+      last.current = ids[from < 0 ? 0 : (from + step + ids.length) % ids.length]
+      return pick(last.current)
+    }
+    if (e.key === 'Enter' && picked) {
+      e.preventDefault()
+      if (EDITABLE.includes(kind)) setEditing(picked)
+      else document.querySelector<HTMLElement>('.quick button, .inspector > header button')?.focus()
+    }
+  }
   function drag(e: React.PointerEvent, move: (dx: number, dy: number) => void) {
     const [x, y] = [e.clientX, e.clientY]
     const on = (m: PointerEvent) => move((m.clientX - x) / scale, (m.clientY - y) / scale)
@@ -104,7 +132,7 @@ export function Canvas() {
   return (
     <div className="desk" ref={area} onPointerDown={(e) => e.target === e.currentTarget && pick(null)}>
       <div className="paper" style={{ width: spec.width * scale, height: spec.height * scale }}>
-        <div ref={paper} className="paper-svg" onPointerDown={down} onPointerMove={over} onPointerLeave={() => { setHover([]); setTip(null) }}
+        <div ref={paper} className="paper-svg" data-sight={sight} tabIndex={0} role="group" aria-roledescription="chart editor" aria-label="Chart. Arrow keys pick a part, Enter changes it" onKeyDown={key} onPointerDown={down} onPointerMove={over} onPointerLeave={() => { setHover([]); setTip(null) }}
           onDoubleClick={() => EDITABLE.includes(kind) && setEditing(picked)} dangerouslySetInnerHTML={html} />
         {hover.map((b, i) => <Mark key={i} box={b} />)}
         {!editing && boxes.map((b, i) => <Mark key={i} box={b} picked />)}
@@ -123,8 +151,8 @@ export function Canvas() {
 
         {edBox && (
           <textarea className="inline-edit" autoFocus aria-label={`Edit ${kind}`} value={textOf(spec, editing)}
-            onFocus={(e) => e.target.select()} onChange={(e) => writeText(editing, e.target.value)} onBlur={() => setEditing(null)}
-            onKeyDown={(e) => { if (e.key === 'Escape' || (e.key === 'Enter' && !e.shiftKey)) { e.preventDefault(); e.stopPropagation(); setEditing(null) } }}
+            onFocus={(e) => { undoText.current = mark(); e.target.select() }} onChange={(e) => writeText(editing, e.target.value)} onBlur={() => setEditing(null)}
+            onKeyDown={(e) => { if (e.key === 'Escape' || (e.key === 'Enter' && !e.shiftKey)) { e.preventDefault(); e.stopPropagation(); if (e.key === 'Escape') rewind(undoText.current!); setEditing(null); paper.current?.focus() } }}
             style={{
               left: edBox.x - 7, top: edBox.y - 7, width: kind === 'note' ? Math.max(200, edBox.w + 40) : (spec.width - size.padding * 2) * scale + 14, height: Math.max(edBox.h, 20) + 16,
               fontFamily: size.font, fontSize: (kind === 'title' ? size.titleSize : size.textSize + 1) * scale, fontWeight: kind === 'title' ? size.titleWeight : 400,
@@ -139,6 +167,10 @@ export function Canvas() {
         <Dimension side="width" />
         <Dimension side="height" />
       </div>
+      <span className="unseen" role="status">{picked && kind !== 'chart' ? [PARTS[({ note: 'notes', ref: 'refs' }[kind] ?? kind) as Part], ['note', 'title', 'description', 'source'].includes(kind) ? textOf(spec, picked) || 'empty' : kind === 'series' ? name : ''].filter(Boolean).join(', ') : ''}</span>
+      <svg width="0" height="0" aria-hidden><filter id="see-blind"><feColorMatrix values="0.367 0.861 -0.228 0 0  0.280 0.673 0.047 0 0  -0.012 0.043 0.969 0 0  0 0 0 1 0" /></filter></svg>
+      {sight !== 'normal' && <button className="btn sight" onClick={() => useStore.setState({ sight: 'normal' })}>{sight === 'blind' ? 'Seen as color blind' : 'Seen as grey print'}, back to normal</button>}
+      {warning && sight === 'normal' && <button className="btn sight" onClick={() => openPart('checks')}><TriangleAlert />{warning.text}</button>}
       {scale < 0.995 && <span className="zoom">{Math.round(scale * 100)}%</span>}
     </div>
   )
