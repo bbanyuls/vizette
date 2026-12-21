@@ -1,0 +1,61 @@
+import schibsted from '@fontsource-variable/schibsted-grotesk/files/schibsted-grotesk-latin-wght-normal.woff2?url'
+import serif from '@fontsource-variable/source-serif-4/files/source-serif-4-latin-wght-normal.woff2?url'
+import sofia from '@fontsource-variable/sofia-sans-condensed/files/sofia-sans-condensed-latin-wght-normal.woff2?url'
+import Papa from 'papaparse'
+import { toPage } from './chart/page'
+import { render } from './chart/render'
+import type { Spec } from './chart/types'
+
+const FILES: Record<string, string> = {
+  'Schibsted Grotesk Variable': schibsted, 'Source Serif 4 Variable': serif, 'Sofia Sans Condensed Variable': sofia,
+}
+
+async function fontData(s: Spec) {
+  const blob = await (await fetch(FILES[s.style.font])).blob()
+  return new Promise<string>((ok, no) => {
+    const r = new FileReader()
+    r.onload = () => ok(r.result as string)
+    r.onerror = () => no(r.error)
+    r.readAsDataURL(new Blob([blob], { type: 'font/woff2' }))
+  })
+}
+
+/** The font travels inside the file, so the chart looks the same anywhere it is opened. */
+export async function toSvg(s: Spec) {
+  const data = await fontData(s)
+  const css = `@font-face{font-family:"${s.style.font}";src:url(${data}) format("woff2");font-weight:100 900}`
+  return render(s).replace('>', `><style>${css}</style>`)
+}
+
+export async function toPng(s: Spec, scale = 2) {
+  const url = URL.createObjectURL(new Blob([await toSvg(s)], { type: 'image/svg+xml' }))
+  try {
+    const img = new Image()
+    img.src = url
+    await img.decode()
+    const c = document.createElement('canvas')
+    c.width = s.width * scale
+    c.height = s.height * scale
+    c.getContext('2d')!.drawImage(img, 0, 0, c.width, c.height)
+    return await new Promise<Blob>((ok, no) => c.toBlob((b) => (b ? ok(b) : no(new Error('PNG failed'))), 'image/png'))
+  } finally { URL.revokeObjectURL(url) }
+}
+
+const fileName = (s: Spec) => (s.title || 'chart').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60) || 'chart'
+
+function save(blob: Blob, name: string) {
+  const a = document.createElement('a')
+  a.href = URL.createObjectURL(blob)
+  a.download = name
+  a.click()
+  setTimeout(() => URL.revokeObjectURL(a.href), 10_000)
+}
+export const savePng = async (s: Spec) => save(await toPng(s), fileName(s) + '.png')
+export const saveSvg = async (s: Spec) => save(new Blob([await toSvg(s)], { type: 'image/svg+xml' }), fileName(s) + '.svg')
+export const saveCsv = async (s: Spec) => save(new Blob(['\ufeff' + Papa.unparse(s.table)], { type: 'text/csv' }), fileName(s) + '.csv')
+export const toHtml = async (s: Spec) => toPage(s, await fontData(s))
+export const saveHtml = async (s: Spec) => save(new Blob([await toHtml(s)], { type: 'text/html' }), fileName(s) + '.html')
+export const embedCode = (s: Spec, html: string) =>
+  `<iframe title="${(s.title || 'Chart').replace(/[&"<>]/g, (c) => `&#${c.charCodeAt(0)};`)}" sandbox="allow-scripts" loading="lazy" style="width:100%;max-width:${s.width}px;height:${s.height}px;border:0" srcdoc="${html.replace(/&/g, '&amp;').replace(/"/g, '&quot;')}"></iframe>`
+export const saveBackup = (charts: Spec[]) => save(new Blob([JSON.stringify({ app: 'datahandle', charts })], { type: 'application/json' }), `datahandle-${new Date().toISOString().slice(0, 10)}.json`)
+export const copyPng = (s: Spec) => navigator.clipboard.write([new ClipboardItem({ 'image/png': toPng(s) })])

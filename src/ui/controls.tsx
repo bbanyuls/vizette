@@ -1,0 +1,90 @@
+import { Popover } from '@base-ui/react/popover'
+import { Select } from '@base-ui/react/select'
+import { Slider } from '@base-ui/react/slider'
+import { Switch } from '@base-ui/react/switch'
+import { Check, ChevronDown } from 'lucide-react'
+import { useId, useState, type ReactNode } from 'react'
+import { HexColorInput, HexColorPicker } from 'react-colorful'
+import type { Control } from '../chart/settings'
+import { useChart } from '../store'
+
+interface Props { label: string; value: any; onChange: (v: any) => void }
+
+export function ColorButton({ label, value, onChange, children, className = 'swatch' }: Props & { children?: ReactNode; className?: string }) {
+  const palette = useChart().style.palette
+  return (
+    <Popover.Root>
+      <Popover.Trigger className={className} aria-label={`${label}, ${value}`} style={{ '--c': value } as React.CSSProperties}>{children}</Popover.Trigger>
+      <Popover.Portal>
+        <Popover.Positioner sideOffset={8} className="layer">
+          <Popover.Popup className="popup picker">
+            <HexColorPicker color={value} onChange={onChange} />
+            <div className="picker-row">{palette.map((c) => <button key={c} className="swatch" style={{ '--c': c } as React.CSSProperties} aria-label={`Use ${c}`} onClick={() => onChange(c)} />)}</div>
+            <HexColorInput prefixed color={value} onChange={(c) => /^#[0-9a-f]{6}$/i.test(c) && onChange(c)} className="field" aria-label="Hex color" />
+          </Popover.Popup>
+        </Popover.Positioner>
+      </Popover.Portal>
+    </Popover.Root>
+  )
+}
+
+export function Segment({ label, value, onChange, options }: Props & { options: { value: string; label: string }[] }) {
+  const name = useId()
+  return (
+    <div className="segment" role="radiogroup" aria-label={label}>
+      {options.map((o) => (
+        <label key={o.value}><input type="radio" name={name} checked={String(value) === o.value} onChange={() => onChange(typeof value === 'number' ? Number(o.value) : o.value)} /><span>{o.label}</span></label>
+      ))}
+    </div>
+  )
+}
+
+function Pick({ label, value, onChange, options }: Props & { options: { value: string; label: string }[] }) {
+  return (
+    <Select.Root items={options} value={value} onValueChange={(v) => v && onChange(v)}>
+      <Select.Trigger className="field select" aria-label={label}><Select.Value /><ChevronDown /></Select.Trigger>
+      <Select.Portal>
+        <Select.Positioner sideOffset={4} className="layer" alignItemWithTrigger={false}>
+          <Select.Popup className="popup menu">
+            {options.map((o) => (
+              <Select.Item key={o.value} value={o.value} className="menu-item"><Select.ItemText>{o.label}</Select.ItemText><Select.ItemIndicator><Check /></Select.ItemIndicator></Select.Item>
+            ))}
+          </Select.Popup>
+        </Select.Positioner>
+      </Select.Portal>
+    </Select.Root>
+  )
+}
+
+function Range({ label, value, onChange, min, max, step = 1, unit = '' }: Props & { min: number; max: number; step?: number; unit?: string }) {
+  const [draft, setDraft] = useState<string | null>(null)
+  const done = () => {
+    const n = parseFloat(draft ?? '')
+    if (Number.isFinite(n)) onChange(Math.min(max, Math.max(min, n)))
+    setDraft(null)
+  }
+  return (
+    <div className="range">
+      <Slider.Root value={value} min={min} max={max} step={step} onValueChange={(v) => onChange(v)}>
+        <Slider.Control className="slider">
+          <Slider.Track className="slider-track"><Slider.Indicator className="slider-fill" /><Slider.Thumb className="slider-thumb" aria-label={label} /></Slider.Track>
+        </Slider.Control>
+      </Slider.Root>
+      <span className="range-num">
+        <input aria-label={`${label} value`} title={unit} value={draft ?? value} inputMode="decimal" onChange={(e) => setDraft(e.target.value)} onBlur={done} onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()} />
+      </span>
+    </div>
+  )
+}
+
+export function Field({ control, ...p }: Props & { control: Control }) {
+  switch (control.kind) {
+    case 'switch': return <Switch.Root className="switch" checked={p.value} onCheckedChange={p.onChange} aria-label={p.label}><Switch.Thumb className="switch-thumb" /></Switch.Root>
+    case 'text': return <input className="field" aria-label={p.label} value={p.value} placeholder={control.placeholder} onChange={(e) => p.onChange(e.target.value)} />
+    case 'area': return <textarea className="field" rows={3} aria-label={p.label} value={p.value} placeholder={control.placeholder} onChange={(e) => p.onChange(e.target.value)} />
+    case 'slider': return <Range {...p} {...control} />
+    case 'segment': return <Segment {...p} options={control.options} />
+    case 'select': return <Pick {...p} options={control.options} />
+    case 'color': return <ColorButton {...p} className="color"><i /><span>{String(p.value).slice(1)}</span></ColorButton>
+  }
+}

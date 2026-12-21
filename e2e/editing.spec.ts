@@ -1,0 +1,89 @@
+import { expect, test } from './fixtures'
+
+test('emphasize a line from the sheet, then undo', async ({ editor, page }) => {
+  await editor.sheet.locator('text', { hasText: /^Centre$/ }).click()
+  await page.locator('.quick').getByText('Emphasize').click()
+  await editor.expectChart({ highlight: ['Harbour', 'Centre'] })
+  await page.keyboard.press('ControlOrMeta+z')
+  await editor.expectChart({ highlight: ['Harbour'] })
+})
+
+test('rewriting the title is one undo step', async ({ editor, page }) => {
+  await editor.sheet.locator('[data-part=title]').dblclick()
+  await page.keyboard.type('Bikes win')
+  await page.keyboard.press('Enter')
+  await editor.expectChart({ title: 'Bikes win' })
+  await page.keyboard.press('ControlOrMeta+z')
+  await editor.expectChart({ title: 'Cycling took off in the Harbour district' })
+})
+
+test('search jumps to a setting', async ({ editor, page }) => {
+  await page.keyboard.press('ControlOrMeta+k')
+  await page.keyboard.type('decimal')
+  await page.keyboard.press('Enter')
+  await editor.panel.getByRole('radio', { name: '1', exact: true }).check()
+  await editor.expectChart({ format: { decimals: '1' } })
+})
+
+test('drag a note, then delete it with the keyboard', async ({ editor, page }) => {
+  await editor.openPart('Notes')
+  await page.getByRole('button', { name: 'Add a note' }).click()
+  await page.getByLabel('Note 1', { exact: true }).fill('New lanes open')
+  const box = (await editor.sheet.locator('[data-part^="note:"]').boundingBox())!
+  await page.mouse.move(box.x + 20, box.y + 8)
+  await page.mouse.down()
+  await page.mouse.move(box.x - 60, box.y - 50, { steps: 5 })
+  await page.mouse.up()
+  const moved = (await editor.sheet.locator('[data-part^="note:"]').boundingBox())!
+  expect(moved.x).toBeLessThan(box.x - 50)
+  await page.keyboard.press('Delete')
+  await editor.expectChart({ notes: [] })
+})
+
+test('target lines are added and removed', async ({ editor, page }) => {
+  await editor.openPart('Target lines')
+  await page.getByRole('button', { name: 'Target', exact: true }).click()
+  await page.keyboard.type('20')
+  await page.getByLabel('Name of line 1').fill('City goal')
+  await editor.sheet.locator('text', { hasText: 'City goal 20%' }).click()
+  await page.locator('.quick').getByText('Delete line').click()
+  await editor.expectChart({ lines: [] })
+})
+
+test('editing data keeps styling when a column is renamed', async ({ editor, page }) => {
+  await page.locator('[data-cell="0-1"]').fill('Port')
+  await editor.expectChart({ highlight: ['Port'] })
+  await page.locator('[data-cell="9-1"]').press('Enter')
+  await expect(page.locator('[data-cell="10-1"]')).toBeFocused()
+})
+
+test('resize by dragging the edge and by typing', async ({ editor, page }) => {
+  const grip = (await page.locator('.grip.e').boundingBox())!
+  await page.mouse.move(grip.x + 6, grip.y + 100)
+  await page.mouse.down()
+  await page.mouse.move(grip.x - 54, grip.y + 100, { steps: 4 })
+  await page.mouse.up()
+  await editor.expectChart({ width: 600 })
+  await page.getByLabel('Sheet width in pixels').fill('640')
+  await page.keyboard.press('Enter')
+  await editor.expectChart({ width: 640 })
+})
+
+test('one style on every chart, undone in one step', async ({ editor, page }) => {
+  await page.locator('.themes').getByText('Journal').click()
+  await editor.openPart('Style')
+  await page.getByRole('button', { name: 'Use on all charts' }).click()
+  const backgrounds = async () => new Set((await editor.saved())?.charts.map((c) => c.style.background)).size
+  await expect.poll(backgrounds).toBe(1)
+  await page.keyboard.press('ControlOrMeta+z')
+  await expect.poll(backgrounds).toBeGreaterThan(1)
+})
+
+test('a deleted chart comes back with undo', async ({ editor, page }) => {
+  await editor.charts.first().hover()
+  await page.locator('.rail .more').first().click()
+  await page.getByRole('menuitem', { name: 'Delete' }).click()
+  await expect(editor.charts).toHaveCount(5)
+  await page.keyboard.press('ControlOrMeta+z')
+  await expect(editor.charts).toHaveCount(6)
+})

@@ -1,0 +1,75 @@
+import { TYPES, type Spec, type Style } from './types'
+
+export const FONTS = [
+  { value: 'Schibsted Grotesk Variable', label: 'Schibsted Grotesk' },
+  { value: 'Source Serif 4 Variable', label: 'Source Serif' },
+  { value: 'Sofia Sans Condensed Variable', label: 'Sofia Condensed' },
+]
+
+const base = { titleSize: 24, titleWeight: 600, textSize: 13, padding: 28 }
+
+/** Categorical palettes are checked for colour-blind separation between neighbours. */
+export const THEMES: { id: string; name: string; style: Style }[] = [
+  { id: 'paper', name: 'Paper', style: { ...base, font: FONTS[0].value, background: '#ffffff', text: '#171717', muted: '#666669', grid: '#e8e8ea', palette: ['#0b84a5', '#f0703a', '#6a4ce2', '#e0a100', '#e4619b', '#1f8a4c', '#2f5fd0', '#c43d3d'] } },
+  { id: 'journal', name: 'Journal', style: { ...base, titleSize: 28, titleWeight: 500, textSize: 14, font: FONTS[1].value, background: '#f3f6f4', text: '#1b2420', muted: '#5b6962', grid: '#d9e0dc', palette: ['#1a5f96', '#d1572f', '#2b9a82', '#d9a02b', '#8a4fa3', '#5f8f2e', '#d9709a', '#a33a3a'] } },
+  { id: 'graphite', name: 'Graphite', style: { ...base, font: FONTS[0].value, background: '#191919', text: '#efefef', muted: '#a1a1a6', grid: '#303032', palette: ['#338ced', '#e76624', '#00a888', '#d28e05', '#e24d8b', '#0aac23', '#9887ef', '#eb6263'] } },
+  { id: 'condensed', name: 'Condensed', style: { ...base, titleSize: 32, textSize: 15, font: FONTS[2].value, background: '#ffffff', text: '#171717', muted: '#666669', grid: '#e8e8ea', palette: ['#c2321f', '#1c5fb8', '#0b7a4b', '#8a2f8f', '#a35a00', '#4a55d6', '#b81d62'] } },
+]
+
+export function newSpec(patch: Partial<Spec> = {}): Spec {
+  return {
+    id: crypto.randomUUID(), type: 'bar', title: '', description: '', source: '', alt: '',
+    table: [['', 'Value'], ['', '']], width: 720, height: 460,
+    style: structuredClone(THEMES[0].style), series: {}, highlight: [],
+    values: { axis: 'auto', grid: true, title: '', min: '', max: '', ticks: 5 },
+    labels: { show: true, title: '', line: true },
+    format: { locale: 'en-US', decimals: 'auto', prefix: '', suffix: '', compact: false },
+    marks: { thickness: 68, radius: 3, sort: 'none', numbers: 'auto', line: 2.5, curve: 'straight', points: false, fill: 14, hole: 58, dot: 6 },
+    legend: 'auto', notes: [], lines: [], ...patch,
+  }
+}
+
+const HEX = /^#[0-9a-f]{6}$/i
+const CHOICES: Record<string, unknown[]> = {
+  type: TYPES.map((t) => t.id), font: FONTS.map((f) => f.value), locale: ['en-US', 'es-ES', 'fr-FR', 'de-CH'],
+  curve: ['straight', 'smooth', 'step'], sort: ['none', 'desc', 'asc'], numbers: ['auto', 'on', 'off'], axis: ['auto', 'on', 'off'],
+  legend: ['auto', 'direct', 'top', 'none'], decimals: ['auto', '0', '1', '2'],
+}
+const isObj = (v: unknown): v is Record<string, any> => typeof v === 'object' && v !== null && !Array.isArray(v)
+
+/** Keep only values that match the shape of the defaults. */
+function fit<T>(base: T, raw: unknown): T {
+  if (!isObj(base) || !isObj(raw)) return base
+  return Object.fromEntries(Object.entries(base).map(([k, d]) => {
+    const v = raw[k]
+    if (isObj(d)) return [k, fit(d, v)]
+    const ok = !Array.isArray(d) && typeof v === typeof d && (typeof v !== 'number' || Number.isFinite(v))
+      && (!CHOICES[k] || CHOICES[k].includes(v)) && !(typeof d === 'string' && HEX.test(d) && !HEX.test(v))
+    return [k, ok ? v : d]
+  })) as T
+}
+const list = <T,>(v: unknown, read: (x: Record<string, any>) => T): T[] => (Array.isArray(v) ? v.filter(isObj).map(read) : [])
+const str = (v: unknown) => (typeof v === 'string' ? v : '')
+const num = (v: unknown, d: number) => (typeof v === 'number' && Number.isFinite(v) ? v : d)
+
+/** Read a chart saved by an older version or restored from a file. Null when it is not a chart. */
+export function readSpec(raw: unknown): Spec | null {
+  if (!isObj(raw) || !Array.isArray(raw.table) || !raw.table.length || !raw.table.every(Array.isArray)) return null
+  const wide = Math.max(...raw.table.map((r: unknown[]) => r.length))
+  if (!wide) return null
+  const spec = fit(newSpec(), raw)
+  const palette = Array.isArray(raw.style?.palette) ? raw.style.palette.filter((c: unknown) => typeof c === 'string' && HEX.test(c)) : []
+  return {
+    ...spec,
+    width: Math.min(1400, Math.max(320, spec.width)), height: Math.min(1200, Math.max(240, spec.height)),
+    table: raw.table.map((r: unknown[]) => Array.from({ length: wide }, (_, i) => String(r[i] ?? ''))),
+    style: { ...spec.style, palette: palette.length ? palette : spec.style.palette },
+    series: isObj(raw.series) ? Object.fromEntries(Object.entries(raw.series).filter(([, v]) => isObj(v)).map(([k, v]) => [k, {
+      ...(HEX.test(v.color) && { color: v.color }), ...(typeof v.width === 'number' && { width: num(v.width, 2.5) }),
+      ...(['solid', 'dashed', 'dotted'].includes(v.dash) && { dash: v.dash }), ...(v.hidden === true && { hidden: true }),
+    }])) : {},
+    highlight: Array.isArray(raw.highlight) ? raw.highlight.filter((h: unknown) => typeof h === 'string') : [],
+    notes: list(raw.notes, (n) => ({ id: str(n.id) || crypto.randomUUID(), text: str(n.text), x: num(n.x, 0.4), y: num(n.y, 0.45) })),
+    lines: list(raw.lines, (n) => ({ id: str(n.id) || crypto.randomUUID(), value: str(n.value), label: str(n.label) })),
+  }
+}
