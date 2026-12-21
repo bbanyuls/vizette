@@ -7,46 +7,67 @@ export interface Data {
   series: { name: string; col: number; values: (number | null)[] }[]
 }
 
-const strip = (s: string) => {
-  const c = s.replace(/[\s\u00a0\u202f%€$£¥'’]/g, '').replace('−', '-')
+export type Mark = '.' | ','
+
+const FACTORS: Record<string, number> = { k: 1e3, K: 1e3, M: 1e6, mn: 1e6, mln: 1e6, bn: 1e9, B: 1e9, tn: 1e12 }
+interface Parts { digits: string; power: number; unit: string; money: string }
+
+/** A cell taken apart: digits, a power of ten, and the unit around it. Null when it is not a number. */
+function parts(raw: string): Parts | null {
+  const money = /[€$£¥]/.exec(raw)?.[0] ?? ''
+  let c = raw.replace(/[\s\u00a0\u202f€$£¥'’]/g, '').replace('−', '-')
   // Accounting tables write negatives in brackets.
-  return /^\([\d.,]+\)$/.test(c) ? '-' + c.slice(1, -1) : c
+  if (/^\([\d.,]+%?\)$/.test(c)) c = '-' + c.slice(1, -1)
+  const m = /^([-+]?[\d.,]*\d[\d.,]*?)(?:e([-+]?\d+))?(%|[a-zµ°²³/]{0,8})$/i.exec(c)
+  if (!m || month(m[3].toLowerCase()) >= 0) return null
+  const [, digits, e, word] = m
+  const factor = FACTORS[word] ?? (money && word === 'm' ? 1e6 : 0)
+  return { digits, power: (e ? +e : 0) + (factor ? Math.log10(factor) : 0), unit: factor ? '' : word, money }
 }
-const numeric = (s: string) => /^[-+]?[\d.,]*\d[\d.,]*$/.test(s)
 
 /** Work out whether "1.234,5" or "1,234.5" is in use from all cells together. */
-export function decimalMark(cells: string[]): '.' | ',' {
+export function decimalMark(cells: string[]): Mark {
+  let dotted = 0, whole = 0
   for (const raw of cells) {
-    const c = strip(raw)
-    if (!numeric(c)) continue
+    const c = parts(raw)?.digits
+    if (!c) continue
     const dot = c.lastIndexOf('.'), comma = c.lastIndexOf(',')
     if (dot >= 0 && comma >= 0) return dot > comma ? '.' : ','
     const mark = dot >= 0 ? '.' : comma >= 0 ? ',' : null
-    if (!mark) continue
-    const parts = c.split(mark)
-    if (parts.length > 2) return mark === '.' ? ',' : '.'
-    if (parts[1].length !== 3) return mark
+    if (!mark) { whole++; continue }
+    const groups = c.split(mark)
+    if (groups.length > 2) return mark === '.' ? ',' : '.'
+    if (groups[1].length !== 3 || /^[-+]?0?$/.test(groups[0]) || groups[0].replace(/^[-+]/, '').length > 3) return mark
+    if (mark === '.') dotted++
   }
-  return '.'
+  // 1.234 beside 950 is a thousand. When every number has three digits after the dot, they are decimals.
+  return dotted && whole ? ',' : '.'
 }
 
-export function toNumber(raw: string, mark: '.' | ','): number | null {
-  const c = strip(raw)
-  if (!numeric(c)) return null
-  const n = Number(mark === '.' ? c.replaceAll(',', '') : c.replaceAll('.', '').replace(',', '.'))
+/** A number such as 1.234 that could be read either way, when nothing in the table settles it. */
+export function unclear(table: string[][]): string | null {
+  const cells = table.slice(1).flatMap((r) => r.slice(1)).filter((c) => /[.,]/.test(parts(c)?.digits ?? ''))
+  return cells.length > 0 && cells.every((c) => /^[-+]?[1-9]\d{0,2}\.\d{3}$/.test(parts(c)!.digits)) ? cells[0].trim() : null
+}
+
+export function toNumber(raw: string, mark: Mark): number | null {
+  const p = parts(raw)
+  if (!p) return null
+  const plain = mark === '.' ? p.digits.replaceAll(',', '') : p.digits.replaceAll('.', '').replace(',', '.')
+  const n = Number(p.power ? `${plain}e${p.power}` : plain)
   return Number.isFinite(n) ? n : null
 }
 
-export function readTable(table: string[][]): Data {
+export function readTable(table: string[][], told: Mark | 'auto' = 'auto'): Data {
   const [head = [], ...rows] = table
   const body = rows.filter((r) => r.some((c) => c.trim()))
-  const mark = decimalMark(body.flatMap((r) => r.slice(1)))
+  const mark = told === 'auto' ? decimalMark(body.flatMap((r) => r.slice(1))) : told
   const seen = new Set<string>()
   const series: Data['series'] = []
   for (let col = 1; col < head.length; col++) {
     const cells = body.map((r) => r[col] ?? '')
     const values = cells.map((c) => toNumber(c, mark))
-    const filled = cells.filter((c) => c.trim()).length
+    const filled = cells.filter((c) => !isBlank(c)).length
     if (!filled || values.filter((v) => v !== null).length < filled / 2) continue
     let name = head[col].trim() || `Column ${col + 1}`
     while (seen.has(name)) name += ' (2)'
@@ -54,6 +75,17 @@ export function readTable(table: string[][]): Data {
     series.push({ name, col, values })
   }
   return { cats: body.map((r) => (r[0] ?? '').trim()), series }
+}
+/** The numbers of a chart, read the way its table is written. */
+export const dataOf = (s: { table: string[][]; mark: Mark | 'auto' }) => readTable(s.table, s.mark)
+
+/** Empty, or one of the usual ways to write "no value". */
+export const isBlank = (c: string) => /^([-–—.…]*|n\/?a|null|nan|none|#n\/a)$/i.test(c.trim())
+
+/** Cells that look like they should count but cannot be read, such as "about 12". */
+export function unread(s: { table: string[][]; mark: Mark | 'auto' }): string[] {
+  const cols = dataOf(s).series.map((x) => x.col)
+  return s.table.slice(1).flatMap((r) => cols.map((c) => r[c] ?? '')).filter((c) => !isBlank(c) && toNumber(c, '.') === null)
 }
 
 export function parseText(text: string): string[][] {
@@ -68,26 +100,31 @@ export const MAX_ROWS = 2000
 
 /** Pasted or imported text as a table with a header row, no longer than a chart can use. */
 export function readPaste(text: string): { table: string[][]; total: number; named: boolean } {
-  const all = parseText(text)
+  const rows = parseText(text)
+  // Skip titles and empty rows above the table: only their first cell is filled.
+  const lone = (row: string[]) => row.slice(1).every((c) => !c.trim())
+  const top = rows[0]?.length > 1 ? rows.findIndex((row) => !lone(row)) : 0
+  const all = square(rows.slice(Math.max(0, top)))
   const mark = decimalMark(all.flatMap((r) => r.slice(1)))
   const head = (all[0] ?? []).slice(1)
   const year = (c: string) => /^(1\d|20|21)\d\d$/.test(c.trim())
   // Numbers over numbers are data, not names. Years are the exception: they often head columns.
-  const bare = head.length > 0 && head.every((c) => toNumber(c, mark) !== null) && !head.every(year)
+  const bare = head.length > 0 && head.every((c) => toNumber(c, mark) !== null && !/[a-z]/i.test(c)) && !head.every(year)
   const table = bare ? [['', ...head.map((_, i) => (head.length === 1 ? 'Value' : `Series ${i + 1}`))], ...all] : all
   return { table: table.slice(0, MAX_ROWS + 1), total: Math.max(0, table.length - 1), named: bare }
 }
 
-/** The symbol every number in the table carries, such as € or %. */
-export function readUnit(table: string[][]): { prefix: string; suffix: string } {
-  const none = { prefix: '', suffix: '' }
+/** The unit every number in the table carries, such as €, % or kg, and whether they come shortened. */
+export function readUnit(table: string[][]): { prefix: string; suffix: string; compact: boolean } {
   const cols = readTable(table).series.map((x) => x.col)
-  const cells = table.slice(1).flatMap((r) => cols.map((c) => r[c].trim())).filter((c) => /\d/.test(c))
-  const units = new Set(cells.map((c) => {
-    const [, before, after] = /^[-−+(]?\s*([€$£¥]?)[^€$£¥%]*?(\s?[€$£¥%])?\)?$/.exec(c) ?? []
-    return JSON.stringify({ prefix: before ?? '', suffix: (after ?? '').replace(/\s/, '\u00a0') })
-  }))
-  return units.size === 1 ? JSON.parse([...units][0]) : none
+  const cells = table.slice(1).flatMap((r) => cols.map((c) => r[c])).filter((c) => !isBlank(c))
+  const read = cells.map((c) => {
+    const p = parts(c)
+    const after = p?.money ? c.search(/[€$£¥]/) > c.search(/\d/) : false
+    return p && { prefix: after ? '' : p.money, suffix: p.unit === '%' ? '%' : after || p.unit ? '\u00a0' + (after ? p.money : p.unit) : '', short: /\d\s*(k|m|mn|mln|bn|b|tn)\s*[€$£¥]?$/i.test(c) && !p.unit }
+  }).filter((x) => x !== null)
+  const same = new Set(read.map((x) => x.prefix + '|' + x.suffix)).size === 1
+  return { prefix: same ? read[0].prefix : '', suffix: same ? read[0].suffix : '', compact: read.length > 0 && read.every((x) => x.short) }
 }
 
 export function square(rows: string[][]): string[][] {
@@ -129,6 +166,20 @@ function moments(cats: string[]): number[] | null {
   const dayFirst = !cats.some((c) => +(/^\d{1,2}[-/.](\d{1,2})[-/.]/.exec(c.trim())?.[1] ?? 0) > 12)
   const out = cats.map((c) => moment(c, dayFirst))
   return out.length > 1 && out.every((t) => t !== null) ? out as number[] : null
+}
+/** A date label written another way, or null when it has no date in it. */
+export function writeDates(cats: string[], as: 'year' | 'month' | 'day' | 'full', locale: string): string[] | null {
+  const ts = moments(cats)
+  if (!ts) return null
+  const parts: Record<string, Intl.DateTimeFormatOptions> = {
+    year: { year: 'numeric' }, month: { month: 'short', year: 'numeric' }, day: { day: 'numeric', month: 'short' }, full: { day: 'numeric', month: 'short', year: 'numeric' },
+  }
+  // A year that was never written must not appear.
+  const { year, ...rest } = parts[as]
+  const undated = ts.every((t) => new Date(t).getUTCFullYear() === NO_YEAR) && !cats.some((c) => c.includes(String(NO_YEAR)))
+  if (undated && !Object.keys(rest).length) return null
+  const f = new Intl.DateTimeFormat(locale === 'en-US' ? 'en-GB' : locale, { ...(undated ? rest : { ...rest, ...(year && { year }) }), timeZone: 'UTC' })
+  return ts.map((t) => f.format(t))
 }
 export const isTime = (cats: string[]) => moments(cats) !== null
 

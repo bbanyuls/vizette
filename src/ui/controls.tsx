@@ -5,7 +5,7 @@ import { Switch } from '@base-ui/react/switch'
 import { Check, ChevronDown } from 'lucide-react'
 import { useId, useState, type ReactNode } from 'react'
 import { HexColorInput, HexColorPicker } from 'react-colorful'
-import { readTable } from '../chart/data'
+import { dataOf } from '../chart/data'
 import type { Control } from '../chart/settings'
 import { useChart } from '../store'
 
@@ -40,7 +40,7 @@ export function Segment({ label, value, onChange, options }: Props & { options: 
   )
 }
 
-function Pick({ label, value, onChange, options }: Props & { options: { value: string; label: string }[] }) {
+export function Pick({ label, value, onChange, options }: Props & { options: { value: string; label: string }[] }) {
   return (
     <Select.Root items={options} value={value} onValueChange={(v) => v !== null && onChange(v)}>
       <Select.Trigger className="field select" aria-label={label}><Select.Value /><ChevronDown /></Select.Trigger>
@@ -80,7 +80,7 @@ function Range({ label, value, onChange, min, max, step = 1, unit = '', zero }: 
 
 /** Columns of numbers beyond the two that place the dots. */
 function ColumnPick(p: Props) {
-  const { series } = readTable(useChart().table)
+  const { series } = dataOf(useChart())
   return <Pick {...p} options={[{ value: '', label: 'Same size' }, ...series.map((x) => ({ value: x.name, label: x.name }))]} />
 }
 

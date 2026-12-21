@@ -1,8 +1,8 @@
 import { contrast } from './color'
-import { isTime, readTable } from './data'
+import { dataOf, isTime, unclear, unread } from './data'
 import { axisEnds, colorOf, drawn, entities, reach } from './render'
 import type { Part } from './settings'
-import { isBar, isFlat, isShare, isStacked, type Spec } from './types'
+import { isBar, isFlat, isLine, isShare, isStacked, type Spec } from './types'
 
 export interface Check {
   id: string
@@ -10,9 +10,11 @@ export interface Check {
   part: Part
   /** The chart could mislead a reader, so the editor points it out next to the sheet. */
   serious?: boolean
-  /** Setting to open when there is no one-step fix. */
-  go?: { label: string; setting: string }
+  /** Setting or table cell to open when there is no one-step fix. */
+  go?: { label: string; setting: string; cell?: never } | { label: string; cell: true }
   fix?: { label: string; apply: (s: Spec) => Spec }
+  /** Second answer, when the editor asks instead of advising. */
+  dismiss?: { label: string; apply: (s: Spec) => Spec }
 }
 
 const NO_ANSWER = /^(don.?t know|no (answer|opinion|response)|not sure|unsure|n\/?a|ns\/?nc|no sabe.*|no contesta)$/i
@@ -27,6 +29,17 @@ export function runChecks(s: Spec): Check[] {
   const values = d.series.flatMap((x) => x.values)
   const ordered = isTime(d.cats) || d.cats.some((c) => /\d/.test(c))
 
+  const vague = s.mark === 'auto' ? unclear(s.table) : null
+  if (vague)
+    out.push({ id: 'mark', part: 'marks', serious: true, text: `${vague} is read as a decimal. Is it ${vague.replace('.', ',')}, in thousands?`, fix: { label: 'Read as thousands', apply: (c) => ({ ...c, mark: ',', format: { ...c.format, locale: 'es-ES' } }) }, dismiss: { label: 'Decimal is right', apply: (c) => ({ ...c, mark: '.' }) } })
+
+  const odd = unread(s)
+  if (odd.length)
+    out.push({ id: 'unread', part: 'marks', serious: true, text: `“${odd[0].trim()}” ${odd.length > 1 ? `and ${odd.length - 1} more cells are` : 'is'} not a number, so the chart leaves ${odd.length > 1 ? 'them' : 'it'} out.`, go: { label: 'Go to the cell', cell: true } })
+
+  if (isLine(s.type) && d.cats.length === 1)
+    out.push({ id: 'single', part: 'marks', serious: true, text: 'One row is a single moment, which a line cannot show.', fix: { label: 'Use columns', apply: as('column') } })
+
   if (isBar(s.type) && (axisEnds(s, reach(s, d)).min ?? 0) > 0)
     out.push({ id: 'zero', part: 'values', serious: true, text: 'Bars that do not start at zero exaggerate differences.', fix: { label: 'Start at zero', apply: (c) => ({ ...c, values: { ...c.values, min: '' } }) } })
 
@@ -39,7 +52,7 @@ export function runChecks(s: Spec): Check[] {
   if (s.type === 'donut' && d.series.length > 1)
     out.push({ id: 'first', part: 'marks', serious: true, text: `Only ${d.series[0].name} is shown. A donut has room for one column.`, fix: { label: 'Use share bars', apply: as('bar-share') } })
 
-  if (s.type === 'slope' && readTable(s.table).cats.length > 2)
+  if (s.type === 'slope' && dataOf(s).cats.length > 2)
     out.push({ id: 'ends', part: 'marks', text: `Only ${d.cats[0]} and ${d.cats.at(-1)} are shown.`, fix: { label: 'Use lines', apply: as('line') } })
 
   const noAnswer = isShare(s.type) ? d.series.find((x) => NO_ANSWER.test(x.name) && !s.series[x.name]?.color) : undefined

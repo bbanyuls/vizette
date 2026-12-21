@@ -1,7 +1,7 @@
 import { ArrowLeft, Check, ChevronRight, ClipboardPaste, Copy, Eye, EyeOff, Highlighter, Plus, Trash2 } from 'lucide-react'
 import { Fragment, useEffect, useRef, useState } from 'react'
 import { runChecks } from '../chart/checks'
-import { readTable } from '../chart/data'
+import { dataOf } from '../chart/data'
 import { axisEnds, colorOf, drawn, entities, formatter, reach, typedNumber } from '../chart/render'
 import { activeSettings, getAt, PARTS, settingId, type Part } from '../chart/settings'
 import { THEMES } from '../chart/themes'
@@ -55,7 +55,7 @@ export function Inspector() {
 }
 
 function summary(s: Spec, part: Part): string {
-  const d = readTable(s.table)
+  const d = dataOf(s)
   const vals = d.series.flatMap((x) => x.values).filter((v): v is number => v !== null)
   switch (part) {
     case 'chart': return THEMES.find((t) => JSON.stringify(t.style) === JSON.stringify(s.style))?.name ?? 'Custom'
@@ -109,6 +109,7 @@ function Detail({ spec, part, flash }: { spec: Spec; part: Part; flash: string |
   const errors: Record<string, string | undefined> = { 'values.values.min': ends.minError, 'values.values.max': ends.maxError }
   return (
     <section className="settings">
+      {part === 'chart' && <Sizes spec={spec} />}
       {part === 'series' && <Series spec={spec} />}
       {part === 'notes' && <Notes spec={spec} />}
       {part === 'refs' && <Lines spec={spec} />}
@@ -132,9 +133,34 @@ function Checks({ spec }: { spec: Spec }) {
   return (
     <section className="settings">
       {checks.length === 0 && <p className="hint">Nothing to fix. The chart has a title, a source, alt text and readable colors.</p>}
-      {checks.map((c) => <div key={c.id} className="check"><p>{c.text}</p><button className="btn" onClick={() => (c.fix ? edit(c.fix.apply) : c.go ? jump(c.part, c.go.setting) : openPart(c.part))}>{c.fix?.label ?? c.go?.label ?? `Open ${PARTS[c.part].toLowerCase()}`}</button></div>)}
+      {checks.map((c) => <div key={c.id} className="check"><p>{c.text}</p><button className="btn" onClick={() => (c.fix ? edit(c.fix.apply) : c.go ? (c.go.cell ? document.querySelector<HTMLElement>('.grid [aria-invalid]')?.focus() : jump(c.part, c.go.setting)) : openPart(c.part))}>{c.fix?.label ?? c.go?.label ?? `Open ${PARTS[c.part].toLowerCase()}`}</button>{c.dismiss && <button className="btn" onClick={() => edit(c.dismiss!.apply)}>{c.dismiss.label}</button>}</div>)}
     </section>
   )
+}
+
+/** Common places a chart ends up. Text and marks grow with the sheet, so it reads the same at each size. */
+const SIZES: [string, number, number][] = [['Article', 720, 460], ['Slide', 1600, 900], ['Square', 1080, 1080], ['Portrait', 1080, 1350], ['Story', 1080, 1920]]
+export function resize(width: number, height: number) {
+  edit((s) => {
+    const k = Math.min(width, height * 1.25) / Math.min(s.width, s.height * 1.25), scale = (n: number, lo: number, hi: number, step = 1) => Math.min(hi, Math.max(lo, Math.round((n * k) / step) * step))
+    return {
+      ...s, width, height,
+      style: { ...s.style, titleSize: scale(s.style.titleSize, 14, 120), textSize: scale(s.style.textSize, 10, 48), padding: scale(s.style.padding, 0, 160) },
+      marks: { ...s.marks, line: scale(s.marks.line, 1, 16, 0.5), dot: scale(s.marks.dot, 3, 40), radius: scale(s.marks.radius, 0, 24) },
+    }
+  })
+}
+function Sizes({ spec }: { spec: Spec }) {
+  return <>
+    <h3>Made for</h3>
+    <div className="sizes">
+      {SIZES.map(([name, w, h]) => (
+        <button key={name} aria-pressed={spec.width === w && spec.height === h} title={`${w} × ${h}`} onClick={() => resize(w, h)}>
+          <span><i style={{ width: (24 * w) / Math.max(w, h), height: (24 * h) / Math.max(w, h) }} /></span>{name}
+        </button>
+      ))}
+    </div>
+  </>
 }
 
 function Look({ spec }: { spec: Spec }) {
@@ -143,7 +169,7 @@ function Look({ spec }: { spec: Spec }) {
   return <>
     <h3>Palette</h3>
     <div className="palette">{spec.style.palette.map((c, i) => <ColorButton key={i} label={`Palette color ${i + 1}`} value={c} onChange={(v) => put(['style', 'palette'], spec.style.palette.map((x, j) => (j === i ? v : x)))} />)}</div>
-    <span className="hint">See the sheet as</span>
+    <h3>See the sheet as</h3>
     <Segment label="See the sheet as" value={sight} options={[{ value: 'normal', label: 'Normal' }, { value: 'blind', label: 'Color blind' }, { value: 'grey', label: 'Grey print' }]} onChange={(v) => useStore.setState({ sight: v })} />
     <h3>Reuse this style</h3>
     <div className="pair">
@@ -156,7 +182,7 @@ function Look({ spec }: { spec: Spec }) {
 
 function Series({ spec }: { spec: Spec }) {
   const picked = useStore((s) => s.picked)
-  const d = readTable(spec.table)
+  const d = dataOf(spec)
   const { names, byRow } = entities(spec, d)
   const plain = { ...spec, highlight: [] }
   const shown = [...new Set(names)].slice(0, 60)

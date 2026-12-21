@@ -1,13 +1,13 @@
 import { Menu } from '@base-ui/react/menu'
 import { ChevronRight, Copy, HardDrive, MoreHorizontal, Moon, Plus, Redo2, Search, Sun, Trash2, Undo2 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
-import { isTable, readFile } from '../import'
+import { isTable, readFile, typed, type Incoming } from '../import'
 import { MAX_ROWS, readPaste, readTable } from '../chart/data'
 import { copyPng, saveBackup, saveCsv, savePng, saveSvg } from '../export'
 import { add, draft, duplicate, open, pick, redo, remove, restore, undo, useChart, useStore } from '../store'
 import { Canvas, removeLine, removeNote } from './Canvas'
 import { TypeIcon } from './Chart'
-import { DataGrid, SwapButton } from './DataGrid'
+import { DataGrid, MarkPicker, SwapButton } from './DataGrid'
 import { Inspector } from './Inspector'
 import { toggleMode, useMode } from './mode'
 import { NewChart } from './NewChart'
@@ -20,8 +20,8 @@ const typing = (t: EventTarget | null) => !!(t as Element | null)?.closest?.('in
 export function App() {
   const [search, setSearch] = useState(false)
   const origin = useRef<Element | null>(null)
-  /** Text waiting in the new chart window, or null when it is closed. */
-  const [making, setMaking] = useState<string | null>(null)
+  /** Data waiting in the new chart window, or null when it is closed. */
+  const [making, setMaking] = useState<Incoming | null>(null)
   const [web, setWeb] = useState(false)
   const [dropping, setDropping] = useState(false)
 
@@ -66,11 +66,11 @@ export function App() {
       <nav className="skips" aria-label="Skip to">
         {[['Chart', '.paper-svg'], ['Data', '.dock-bar button'], ['Settings', '.inspector button']].map(([name, to]) => <button key={name} onClick={() => document.querySelector<HTMLElement>(to)?.focus()}>Skip to {name.toLowerCase()}</button>)}
       </nav>
-      <Rail onNew={() => setMaking('')} onSearch={() => { origin.current = document.activeElement; setSearch(true) }} />
+      <Rail onNew={() => setMaking(typed(''))} onSearch={() => { origin.current = document.activeElement; setSearch(true) }} />
       <main><Top onWeb={() => setWeb(true)} /><Canvas /><Dock /></main>
       <Inspector />
-      <Palette open={search} onOpen={setSearch} onNew={() => setMaking('')} onWeb={() => setWeb(true)} />
-      <NewChart text={making} onText={setMaking} />
+      <Palette open={search} onOpen={setSearch} onNew={() => setMaking(typed(''))} onWeb={() => setWeb(true)} />
+      <NewChart data={making} onData={setMaking} />
       <WebDialog open={web} onOpen={setWeb} />
       <Toast />
     </div>
@@ -155,7 +155,7 @@ function Dock() {
       <div className="dock-bar">
         <button className="btn quiet" aria-expanded={shown} onClick={() => setShown(!shown)}><ChevronRight />Data</button>
         <span>{table.length - 1} {table.length === 2 ? 'row' : 'rows'}, {table[0].length - 1} {table[0].length === 2 ? 'column' : 'columns'}</span>
-        {shown && <SwapButton />}
+        {shown && <><MarkPicker /><SwapButton /></>}
       </div>
       {shown && <DataGrid key={id} />}
     </section>
@@ -166,9 +166,9 @@ function Backup() {
   const file = useRef<HTMLInputElement>(null)
   async function read(f?: File) {
     if (!f) return
-    let n = 0
+    let n = { read: 0, added: 0 }
     try { n = restore(JSON.parse(await f.text())) } catch { /* reported below */ }
-    toast(n ? `${n} ${n === 1 ? 'chart' : 'charts'} restored` : 'That file is not a DataHandle backup')
+    toast(n.added ? `${n.added} ${n.added === 1 ? 'chart' : 'charts'} restored` : n.read ? 'Those charts are already here' : 'That file is not a DataHandle backup')
   }
   return (
     <div className="backup">
