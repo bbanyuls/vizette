@@ -105,6 +105,9 @@ test('where lines cross, the picked line keeps its own points', async ({ editor,
     await expect(tools).toContainText(`${name}2020`)
     await page.keyboard.press('Escape')
     await page.keyboard.press('Escape')
+    // The sheet slides back to the middle before it is measured again.
+    await expect(tools).toBeHidden()
+    await page.waitForTimeout(400)
   }
 })
 
