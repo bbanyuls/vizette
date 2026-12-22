@@ -2,12 +2,14 @@ import { Dialog } from '@base-ui/react/dialog'
 import { ClipboardPaste } from 'lucide-react'
 import { useDeferredValue, useMemo, useRef, useState } from 'react'
 import { facing, MAX_ROWS, readPaste, readTable, suggestTypes } from '../chart/data'
+import { matchPlaces, positions } from '../chart/places'
 import { render } from '../chart/render'
 import { TYPES, type ChartType } from '../chart/types'
 import { isTable, readFile, typed, type Incoming } from '../import'
 import { Pick } from './controls'
 import { add, draft, write } from '../store'
 
+const MAP = 'State\tSample visits\nCA\t940\nTX\t620\nNY\t590\nWA\t480\nOR\t280\nAZ\t320\nFL\t520\nCO\t360\nIL\t490\nNV\t180\nUT\t260\nMA\t410\nGA\t290\nNC\t340\nVA\t430'
 const EXAMPLE = 'Month\tMadrid\tBarcelona\tValencia\nJan\t10\t14\t16\nFeb\t12\t15\t17\nMar\t16\t17\t19\nApr\t18\t19\t21\nMay\t23\t22\t24\nJun\t29\t26\t28\nJul\t33\t29\t30\nAug\t32\t29\t31\nSep\t27\t26\t28\nOct\t20\t22\t24\nNov\t14\t17\t20\nDec\t10\t14\t17'
 
 export function NewChart({ data, onData, shelf, onMade }: { data: Incoming | null; onData: (v: Incoming | null) => void; shelf: string; onMade: () => void }) {
@@ -24,10 +26,18 @@ export function NewChart({ data, onData, shelf, onMade }: { data: Incoming | nul
   }, [settled, mark])
   /** A table is read as it was pasted. Charts may need it turned. */
   const facingFor = (t: ChartType) => (t === 'table' ? raw : table)
-  const options = useMemo(() => (ready ? [...suggestTypes(table), 'table' as const].map((type) => {
-    const spec = draft(facingFor(type), type, mark)
-    return { type, name: TYPES.find((t) => t.id === type)!.name, html: { __html: render({ ...spec, style: { ...spec.style, padding: 16 } }, { width: 400, height: 260 }) } }
-  }) : []), [table, raw, ready, mark])
+  const options = useMemo(() => {
+    if (!ready) return []
+    const { cats, series } = readTable(table, mark)
+    const found = matchPlaces(cats).rows.size, maps: ChartType[] = found >= Math.max(1, cats.length / 2) ? ['region-map', 'symbol-map'] : []
+    const [first, ...others] = suggestTypes(table)
+    // Positions have no other use than a map. A long list of places reads best as one too.
+    const best: ChartType[] = positions(series) ? ['symbol-map'] : first === 'histogram' && found > cats.length * 0.9 ? [...maps, first, ...others] : [first, ...maps, ...others]
+    return [...best.slice(0, 5), 'table' as const].map((type) => {
+      const spec = draft(facingFor(type), type, mark)
+      return { type, name: TYPES.find((t) => t.id === type)!.name, html: { __html: render({ ...spec, style: { ...spec.style, padding: 16 } }, { width: 400, height: 260 }) } }
+    })
+  }, [table, raw, ready, mark])
   const type = options.some((o) => o.type === choice) ? choice! : options[0]?.type
   const close = () => { setChoice(null); onData(null) }
   const make = (t: ChartType) => { add({ ...draft(facingFor(t), t, mark, total), shelf }); made.current = true; close(); onMade() }
@@ -52,7 +62,7 @@ export function NewChart({ data, onData, shelf, onMade }: { data: Incoming | nul
               {options.map((o) => (
                 <button key={o.type} aria-label={o.name} aria-pressed={o.type === type} onClick={() => setChoice(o.type)} onDoubleClick={() => make(o.type)}><span aria-hidden dangerouslySetInnerHTML={o.html} />{o.name}</button>
               ))}
-              {!options.length && <div className="waiting"><ClipboardPaste /><p>Charts that suit your data appear here</p><button className="btn" onClick={() => onData(typed(EXAMPLE))}>Try an example</button></div>}
+              {!options.length && <div className="waiting"><ClipboardPaste /><p>Charts that suit your data appear here</p><button className="btn" onClick={() => onData(typed(EXAMPLE))}>Try an example</button><button className="btn" onClick={() => { setChoice('region-map'); onData(typed(MAP)) }}>Try a map</button></div>}
             </div>
           </div>
           <input ref={file} type="file" accept=".csv,.tsv,.txt,.xlsx" hidden aria-label="Data file" onChange={async (e) => { const f = e.target.files?.[0]; e.target.value = ''; const t = await readFile(f); if (t) onData(t) }} />

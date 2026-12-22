@@ -20,6 +20,13 @@ export interface Kit {
   part: (id: string, body: string) => string
   put: (...svg: string[]) => void
   tip: (t: string) => string
+  /** The whole table, with the columns that are not drawn. */
+  all: Data
+  /** Words that color the rows, and the one of a row. */
+  words: string[] | null
+  wordOf: (row: string) => string
+  /** A place's name in the language of the numbers. */
+  title: (place: { name: string; code: string }) => string
   gridline: (x1: number, y1: number, x2: number, y2: number) => string
   num: (n: number) => string
   /** Writes numbers with the decimals these values need. */

@@ -233,8 +233,9 @@ test('every chart type can be chosen and exported', async ({ editor, page }) => 
   await editor.newChart('Year\tNorth\tSouth\tEast\n2021\t5\t3\t8\n2022\t6\t4\t7\n2023\t9\t2\t6')
   await editor.tool('Type')
   const types = page.locator('.types button')
-  await expect(types).toHaveCount(24)
-  for (let i = 0; i < 24; i++) {
+  const typesCount = 26
+  await expect(types).toHaveCount(typesCount)
+  for (let i = 0; i < typesCount; i++) {
     await types.nth(i).click()
     await expect(types.nth(i)).toHaveAttribute('aria-pressed', 'true')
     expect(await editor.sheet.locator('svg').innerHTML()).not.toMatch(/NaN|undefined|Infinity/)
@@ -328,4 +329,20 @@ test('find a control from the settings overview', async ({ editor, page }) => {
   await page.keyboard.press('Enter')
   await expect(editor.panel.getByRole('heading', { name: 'Lines and points' })).toBeVisible()
   await expect(editor.panel.getByRole('slider', { name: 'Line width' })).toBeFocused()
+})
+
+test('create a map, switch to circles and reopen it', async ({editor, page}) => {
+  const button = (name: string) => page.getByRole('button', { name, exact: true })
+  await button('New chart').click()
+  await button('Try a map').click()
+  await expect(button('Region map')).toHaveAttribute('aria-pressed', 'true')
+  await button('Create chart').click()
+  await editor.expectChart({ type: 'region-map' })
+  await editor.tool('Type')
+  await button('Symbol map').click()
+  await editor.expectChart({ type: 'symbol-map' })
+  await page.reload()
+  await expect(editor.sheet.locator('circle[data-tip]')).toHaveCount(15)
+  const [file] = await Promise.all([page.waitForEvent('download'), editor.exportAs('Download SVG')])
+  expect(file.suggestedFilename()).toMatch(/\.svg$/)
 })

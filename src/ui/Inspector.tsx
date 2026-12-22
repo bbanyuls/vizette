@@ -1,11 +1,13 @@
 import { ArrowLeft, Check, ChevronRight, ClipboardPaste, Copy, Eye, EyeOff, Highlighter, Plus, Search, Trash2, X } from 'lucide-react'
 import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { runChecks } from '../chart/checks'
+import { baseOf } from '../chart/maps'
+import { BASES, matchPlaces, positions } from '../chart/places'
 import { dataOf } from '../chart/data'
 import { axisEnds, colorOf, drawn, entities, formatter, reach, sideways, tinted, tintOf, typedNumber } from '../chart/render'
 import { activeSettings, getAt, PARTS, partName, settingId, type Part } from '../chart/settings'
 import { FONTS, fitSize, newNote, scaled, sheetScale, themeOf } from '../chart/themes'
-import { canSplit, hasBands, hasFills, hasLines, hasOverlays, isLine, KINDS, TYPES, type ChartType, type Fill, type Note, type Overlay, type Spec } from '../chart/types'
+import { isMap, canSplit, hasBands, hasFills, hasLines, hasOverlays, isLine, KINDS, TYPES, type ChartType, type Fill, type Note, type Overlay, type Spec } from '../chart/types'
 import { edit, isTool, jump, openPart, pick, put, styleAll, useChart, useStore, type Tool } from '../store'
 import { removeBand, removeLine, removeNote, toggleEmphasis } from './Canvas'
 import { Thumb } from './Chart'
@@ -98,6 +100,7 @@ function summary(s: Spec, part: Part): string {
     case 'notes': return s.notes.length ? String(s.notes.length) : 'Add a note'
     case 'source': return s.source || 'Empty'
     case 'marks': {
+      if (isMap(s.type)) return BASES.find(([id]) => id === baseOf(s, d))![1]
       if (s.panels && canSplit(s.type)) return 'Small multiples'
       if (isLine(s.type)) return `${s.marks.line}px`
       if (s.type === 'scatter') return s.marks.trend ? 'Trend line' : ''
@@ -151,11 +154,19 @@ function Types({ spec }: { spec: Spec }) {
   ))
 }
 
+function MapSummary({ spec }: { spec: Spec }) {
+  const d = dataOf(spec)
+  if (spec.type === 'symbol-map' && positions(d.series)) return <p className="hint" role="status">Placed by latitude and longitude</p>
+  const { rows, missing } = matchPlaces(d.cats, spec.map.base)
+  return <p className="hint" role="status">{rows.size} of {d.cats.length} rows found on the map{missing.length > 0 && `. Not found: ${missing.slice(0, 5).join(', ')}${missing.length > 5 ? ` and ${missing.length - 5} more` : ''}`}</p>
+}
+
 function Detail({ spec, part, flash }: { spec: Spec; part: Part; flash: string | null }) {
   const ends = part === 'values' ? axisEnds(spec, reach(spec, drawn(spec))) : part === 'labels' && spec.type === 'scatter' ? axisEnds(sideways(spec), (drawn(spec).series[0]?.values ?? []).filter((v) => v !== null)) : {}
   const errors: Record<string, string | undefined> = { [`${part}.${part}.min`]: ends.minError, [`${part}.${part}.max`]: ends.maxError }
   return (
     <section className="settings">
+      {part === 'marks' && isMap(spec.type) && <MapSummary spec={spec} />}
       {part === 'series' && <Series spec={spec} />}
       {part === 'notes' && <Notes spec={spec} />}
       {part === 'refs' && <Lines spec={spec} />}
@@ -165,7 +176,7 @@ function Detail({ spec, part, flash }: { spec: Spec; part: Part; flash: string |
           {x.group && <h3>{x.group}</h3>}
           <div className="setting" data-setting={settingId(x)} data-wide={['area', 'segment'].includes(x.control.kind) || undefined} data-flash={flash === settingId(x) || undefined}>
             {!(x.control.kind === 'area' && x.label === PARTS[part]) && <span>{x.label}</span>}
-            <Field label={x.label} control={x.control} error={errors[settingId(x)]} value={getAt(spec, x.path)} onChange={(v) => put(x.path, v)} />
+            <Field label={x.label} control={x.control} error={errors[settingId(x)]} value={getAt(spec, x.path) || (x.control.kind === 'color' ? spec.style.palette[0] : getAt(spec, x.path))} onChange={(v) => put(x.path, v)} />
           </div>
           {errors[settingId(x)] && <p className="error" role="status">{errors[settingId(x)]}</p>}
         </Fragment>

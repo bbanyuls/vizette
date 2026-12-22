@@ -13,9 +13,9 @@ const setTable = (table: string[][], key?: string) => edit((s) => ({ ...s, table
 function setCell(s: Spec, r: number, c: number, value: string): Spec {
   const old = s.table[r][c].trim(), name = value.trim()
   const table = s.table.map((row, i) => (i === r ? row.map((v, j) => (j === c ? value : v)) : row))
-  if ((r !== 0 && c !== 0) || !old || !name || (!s.series[old] && !s.highlight.includes(old) && s.marks.size !== old)) return { ...s, table }
+  if ((r !== 0 && c !== 0) || !old || !name || (!s.series[old] && !s.highlight.includes(old) && s.marks.size !== old && s.map.value !== old)) return { ...s, table }
   const { [old]: own, ...rest } = s.series
-  return { ...s, table, marks: s.marks.size === old ? { ...s.marks, size: name } : s.marks, series: own ? { ...rest, [name]: own } : rest, highlight: s.highlight.map((h) => (h === old ? name : h)) }
+  return { ...s, table, map: r === 0 && s.map.value === old ? { ...s.map, value: name } : s.map, marks: s.marks.size === old ? { ...s.marks, size: name } : s.marks, series: own ? { ...rest, [name]: own } : rest, highlight: s.highlight.map((h) => (h === old ? name : h)) }
 }
 
 export function DataGrid() {

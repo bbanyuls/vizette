@@ -1,8 +1,10 @@
+import { baseOf } from './maps'
+import { BASES, matchPlaces, positions } from './places'
 import { contrast } from './color'
 import { dataOf, wordColumns, inOrder, isTime, daysOf, unclear, unlike, unread } from './data'
 import { axisEnds, colorOf, drawn, entities, reach } from './render'
 import type { Part } from './settings'
-import { isBar, isFlat, isLine, isParts, isShare, isSingle, isStacked, SIZE, type Spec } from './types'
+import { isMap, isBar, isFlat, isLine, isParts, isShare, isSingle, isStacked, SIZE, type Spec } from './types'
 
 export interface Check {
   id: string
@@ -25,6 +27,17 @@ export function runChecks(s: Spec): Check[] {
   const out: Check[] = []
   const d = drawn(s)
   if (!d.series.length) return out
+  if (isMap(s.type)) {
+    const spots = s.type === 'symbol-map' && positions(dataOf(s).series)
+    const { missing } = matchPlaces(d.cats, s.map.base), label = BASES.find(([id]) => id === baseOf(s, dataOf(s)))![1]
+    if (spots) {
+      const bad = d.cats.filter((_, i) => { const lat = spots.lat.values[i], lon = spots.lon.values[i]; return lat === null || lon === null || Math.abs(lat) > 90 || Math.abs(lon) > 180 })
+      if (bad.length) out.push({ id: 'locations', part: 'marks', serious: true, text: `${bad[0]}${bad.length > 1 ? ` and ${bad.length - 1} more have` : ' has'} no usable latitude and longitude.` })
+    } else if (missing.length === d.cats.length) out.push({ id: 'locations', part: 'marks', serious: true, text: 'No row names a place on this map. Use countries, US states, Spanish provinces, or columns named Latitude and Longitude.', fix: { label: 'Use bars', apply: as('bar') } })
+    else if (missing.length) out.push({ id: 'locations', part: 'marks', serious: true, text: `${missing.slice(0, 3).join(', ')}${missing.length > 3 ? ` and ${missing.length - 3} more are` : missing.length > 1 ? ' are' : ' is'} unknown or repeated on the map of ${label}.` })
+    if (s.type === 'symbol-map' && d.series[0].values.some(v => v !== null && v < 0))
+      out.push({ id: 'negative-area', part: 'marks', serious: true, text: 'Negative values have no circle area. Use a region map to include them.', fix: { label: 'Use region map', apply: as('region-map') } })
+  }
   const { names } = entities(s, d)
   const values = d.series.flatMap((x) => x.values)
   const ordered = inOrder(d.cats)
@@ -77,7 +90,7 @@ export function runChecks(s: Spec): Check[] {
     out.push({ id: 'missing', part: 'marks', serious: true, text: 'Some values are missing, so the total looks smaller than it is.' })
 
   const total = dataOf(s).series.length
-  if (isSingle(s.type) && total > 1)
+  if (isSingle(s.type) && !isMap(s.type) && total > 1)
     out.push({ id: 'first', part: 'marks', serious: true, text: `Only ${d.series[0].name} is shown. This chart has room for one column.`, fix: slices ? { label: 'Use share bars', apply: as('bar-share') } : { label: 'Use columns', apply: as('column') } })
   if (s.type === 'butterfly' && total !== 2)
     out.push({ id: 'two', part: 'marks', serious: true, text: total > 2 ? `Only ${d.series.map((x) => x.name).join(' and ')} are shown. This chart has two sides.` : 'This chart compares two columns, and the table has one.', fix: { label: 'Use bars', apply: as('bar') } })
@@ -104,8 +117,8 @@ export function runChecks(s: Spec): Check[] {
 
   // A column of words with a few kinds says something the chart does not show yet.
   const kinds = wordColumns(s).find((x) => x.distinct.length > 1 && x.distinct.length <= 8 && x.distinct.length <= d.cats.length / 2)
-  if (kinds && !s.marks.group && !s.marks.tint && (s.type === 'scatter' || (s.type === 'strip' && total === 1) || (isFlat(s.type) && !s.panels)))
-    out.push({ id: 'kinds', part: 'marks', text: `${kinds.name} sorts the rows into ${kinds.distinct.length} kinds, which the chart does not show.`, fix: s.type === 'scatter' ? { label: `Color by ${kinds.name}`, apply: as('scatter', { tint: kinds.name }) } : { label: `Group by ${kinds.name}`, apply: (c) => ({ ...c, marks: { ...c.marks, group: kinds.name } }) } })
+  if (kinds && !s.marks.group && !s.marks.tint && (s.type === 'scatter' || isMap(s.type) || (s.type === 'strip' && total === 1) || (isFlat(s.type) && !s.panels)))
+    out.push({ id: 'kinds', part: 'marks', text: `${kinds.name} sorts the rows into ${kinds.distinct.length} kinds, which the chart does not show.`, fix: s.type === 'scatter' || isMap(s.type) ? { label: `Color by ${kinds.name}`, apply: as(s.type, { tint: kinds.name }) } : { label: `Group by ${kinds.name}`, apply: (c) => ({ ...c, marks: { ...c.marks, group: kinds.name } }) } })
 
   const noAnswer = isShare(s.type) ? d.series.find((x) => NO_ANSWER.test(x.name) && !s.series[x.name]?.color) : undefined
   if (noAnswer)
@@ -138,7 +151,7 @@ export function runChecks(s: Spec): Check[] {
 
   // A donut draws the largest eleven by name, and the rest as one grey slice.
   const seen = s.type === 'donut' && names.length > 12 ? [...names].sort((a, b) => (d.series[0].values[names.indexOf(b)] ?? 0) - (d.series[0].values[names.indexOf(a)] ?? 0)).slice(0, 11) : names
-  const faint = seen.filter((n) => (!s.highlight.length || s.highlight.includes(n)) && !s.series[n]?.hidden && contrast(colorOf(s, d, n), s.style.background) < 1.8)
+  const faint = isMap(s.type) ? [] : seen.filter((n) => (!s.highlight.length || s.highlight.includes(n)) && !s.series[n]?.hidden && contrast(colorOf(s, d, n), s.style.background) < 1.8)
   if (faint.length) out.push({ id: 'faint', part: 'series', text: `${faint[0]} is hard to see on this background.` })
 
   if (!s.title) out.push({ id: 'title', part: 'title', text: 'Add a title that says what the chart shows.', go: { label: 'Write a title', setting: 'title.title' } })

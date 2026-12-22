@@ -5,6 +5,8 @@ import { axisEnds, colorOf, drawn, entities, formatter, reach, render } from './
 import { bins, hundred, places, squarify } from './more'
 import { contrast, onColor } from './color'
 import { newNote, newSpec, readSpec, scaled, sheetScale, THEMES, wear } from './themes'
+import { scaleOf } from './maps'
+import { matchPlaces, viewOf } from './places'
 import { swarm } from './rows'
 import { toPage } from './page'
 import { KINDS, TYPES, type Spec } from './types'
@@ -610,4 +612,79 @@ it('keeps mixed columns behind lines through save and export, skipping gaps', ()
   expect(svg.indexOf('data-part="series:Daily"')).toBeLessThan(svg.indexOf('data-part="series:Trend"'))
   expect(render(saved).match(/<rect [^>]*fill="#129876"/g)).toHaveLength(2)
   expect(render(saved, { thumb: true })).not.toMatch(/NaN|Infinity/)
+})
+
+describe('geographic maps', () => {
+  it('uses the first matching place, warns about repeated aliases and unknown names', () => {
+    const s = newSpec({type: 'region-map', table: parseText('State,Visits\nCA,100\nCalifornia,999\nTX,5\nAtlantis,42')})
+    expect(runChecks(s).find(x => x.id === 'locations')?.text).toContain('California, Atlantis')
+    const svg = render(s, {tips: true})
+    expect(svg).toContain('California\nVisits: 100')
+    expect(svg).toContain('Texas\nVisits: 5')
+    expect(svg).not.toContain('Visits: 999')
+  })
+  it('preserves the base map and chosen measure in a backup and exports static SVG', () => {
+    const s = newSpec({type: 'symbol-map', map: { base: 'world', value: 'Trips', color: '', steps: 0, even: false, names: 'off' }, table: parseText('Country,Cost,Trips\nSpain,4,36\nUK,4,9\nUSA,4,-5')})
+    const saved = readSpec(JSON.parse(JSON.stringify(s)))!
+    expect(drawn(saved).series[0].name).toBe('Trips')
+    expect(runChecks(saved).some(x => x.id === 'negative-area')).toBe(true)
+    const svg = render(saved)
+    expect(svg.match(/<circle [^>]*fill-opacity/g)).toHaveLength(2)
+    expect(svg).not.toMatch(/NaN|Infinity|data-tip/)
+    expect(render(saved,{tips:true})).toContain('United Kingdom\nTrips: 9')
+  })
+})
+
+describe('places on a map', () => {
+  const map = (csv: string, patch: Partial<Spec> = {}, type: Spec['type'] = 'region-map') => newSpec({ type, table: parseText(csv), ...patch })
+  const own = (patch: Partial<Spec['map']>) => ({ ...newSpec().map, ...patch })
+
+  it('knows a country by its names, codes and common spellings', () => {
+    for (const same of [['Spain', 'España', 'Spanien', 'ES', 'ESP', 'espagne'], ['Democratic Republic of Congo', 'Congo, Dem. Rep.', 'DR Congo', 'COD'], ["Côte d'Ivoire", 'Ivory Coast', 'Costa de Marfil'], ['Turkey', 'Türkiye', 'Turquía'], ['South Korea', 'Korea, Rep.', 'Corea del Sur'], ['United Kingdom', 'UK', 'Reino Unido']])
+      expect(new Set(same.map((n) => [...matchPlaces([n], 'world').rows.keys()][0])).size, same[0]).toBe(1)
+    expect(matchPlaces(['Bosnia and Herzegovina', 'Central African Republic', 'South Sudan', 'Equatorial Guinea', 'Kosovo', 'North Macedonia', 'Eswatini', 'Timor-Leste', 'Myanmar', 'Vatican'], 'world').missing).toEqual([])
+  })
+  it('gives every state its own postal code', () => {
+    const { rows, missing } = matchPlaces(['DE', 'DC', 'WA', 'WV', 'HI'], 'states'), at = (i: number) => viewOf('states').regions.find((q) => rows.get(q.id) === i)!.name
+    expect(missing).toEqual([])
+    expect([0, 1, 2, 3, 4].map(at)).toEqual(['Delaware', 'District of Columbia', 'Washington', 'West Virginia', 'Hawaii'])
+  })
+  it('finds the closest map on its own', () => {
+    const base = (list: string) => matchPlaces(list.split(',')).base
+    expect(base('Spain,France,Turkey,Italy,Greece,Germany,Poland')).toBe('europe')
+    expect(base('Spain,Chile,Japan')).toBe('world')
+    expect(base('CA,TX,Georgia')).toBe('states')
+    expect(base('Madrid,Barcelona,Orense,La Coruña')).toBe('spain')
+    expect(base('Madrid,Cataluña,Galicia,País Vasco')).toBe('spain-regions')
+  })
+  it('names the maker of the map of Spain, as its license asks', () => {
+    expect(render(map('p,v\nMadrid,3\nBarcelona,4'))).toContain('IGN España')
+    expect(render(map('p,v\nFrance,3\nItaly,4'))).not.toContain('IGN')
+  })
+  it('puts rows with a latitude and longitude on the map, also without a number', () => {
+    const svg = render(map('Office,lat,lon\nMadrid,40.4,-3.7\nLas Palmas,28.1,-15.4\nNowhere,,', {}, 'symbol-map'))
+    expect(svg.match(/<circle [^>]*fill-opacity/g)).toHaveLength(2)
+    expect(svg).toContain('Las Palmas')
+    expect(runChecks(map('Office,lat,lon\nMadrid,40.4,-3.7\nNowhere,,', {}, 'symbol-map')).find((c) => c.id === 'locations')?.text).toContain('Nowhere')
+  })
+  it('splits places into steps of equal size when asked', () => {
+    const values = [1, 2, 3, 4, 5, 6, 7, 100], s = map('p,v\nFrance,1', { map: own({ steps: 4, even: true }) })
+    const { color } = scaleOf(s, values), sizes = new Map<string, number>()
+    for (const v of values) sizes.set(color(v), (sizes.get(color(v)) ?? 0) + 1)
+    expect([...sizes.values()]).toEqual([2, 2, 2, 2])
+  })
+  it('gives losses and gains colors of their own', () => {
+    const { color } = scaleOf(map('p,v\nFrance,1'), [-5, 0, 5])
+    expect(new Set([-5, 0, 5].map(color)).size).toBe(3)
+  })
+  it('colors places by a word, such as who won', () => {
+    const s = map('State,Votes,Winner\nTexas,40,Red\nOhio,17,Red\nMaine,4,Blue'), svg = render({ ...s, marks: { ...s.marks, tint: 'Winner' } })
+    expect(svg).toMatch(/>Red</)
+    expect(svg).toMatch(/>Blue</)
+  })
+  it('finds room for a name only where all of it is on land', () => {
+    const chile = viewOf('south-america').regions.find((q) => q.name === 'Chile')!, brazil = viewOf('south-america').regions.find((q) => q.name === 'Brazil')!
+    expect(chile.room(90, 20)).toBeNull()
+    expect(brazil.room(90, 20)).not.toBeNull()
+  })
 })

@@ -3,8 +3,10 @@ import { arc, area, curveLinear, curveMonotoneX, curveStep, line } from 'd3-shap
 import { mix, onColor } from './color'
 import { calendar, decimalMark, dataOf, isTime, timesOf, wordColumns, writeDates, toNumber, type Data } from './data'
 import { bump, butterfly, heatmap, histogram, treemap, waffle, type Kit } from './more'
+import { baseOf, geographic, regionColor } from './maps'
+import { isPosition, placeName } from './places'
 import { days, strip, table } from './rows'
-import { canSort, canSplit, hasBands, hasFills, hasLines, hasOverlays, hasTint, isBar, isFlat, isLine, isParts, isShare, isSingle, isStacked, type Spec, type Style } from './types'
+import { isMap, canSort, canSplit, hasBands, hasFills, hasLines, hasOverlays, hasTint, isBar, isFlat, isLine, isParts, isShare, isSingle, isStacked, type Spec, type Style } from './types'
 
 interface Options {
   /** Marks only, for the chart type picker. */
@@ -81,7 +83,7 @@ const grouped = (s: Spec) => (s.marks.group && isFlat(s.type) && !s.panels ? wor
 /** Rows are the coloured things in single-series bars, scatters and donuts; columns elsewhere. */
 export function entities(s: Spec, table: Data): { names: string[]; byRow: boolean } {
   const d = { cats: table.cats, series: plain(s, table.series) }
-  const byRow = isParts(s.type) || s.type === 'column-waterfall' || s.type === 'scatter' || s.type === 'strip' || (isBar(s.type) && !isStacked(s.type) && d.series.length === 1)
+  const byRow = isParts(s.type) || isMap(s.type) || s.type === 'column-waterfall' || s.type === 'scatter' || s.type === 'strip' || (isBar(s.type) && !isStacked(s.type) && d.series.length === 1)
   return { names: byRow ? d.cats : d.series.map((x) => x.name), byRow }
 }
 
@@ -103,10 +105,11 @@ export function colorOf(s: Spec, d: Data, name: string): string {
   const { names, byRow } = entities(s, d)
   const tint = byRow ? tinted(s) : null
   const base = s.series[name]?.color ?? (tint ? tintOf(s, tint.words, tint.of.get(name) ?? '') : null)
+    ?? (isMap(s.type) ? regionColor(s, d, name) : null)
     ?? (byRow && !(isParts(s.type) && !(s.type === 'treemap' && names.length > 8)) ? sided(s, d, name) : nth(s.style, s.type === 'table' ? 0 : names.indexOf(name)))
   // Headings already tell the columns of a table apart, so they share one color.
   // Emphasis on names this chart type does not colour is kept, but has no effect.
-  return s.highlight.some((h) => names.includes(h)) && !s.highlight.includes(name) ? mix(s.style.muted, s.style.background, 0.55) : base
+  return !isMap(s.type) && s.highlight.some((h) => names.includes(h)) && !s.highlight.includes(name) ? mix(s.style.muted, s.style.background, 0.55) : base
 }
 
 export const typedNumber = (raw: string) => toNumber(raw, decimalMark([raw]))
@@ -117,6 +120,10 @@ const limited = (s: Spec) => s.marks.limit > 0 && canSort(s.type)
 const visible = (s: Spec, table: Data): Data => {
   // A waterfall adds up its own total, so one already at the end of the table would count twice.
   const d = s.type === 'column-waterfall' && hasTotal(table) ? { cats: table.cats.slice(0, -1), series: table.series.map((x) => ({ ...x, values: x.values.slice(0, -1) })) } : table
+  if (isMap(s.type)) {
+    const column = d.series.find((c) => c.name === s.map.value) ?? d.series.find((c) => !isPosition(c.name)) ?? d.series[0]
+    return { cats: d.cats, series: column ? [column] : [] }
+  }
   return { cats: d.cats, series: plain(s, d.series).filter((x) => s.type === 'scatter' || isParts(s.type) || !s.series[x.name]?.hidden).slice(0, s.type === 'butterfly' ? 2 : isSingle(s.type) && s.type !== 'donut' ? 1 : undefined) }
 }
 
@@ -354,7 +361,9 @@ export function render(input: Spec, o: Options = {}): string {
     block('title', s.title, st.titleSize, st.titleWeight, st.text, 'Add a title', 1.16)
     block('description', s.description, fs + 1, 400, st.muted, 'Add a description', 1.4)
     const rows = all.cats.length, some = limited(s) && mk.limit < rows
-    const credit = [s.source && `Source: ${s.source}`, some && `Showing ${mk.limit} of ${rows}`].filter(Boolean).join('. ')
+    // Its license asks for the name of the maker wherever the map is shown.
+    const isSpain = isMap(s.type) && baseOf(s, all).startsWith('spain')
+    const credit = [s.source && `Source: ${s.source}`, isSpain && 'Map: IGN España, CC BY 4.0', some && `Showing ${mk.limit} of ${rows}`].filter(Boolean).join('. ')
     const credits = credit ? wrap(credit, footRoom, fs - 1, 400, false) : [], creditH = credits.length ? fs * (1.4 + (credits.length - 1) * 1.25) : 0
     if (o.listed) {
       const notes = s.notes.filter((n) => n.text.trim()).map((n) => wrap(n.text, R - L)).reverse()
@@ -384,7 +393,7 @@ export function render(input: Spec, o: Options = {}): string {
   // ---- data in drawing order
   let order = rowOrder(s, d)
   const when = isLine(s.type) ? timesOf(d.cats) : null
-  if (thumb) order = isLine(s.type) ? order : order.slice(0, isBar(s.type) && !isStacked(s.type) && d.series.length > 1 ? 3 : isFlat(s.type) ? 4 : s.type === 'scatter' ? 12 : s.type === 'histogram' || s.type === 'strip' || s.type === 'calendar' ? undefined : s.type === 'heatmap' ? 5 : 6)
+  if (thumb && !isMap(s.type)) order = isLine(s.type) ? order : order.slice(0, isBar(s.type) && !isStacked(s.type) && d.series.length > 1 ? 3 : isFlat(s.type) ? 4 : s.type === 'scatter' ? 12 : s.type === 'histogram' || s.type === 'strip' || s.type === 'calendar' ? undefined : s.type === 'heatmap' ? 5 : 6)
   const cats = order.map((i) => d.cats[i])
   const totals = order.map((i) => d.series.reduce((a, x) => a + Math.abs(x.values[i] ?? 0), 0) || 1)
   if (thumb && (s.type === 'heatmap' || s.type === 'bump')) d.series = d.series.slice(0, 5)
@@ -474,8 +483,8 @@ export function render(input: Spec, o: Options = {}): string {
     if (keys.length) T = y + 16 * unit
   }
 
-  const own = { butterfly, histogram, bump, heatmap, treemap, waffle, strip, calendar: days, table }[s.type as 'bump']
-  if (own) own({ s, d, dom, thumb, live: !!live, box: [L, T, R, B], cats, cols, w, text, fitted, clip, part, num, writer: (values) => formatter(s, values), gridline, thin,
+  const own = { 'region-map': geographic, 'symbol-map': geographic, butterfly, histogram, bump, heatmap, treemap, waffle, strip, calendar: days, table }[s.type as 'bump']
+  if (own) own({ s, d, dom, all, words: tinted(s)?.words ?? null, wordOf: (row) => tinted(s)?.of.get(row) ?? '', title: placeName(s.format.locale), thumb, live: !!live, box: [L, T, R, B], cats, cols, w, text, fitted, clip, part, num, writer: (values) => formatter(s, values), gridline, thin,
     put: (...x) => { out.push(...x) }, tip: tipAttr, paint: (name) => colorOf(s, d, name),
     ticksFor: (scale, count, across, plain) => ticksFor(scale, count, across, plain ? { ...s.format, prefix: '', suffix: '', decimals: 'auto' } : format, !plain) } satisfies Kit)
   else if (split) panels()
