@@ -10,7 +10,7 @@ import { add, draft } from '../store'
 
 const EXAMPLE = 'Month\tMadrid\tBarcelona\tValencia\nJan\t10\t14\t16\nFeb\t12\t15\t17\nMar\t16\t17\t19\nApr\t18\t19\t21\nMay\t23\t22\t24\nJun\t29\t26\t28\nJul\t33\t29\t30\nAug\t32\t29\t31\nSep\t27\t26\t28\nOct\t20\t22\t24\nNov\t14\t17\t20\nDec\t10\t14\t17'
 
-export function NewChart({ data, onData }: { data: Incoming | null; onData: (v: Incoming | null) => void }) {
+export function NewChart({ data, onData, shelf, onMade }: { data: Incoming | null; onData: (v: Incoming | null) => void; shelf: string; onMade: () => void }) {
   const text = data?.text ?? null, mark = data?.mark ?? 'auto'
   const onText = (v: string) => onData({ text: v, mark, sheets: [] })
   const file = useRef<HTMLInputElement>(null)
@@ -26,7 +26,7 @@ export function NewChart({ data, onData }: { data: Incoming | null; onData: (v: 
   }) : []), [table, ready, mark])
   const type = options.some((o) => o.type === choice) ? choice! : options[0]?.type
   const close = () => { setChoice(null); onData(null) }
-  const make = (t: ChartType) => { add(draft(table, t, mark, total)); close() }
+  const make = (t: ChartType) => { add({ ...draft(table, t, mark, total), shelf }); close(); onMade() }
 
   return (
     <Dialog.Root open={text !== null} onOpenChange={(v) => v || close()}>

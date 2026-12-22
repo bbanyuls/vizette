@@ -38,7 +38,7 @@ export function Palette({ open, onOpen, onNew, onWeb, onData, onAll }: { open: b
   const actions: [string, string, () => unknown][] = [
     ['New chart', 'create paste data', onNew], ['Edit data', 'table numbers rows columns spreadsheet rename', onData], ['Swap rows and columns', 'transpose turn flip table data', () => edit((s) => ({ ...s, table: transpose(s.table) }))], ['Duplicate this chart', 'copy', () => duplicate(spec.id)],
     ...(charts.length > 1 ? [['Delete this chart', 'remove trash', () => { remove(spec.id); toast('Chart deleted, ⌘Z to undo') }]] as [string, string, () => unknown][] : []),
-    ['See all charts', 'browse overview list grid', onAll], ['Suggestions', 'check problems advice improve', () => openPart('checks')], ['Add a note', 'annotation text', addNote],
+    ['See all charts', 'browse overview list grid library shelf shelves folder project', onAll], ['Suggestions', 'check problems advice improve', () => openPart('checks')], ['Add a note', 'annotation text', addNote],
     ...(hasLines(spec.type) ? [['Add a target line', 'goal limit reference threshold', () => addLine('')], ['Add an average line', 'mean reference', () => addLine('average')]] as [string, string, () => unknown][] : []),
     ...(hasBands(spec.type) ? [['Shade a range', 'band period highlight region', () => addBand(drawn(spec).cats)]] as [string, string, () => unknown][] : []),
     ['See as color blind', 'simulate deutan check', () => useStore.setState({ sight: 'blind' })], ['See as grey print', 'simulate black white check', () => useStore.setState({ sight: 'grey' })], ['See normal colors', '', () => useStore.setState({ sight: 'normal' })],
@@ -80,7 +80,7 @@ export function Palette({ open, onOpen, onNew, onWeb, onData, onAll }: { open: b
           {elsewhere.map(({ x, types }) => <Command.Item key={x.label} value={`${x.label} elsewhere`} keywords={wordsOf(x)} onSelect={run(() => toast(`${x.label} is for ${types.slice(0, 3).join(', ')}${types.length > 3 ? ' and others' : ''}`))}>{x.label}<small>{types.slice(0, 3).join(', ')}{types.length > 3 ? ` and ${types.length - 3} more` : ''}</small></Command.Item>)}
         </Command.Group>}
         <Command.Group heading="Charts">
-          {charts.map((c) => <Command.Item key={c.id} value={`${nameOf(c)} ${c.id}`} onSelect={run(() => openChart(c.id))}>{nameOf(c)}</Command.Item>)}
+          {charts.map((c) => <Command.Item key={c.id} value={`${nameOf(c)} ${c.id}`} onSelect={run(() => openChart(c.id))}>{nameOf(c)}{c.shelf && <small>{c.shelf}</small>}</Command.Item>)}
         </Command.Group>
       </Command.List>
     </Command.Dialog>
