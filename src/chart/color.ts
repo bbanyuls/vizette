@@ -14,4 +14,5 @@ export function mix(a: string, b: string, t: number) {
   const A = rgb(a), B = rgb(b)
   return '#' + A.map((v, i) => Math.round(v + (B[i] - v) * t).toString(16).padStart(2, '0')).join('')
 }
-export const onColor = (bg: string) => (contrast('#ffffff', bg) >= 3 ? '#ffffff' : '#10181b')
+/** The ink that reads best on a fill. */
+export const onColor = (bg: string) => (contrast('#ffffff', bg) >= contrast('#10181b', bg) ? '#ffffff' : '#10181b')
