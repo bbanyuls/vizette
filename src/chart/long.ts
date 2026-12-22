@@ -1,3 +1,4 @@
+import { totalRow } from './render'
 import { decimalMark, isBlank, isTime, readTable, shortens, timesOf, toNumber, transpose, WHEN } from './data'
 
 /** What a table holds more of than one chart can show, such as births and deaths. One of them is drawn. */
@@ -11,6 +12,8 @@ export interface Facing {
   about?: string
   /** With too many rows for a line each, the one moment that is kept. */
   latest?: string
+  /** A row of totals that is not drawn beside its parts. */
+  left?: string
   choice?: Choice
 }
 
@@ -111,14 +114,21 @@ export function facing(pasted: string[][], pick?: string): Facing {
   const long = spread(table, pick)
   if (long) return { ...long, turned: true }
   const { cats, series } = readTable(table), names = series.map((x) => x.name)
-  if (series.length < 3 || !isTime(names)) return { table: newest(table), turned: false }
+  if (series.length < 3 || !isTime(names)) {
+    const at = totalRow({ cats, series }), own = series.length === 1 && !PLAIN.test(series[0].name) && !/^(column|series) \d+$/i.test(series[0].name) && series[0].name.length > 5 ? series[0].name : undefined
+    // One column has no key, so its heading is said under the title.
+    const about = subject(table) ?? own
+    let row = -1
+    const rest = newest(table), without = at === null ? rest : rest.filter((r, i) => !i || !r.some((c) => c.trim()) || ++row !== at)
+    return { table: without, turned: false, ...(at !== null && { left: cats[at] }), ...(about && series.length === 1 && { about }) }
+  }
   if (isTime(cats)) return { table, turned: false }
   const { head, body, cells, keys: naming } = columns(table), cols = series.map((x) => x.col), keys = naming(head.flatMap((_, i) => (cols.includes(i) || NOTES.test(head[i]) || cells[i].every((c) => !c) ? [] : [i])))
   const { key = 0, rest } = lead(keys, head), group = (r: number) => rest.map((c) => cells[c][r]).filter(Boolean).join(', ')
   // Names that never repeat need nothing beside them.
   const alone = !rest.length || kinds(cells[key]) === body.length, options = alone ? [] : [...new Set(body.map((_, r) => group(r)))]
   const value = options.includes(pick ?? '') ? pick! : options[0], kept = body.flatMap((_, r) => (alone || group(r) === value ? [r] : []))
-  const said: Partial<Facing> = options.length > 1 ? { about: value, choice: { label: rest.length === 1 ? head[rest[0]] || 'Numbers' : 'Numbers', options, value } } : {}
+  const topic = subject(table), said: Partial<Facing> = options.length < 2 ? topic ? { about: topic } : {} : { about: value, choice: { label: rest.length === 1 ? head[rest[0]] || 'Numbers' : 'Numbers', options, value } }
   if (kept.length > MOST + 10) {
     const last = cols[lastFull(cols.length, (i) => kept.filter((r) => !isBlank(cells[cols[i]][r])).length, kept.length)]
     return { table: [[head[key], said.about ?? head[last]], ...kept.map((r) => [cells[key][r], cells[last][r]])], turned: true, latest: head[last], ...said }
@@ -132,8 +142,16 @@ export function facing(pasted: string[][], pick?: string): Facing {
 /** A ranking starts with the place of each row. What stands beside it is the name. */
 function unranked(table: string[][]): string[][] {
   const [head, ...rows] = table, places = rows.map((r) => +(r[0] ?? '').trim().replace(/[.ºª]$/, '')), names = rows.map((r) => (r[1] ?? '').trim())
+  // Numbers that only stand for the names beside them.
+  if (head.length > 2 && rows.length > 1 && /^(id|fips|geoid|code|c[oó]d(igo)?|key|nr|no)\b/i.test(head[0].trim()) && rows.every((r) => /^\d+$/.test((r[0] ?? '').trim())) && names.every((n) => /\p{L}/u.test(n)) && kinds(names) === names.length) return table.map((r) => r.slice(1))
   const counts = rows.length > 1 && head.length > 2 && /^(rank(ing)?|pos(ition|ici[oó]n)?|no|n[º°]|nr|#|puesto|rang|place|index)?\.?$/i.test(head[0].trim()) && places.every((n, i) => Number.isInteger(n) && (i ? n >= places[i - 1] && n <= i + 1 : n === 0 || n === 1))
   return counts && names.every((n) => /\p{L}/u.test(n)) && kinds(names) === names.length ? table.map((r) => r.slice(1)) : table
+}
+
+/** What a column that never changes says the numbers are. */
+function subject(table: string[][]): string | undefined {
+  const [head, ...rows] = table, at = head.findIndex((h, i) => i > 0 && /^(indicator|series|subject|variable|measure|indicador|indikator)( name)?$/i.test(h.trim()) && kinds(rows.map((r) => (r[i] ?? '').trim())) === 1)
+  return at < 0 ? undefined : rows[0][at]?.trim() || undefined
 }
 
 /** Statistics offices put the newest row first. Time runs from left to right, so the rows are turned around. */

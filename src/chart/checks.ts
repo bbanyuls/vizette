@@ -3,10 +3,10 @@ import { baseOf } from './maps'
 import { labelOf, mapState, matchPlaces, positions } from './places'
 import { contrast } from './color'
 import { spread } from './long'
-import { bare, dataOf, dayOrder, outlier, plainDates, skipped, unitOf, wordColumns, inOrder, isTime, daysOf, unclear, unlike, unread } from './data'
-import { axisEnds, colorOf, drawn, entities, hasTotal, reach, render, totalColumn } from './render'
+import { bare, dataOf, dayOrder, outlier, plainDates, skipped, unitsOf, wordColumns, inOrder, interval, isRate, isTime, daysOf, unclear, unlike, unread } from './data'
+import { axisEnds, colorOf, drawn, entities, reach, render, spotsOf, spotOf, totalColumn, totalRow } from './render'
 import type { Part } from './settings'
-import { isMap, isBar, isFlat, isLine, isParts, isShare, isSingle, isStacked, SIZE, type Spec } from './types'
+import { canSplit, isMap, isBar, isFlat, isLine, isParts, isShare, isSingle, isStacked, SIZE, type Spec } from './types'
 
 /** What a table writes under itself when columns are left out. */
 const MORE = /(\d+) more columns?</
@@ -57,7 +57,7 @@ export function runChecks(s: Spec): Check[] {
 
   const odd = unread(s)
   if (odd.length)
-    out.push({ id: 'unread', part: 'marks', serious: true, text: `“${odd[0].trim()}” ${odd.length > 1 ? `and ${odd.length - 1} more cells are` : 'is'} not a number, so the chart leaves ${odd.length > 1 ? 'them' : 'it'} out.`, go: { label: 'Go to the cell', cell: true } })
+    out.push({ id: 'unread', part: 'marks', serious: true, text: `“${odd[0].trim()}” ${odd.length > 1 ? `and ${odd.length - 1} more ${odd.length === 2 ? 'cell' : 'cells'} are` : 'is'} not a number, so the chart leaves ${odd.length > 1 ? 'them' : 'it'} out.`, go: { label: 'Go to the cell', cell: true } })
 
   const lostColumn = skipped(s)
   if (lostColumn)
@@ -77,6 +77,7 @@ export function runChecks(s: Spec): Check[] {
   if (lost)
     out.push({ id: 'lost', part: 'marks', serious: true, text: `${lost} of ${d.cats.length} rows ${lost === 1 ? 'is' : 'are'} not drawn. A dot needs both ${d.series[0].name} and ${d.series[1].name}.` })
 
+  const spots = { made: null as ReturnType<typeof spotsOf> | null }, places = () => (spots.made ??= spotsOf(s))
   const both = isBar(s.type) || isLine(s.type) || s.type === 'dots' || s.type === 'butterfly' || (s.type === 'strip' && !s.marks.group) || (s.type === 'heatmap' && !s.marks.each)
   const apart = both && !(s.panels && s.free) && s.values.scale !== 'log' ? unlike(d) : null
   // The one that stands apart from all the others is the one to leave out.
@@ -101,8 +102,8 @@ export function runChecks(s: Spec): Check[] {
   const sums = isStacked(s.type) ? totalColumn({ ...d, series: d.series }) : null
   if (sums)
     out.push({ id: 'sums', part: 'series', serious: true, text: `${sums} is the sum of the other columns, so everything counts twice.`, fix: { label: `Hide ${sums}`, apply: (c) => ({ ...c, series: { ...c.series, [sums]: { ...c.series[sums], hidden: true } } }) } })
-  if ((isBar(s.type) && s.type !== 'column-waterfall') || s.type === 'dots' || s.type === 'histogram' || s.type === 'strip')
-    if (hasTotal(dataOf(s))) out.push({ id: 'last', part: 'marks', text: 'The last row is the sum of the others and dwarfs them.', fix: { label: 'Remove that row', apply: (c) => { const rows = c.table.findLastIndex((r) => r.some((x) => x.trim())); return { ...c, table: c.table.filter((_, i) => i !== rows) } } } })
+  if ((isBar(s.type) && s.type !== 'column-waterfall') || s.type === 'dots' || s.type === 'histogram' || s.type === 'strip' || s.type === 'scatter' || isMap(s.type))
+    if (totalRow(dataOf(s)) !== null) out.push({ id: 'last', part: 'marks', text: `${dataOf(s).cats[totalRow(dataOf(s))!]} is the sum of the other rows and dwarfs them.`, fix: { label: 'Remove that row', apply: (c) => { const name = dataOf(c).cats[totalRow(dataOf(c)) ?? -1], rows = c.table.findIndex((r, i) => i > 0 && (r[0] ?? '').trim() === name); return { ...c, table: c.table.filter((_, i) => i !== rows) } } } })
 
   // Lines through the same date twice jump up and down between things that are not the same.
   const twice = isLine(s.type) && new Set(d.cats.map(bare)).size < d.cats.length, long = twice ? spread(s.table) : null
@@ -110,9 +111,18 @@ export function runChecks(s: Spec): Check[] {
     out.push({ id: 'twice', part: 'marks', serious: true, text: 'Some labels come up more than once, so the line jumps between them.', ...(long && { fix: { label: `Draw a line for each ${long.by}`, apply: (c: Spec) => ({ ...c, table: long.table }) } }) })
 
   // Lengths, weights and prices cannot share an axis.
-  const units = [...new Map(isMap(s.type) || isSingle(s.type) || s.type === 'scatter' || s.type === 'table' || (s.panels && s.free) || (s.type === 'heatmap' && s.marks.each) ? [] : d.series.map((x) => { const u = unitOf(s, x.name); return [(u ? u.prefix + u.suffix : '').trim(), x.name] as const })).entries()].filter(([u]) => u)
-  if (units.length > 1 && !s.format.prefix && !s.format.suffix)
-    out.push({ id: 'units', part: 'marks', serious: true, text: `${units[0][1]} is in ${units[0][0]} and ${units[1][1]} in ${units[1][0]}, so one axis cannot compare them.`, fix: { label: 'Use a table', apply: as('table') } })
+  const units = isMap(s.type) || isSingle(s.type) || s.type === 'scatter' || s.type === 'table' || (s.panels && s.free) || (s.type === 'heatmap' && s.marks.each) ? [] : unitsOf(s, d.series.map((x) => x.name))
+  if (units.length > 1)
+    out.push({ id: 'units', part: 'marks', serious: true, text: `${units[0].name} is in ${units[0].unit} and ${units[1].name} in ${units[1].unit}, so one axis cannot compare them.`, fix: canSplit(s.type) && !isStacked(s.type) ? { label: 'Give each panel its scale', apply: (c) => ({ ...c, panels: true, free: true }) } : s.type === 'heatmap' ? { label: 'Shade each column on its own', apply: as('heatmap', { each: true }) } : isStacked(s.type) ? { label: 'Use panels', apply: (c) => ({ ...c, type: s.type.startsWith('bar') ? 'bar' : s.type.startsWith('area') ? 'line' : 'column', panels: true, free: true }) } : { label: 'Use a table', apply: as('table') } })
+  const low = isStacked(s.type) ? interval(d) : null
+  if (low)
+    out.push({ id: 'range', part: 'marks', serious: true, text: `${low.low} and ${low.high} are the ends of a range, not parts to add up.`, fix: { label: 'Use bars', apply: as('bar') } })
+  if (isParts(s.type) && isRate(s, d.series[0]))
+    out.push({ id: 'rates', part: 'marks', serious: true, text: `${d.series[0].name} does not add up to a whole, so shares of it mean nothing.`, fix: { label: 'Use bars', apply: as('bar', { sort: 'desc' }) } })
+  // A note about a value that is gone is not drawn.
+  const adrift = s.notes.find((n) => n.on && n.text.trim() && !spotOf(places(), n.on))
+  if (adrift)
+    out.push({ id: 'adrift', part: 'notes', serious: true, text: `The note “${adrift.text.slice(0, 40)}” points at ${adrift.on!.row}, which the chart does not show. The note is hidden.`, fix: { label: 'Remove the note', apply: (c) => ({ ...c, notes: c.notes.filter((n) => n.id !== adrift.id) }) }, dismiss: { label: 'Show it without a tie', apply: (c) => ({ ...c, notes: c.notes.map((n) => (n.id === adrift.id ? { ...n, on: null } : n)) }) } })
 
   const slices = isParts(s.type)
   if (slices || s.type === 'butterfly' ? (slices ? d.series[0].values : values).some((v) => (v ?? 0) < 0) : isShare(s.type) && values.some((v) => (v ?? 0) < 0))
@@ -159,6 +169,7 @@ export function runChecks(s: Spec): Check[] {
   if (s.type.startsWith('column') && d.cats.some((c) => c.length > 14) && d.cats.length > 5)
     out.push({ id: 'long', part: 'labels', text: 'These labels are long. They read better beside horizontal bars.', fix: { label: 'Use bars', apply: (c) => ({ ...c, type: c.type.replace('column', 'bar') as Spec['type'] }) } })
 
+  const higher = Math.ceil((s.height + d.cats.length * s.style.textSize * 1.6 - (s.height - 130)) / 10) * 10
   if ((s.type === 'donut' || s.type === 'waffle') && d.cats.length > 6)
     out.push({ id: 'slices', part: 'marks', text: `${d.cats.length} parts are hard to compare. Sorted bars show the ranking.`, fix: { label: 'Use sorted bars', apply: as('bar', { sort: 'desc' }) } })
   else if (s.type === 'table' && d.cats.length * s.style.textSize * 1.6 > s.height - 130) {
@@ -166,7 +177,7 @@ export function runChecks(s: Spec): Check[] {
     out.push({ id: 'rows', part: 'marks', text: `${d.cats.length} rows are more than fit.`, fix: tall <= SIZE.height[1] ? { label: 'Make the sheet taller', apply: (c) => ({ ...c, height: tall }) } : { label: 'Show the 15 largest', apply: (c) => ({ ...c, marks: { ...c.marks, sort: 'desc', limit: 15 } }) } })
   }
   else if ((isFlat(s.type) || s.type === 'butterfly' || s.type === 'heatmap') && d.cats.length * s.style.textSize * 1.3 > s.height - 100)
-    out.push({ id: 'rows', part: 'marks', text: `${d.cats.length} rows are more than fit, so some names are left out.`, fix: { label: 'Show the 15 largest', apply: (c) => ({ ...c, marks: { ...c.marks, sort: 'desc', limit: 15 } }) } })
+    out.push({ id: 'rows', part: 'marks', text: `${d.cats.length} rows are more than fit, so some names are left out.`, fix: higher <= SIZE.height[1] ? { label: 'Make the sheet taller', apply: (c) => ({ ...c, height: higher }) } : { label: 'Show the 15 largest', apply: (c) => ({ ...c, marks: { ...c.marks, sort: 'desc', limit: 15 } }) } })
   else if (isBar(s.type) && s.type !== 'column-waterfall' && s.marks.sort === 'none' && !ordered && d.series.length === 1 && d.cats.length > 4)
     out.push({ id: 'order', part: 'marks', text: 'Sorted by size, the ranking is easier to see.', fix: { label: 'Largest first', apply: (c) => ({ ...c, marks: { ...c.marks, sort: 'desc' } }) } })
 

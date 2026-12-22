@@ -96,6 +96,7 @@ export function heatmap(k: Kit) {
     k.put(k.part('series:' + c.name, c.v.map((v, r) => {
       const x = L + lab + cw * i, y = T + ch * r
       if (v === null) return rect(x + 1, y + 1, cw - gap - 1, ch - vgap - 1, 'none', ` stroke="${esc(st.grid)}" stroke-dasharray="2 3"`)
+      if (!thumb) k.spot(cats[r], x + (cw - gap) / 2, y + ch / 2, c.name)
       const base = shade(v, own), fill = quiet ? mix(base, st.background, 0.7) : base
       return rect(x, y, cw - gap, ch - vgap, fill, `${gap ? ` rx="${Math.min(mk.radius, 6)}"` : ''}${k.tip(`${cats[r]}\n${c.name}: ${k.num(v)}`)}`)
         + (written ? k.text(x + (cw - gap) / 2, y + (ch - vgap) / 2 + fs * 0.35, k.num(v), { anchor: 'middle', weight: 500, fill: onColor(fill) }) : '')
@@ -143,6 +144,7 @@ export function treemap(k: Kit) {
         if (n && most > lines.length && k.w(n) < ww - pad * 2) g += k.text(l + gap + pad, t + gap + pad * 0.6 + fs * (1 + lines.length * 1.2), n, { ...look, weight: 400 })
       }
     }
+    if (!thumb) k.spot(cat, (l + r) / 2, (t + b) / 2)
     k.put(k.part('series:' + cat, g))
   })
 }
@@ -175,6 +177,7 @@ export function waffle(k: Kit) {
   rows.forEach((q, i) => {
     const tip = k.tip(`${q.name}: ${k.num(q.v)}\n${percent(s.format.locale, q.v / total)} of total`)
     let g = Array.from({ length: share[i] }, () => { const c = at++; return rect(x0 + (c % 10) * cell, y0 + Math.floor(c / 10) * cell, cell * 0.9, cell * 0.9, q.color, ` rx="${thumb ? 0 : Math.min(mk.radius, cell / 2)}"${tip}`) }).join('')
+    if (!thumb && share[i]) { const mid = at - Math.ceil(share[i] / 2); k.spot(q.name, x0 + ((mid % 10) + 0.5) * cell, y0 + (Math.floor(mid / 10) + 0.5) * cell) }
     if (named) {
       const y = y0 + lh * (i + 0.5), box = fs * 0.85, n = says(q, i)
       g += rect(x0 + side + 28 - cell * 0.1, y - box / 2, box, box, q.color, ` rx="${box / 4}"`) + (() => { const lines = k.fitted(k.say(q.name), room - fs * 1.8 - k.w(n, fs, 700), two ? 2 : 1); return stacked(lines, y, fs, (t, at) => k.text(x0 + side + 28 + fs * 1.3, at, t, { fill: st.text, weight: s.highlight.includes(q.name) ? 700 : 500, tail: t === lines.at(-1) ? n : '' })) })()
@@ -252,6 +255,7 @@ export function bump(k: Kit) {
     pts.forEach((p, i) => {
       if (!p) return
       const end = !pts[i - 1] || !pts[i + 1]
+      if (!thumb) k.spot(cats[i], x(i), y(p.slot), c.name)
       if (dotted || end) {
         g += `<circle cx="${x(i)}" cy="${y(p.slot)}" r="${rad}" fill="${esc(c.color)}"/>`
         if (!thumb && mk.numbers !== 'off' && rad > fs * 0.65) g += k.text(x(i), y(p.slot) + fs * 0.32, String(p.place), { anchor: 'middle', size: fs * 0.9, weight: 600, fill: onColor(c.color) })

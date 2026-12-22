@@ -715,10 +715,14 @@ describe('events, ties and labels', () => {
     const now = left({ ...s, notes: [note] })
     expect(now).toBeCloseTo(0.6 * s.width, 0)
     expect(left({ ...s, notes: [note], table: parseText('p,v\na,10\nb,2') })).toBeLessThan(now - 50)
-    expect(left({ ...s, notes: [note], table: parseText('p,v\na,10\nc,2') })).toBeCloseTo(now, 0)
+    const gone = { ...s, notes: [note], table: parseText('p,v\na,10\nc,2') }
+    expect(render(gone)).not.toContain('>Tied<')
+    const check = runChecks(gone).find((c) => c.id === 'adrift')!
+    expect(check.fix!.apply(gone).notes).toEqual([])
+    expect(render(check.dismiss!.apply(gone))).toContain('>Tied<')
   })
   it('knows where every kind of chart draws its values', () => {
-    for (const type of ['bar', 'column', 'line', 'area', 'dots', 'scatter', 'bar-lollipop', 'column-stacked'] as const) expect(spotsOf(line({ type })).size, type).toBeGreaterThan(2)
+    for (const type of ['bar', 'column', 'line', 'area', 'dots', 'scatter', 'bar-lollipop', 'column-stacked', 'heatmap', 'donut', 'table', 'treemap', 'bump', 'strip', 'waffle'] as const) expect(spotsOf(line({ type })).size, type).toBeGreaterThan(1)
     expect(spotsOf(newSpec({ type: 'region-map', table: parseText('p,v\nSpain,1\nFrance,2') })).size).toBe(2)
   })
   it('labels the chosen points with their value or with words', () => {
