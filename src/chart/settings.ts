@@ -29,8 +29,29 @@ export const PARTS = {
 } as const
 export type Part = keyof typeof PARTS
 
-/** Scatters and histograms have numbers on both axes, so their names say which is which. */
-export const partName = (s: Spec, p: Part): string => (s.type !== 'scatter' && s.type !== 'histogram' ? PARTS[p] : p === 'values' ? 'Vertical axis' : p === 'labels' ? 'Horizontal axis' : PARTS[p])
+export function partName(s: Spec, p: Part): string {
+  const t = s.type
+  if (p === 'chart') return 'Fonts and colors'
+  if (p === 'series') return t === 'table' ? 'Column styles' : isLine(t) ? 'Series and colors' : 'Colors and emphasis'
+  if (p === 'marks') {
+    if (isLine(t)) return t.startsWith('area') ? 'Lines and fills' : 'Lines and points'
+    if (t.startsWith('bar')) return 'Bars and labels'
+    if (t.startsWith('column')) return 'Columns and labels'
+    if (t === 'scatter' || t === 'strip' || t === 'dots') return 'Dots and labels'
+    return nameForOptions[t] ?? 'Display options'
+  }
+  if (p === 'labels' && (!hasAxis(t) || t === 'strip' || t === 'butterfly')) return 'Category labels'
+  if (p === 'values' || p === 'labels') {
+    const horizontal = isFlat(t) || t === 'strip' || t === 'butterfly'
+    return (p === 'values') === horizontal ? 'Horizontal axis' : 'Vertical axis'
+  }
+  return PARTS[p]
+}
+
+const nameForOptions: Partial<Record<ChartType, string>> = {
+  donut: 'Slices and labels', histogram: 'Bins and labels', table: 'Rows and trends',
+  heatmap: 'Cell shading', bump: 'Ranking', butterfly: 'Bars and labels',
+}
 
 const opts = (...list: (string | [string, string])[]) =>
   list.map((o) => (typeof o === 'string' ? { value: o.toLowerCase(), label: o } : { value: o[0], label: o[1] }))

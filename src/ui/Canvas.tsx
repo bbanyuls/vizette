@@ -30,7 +30,7 @@ function writeText(id: string, value: string) {
 /** Space beside the sheet for the settings card and the height label. */
 const CARD = 296, GAP = 56
 
-export function Canvas({ onData }: { onData: () => void }) {
+export function Canvas({ onData, onSearch }: { onSearch: () => void; onData: () => void }) {
   const spec = useChart()
   const picked = useStore((s) => s.picked)
   const area = useRef<HTMLDivElement>(null)
@@ -185,7 +185,7 @@ export function Canvas({ onData }: { onData: () => void }) {
       <svg className="unseen" aria-hidden><filter id="see-blind"><feColorMatrix values="0.367 0.861 -0.228 0 0  0.280 0.673 0.047 0 0  -0.012 0.043 0.969 0 0  0 0 0 1 0" /></filter></svg>
       {sight !== 'normal' && <button className="btn sight" style={{ left: side - shift + (spec.width * scale) / 2 }} onClick={() => useStore.setState({ sight: 'normal' })}>{sight === 'blind' ? 'Seen as color blind' : 'Seen as grey print'}, back to normal</button>}
       {warning && sight === 'normal' && <button className="btn sight" style={{ left: side - shift + (spec.width * scale) / 2 }} onClick={() => openPart('checks')}><TriangleAlert />{warning.text}</button>}
-      {room.w > 0 && <Inspector left={card} level={first && picked ? above + first.y : 16} onData={onData} />}
+      {room.w > 0 && <Inspector onSearch={onSearch} left={card} level={first && picked ? above + first.y : 16} onData={onData} />}
       {Math.abs(scale - 1) > 0.005 && <span className="zoom">{Math.round(scale * 100)}%</span>}
     </div>
   )

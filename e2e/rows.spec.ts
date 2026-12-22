@@ -28,7 +28,7 @@ test('mark a goal on each bar, and take it away again', async ({ editor, page })
 
 test('group rows by a column of words', async ({ editor, page }) => {
   await editor.newChart('Country\tYears\tRegion\nSpain\t83.9\tEurope\nJapan\t84.5\tAsia\nItaly\t83.5\tEurope\nKorea\t83.4\tAsia')
-  await editor.openPart('Marks')
+  await editor.openPart('Bars and labels')
   await page.getByRole('combobox', { name: 'Group rows by' }).click()
   await page.getByRole('option', { name: 'Region' }).click()
   await editor.expectChart({ marks: { group: 'Region' } })

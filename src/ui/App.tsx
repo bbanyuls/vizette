@@ -76,6 +76,7 @@ export function App() {
     return () => clearTimeout(t)
   }, [search])
 
+  const openSearch = () => { origin.current = document.activeElement; setSearch(true) }
   return (
     <div className="app" data-drop={dropping || undefined}
       onDragOver={(e) => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); setDropping(true) } }}
@@ -84,9 +85,9 @@ export function App() {
       <nav className="skips" aria-label="Skip to">
         {[['Chart', '.paper-svg'], ['Tools', '.tools button'], ['Your charts', '.strip button']].map(([name, to]) => <button key={name} onClick={() => document.querySelector<HTMLElement>(to)?.focus()}>Skip to {name.toLowerCase()}</button>)}
       </nav>
-      <Bar onAll={() => setAll(true)} data={data} onData={() => setData(!data)} onWeb={() => setWeb(true)} onNew={() => start()} onSearch={() => { origin.current = document.activeElement; setSearch(true) }} />
+      <Bar onAll={() => setAll(true)} data={data} onData={() => setData(!data)} onWeb={() => setWeb(true)} onNew={() => start()} onSearch={openSearch} />
       <main className="work" data-tall={tall || undefined}>
-        <Canvas onData={() => setData(true)} />
+        <Canvas onSearch={openSearch} onData={() => setData(true)} />
         {data && <DataDrawer tall={tall} onClose={() => setData(false)} />}
       </main>
       <Strip onNew={() => start()} onAll={() => setAll(true)} />
