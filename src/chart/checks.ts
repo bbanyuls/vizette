@@ -3,9 +3,12 @@ import { baseOf } from './maps'
 import { labelOf, mapState, matchPlaces, positions } from './places'
 import { contrast } from './color'
 import { dataOf, wordColumns, inOrder, isTime, daysOf, unclear, unlike, unread } from './data'
-import { axisEnds, colorOf, drawn, entities, reach } from './render'
+import { axisEnds, colorOf, drawn, entities, reach, render } from './render'
 import type { Part } from './settings'
 import { isMap, isBar, isFlat, isLine, isParts, isShare, isSingle, isStacked, SIZE, type Spec } from './types'
+
+/** What a table writes under itself when columns are left out. */
+const MORE = /(\d+) more columns?</
 
 export interface Check {
   id: string
@@ -79,6 +82,9 @@ export function runChecks(s: Spec): Check[] {
   if (isBar(s.type) && (axisEnds(s, reach(s, d)).min ?? 0) > 0)
     out.push({ id: 'zero', part: 'values', serious: true, text: 'Bars that do not start at zero exaggerate differences.', fix: { label: 'Start at zero', apply: (c) => ({ ...c, values: { ...c.values, min: '' } }) } })
 
+  if (isShare(s.type) && d.series.length === 1)
+    out.push({ id: 'full', part: 'marks', serious: true, text: 'With one column, every bar is 100%.', fix: { label: s.type === 'bar-share' ? 'Use bars' : 'Use columns', apply: as(s.type === 'bar-share' ? 'bar' : 'column') } })
+
   const slices = isParts(s.type)
   if (slices || s.type === 'butterfly' ? (slices ? d.series[0].values : values).some((v) => (v ?? 0) < 0) : isShare(s.type) && values.some((v) => (v ?? 0) < 0))
     out.push({ id: 'negative', part: 'marks', serious: true, text: slices || s.type === 'butterfly' ? 'Negative values are left out, this chart cannot show them.' : 'Negative values do not add up in a parts-of-a-whole chart.', fix: { label: 'Use columns', apply: as('column') } })
@@ -138,6 +144,12 @@ export function runChecks(s: Spec): Check[] {
     out.push({ id: 'rows', part: 'marks', text: `${d.cats.length} rows are more than fit, so some names are left out.`, fix: { label: 'Show the 15 largest', apply: (c) => ({ ...c, marks: { ...c.marks, sort: 'desc', limit: 15 } }) } })
   else if (isBar(s.type) && s.type !== 'column-waterfall' && s.marks.sort === 'none' && !ordered && d.series.length === 1 && d.cats.length > 4)
     out.push({ id: 'order', part: 'marks', text: 'Sorted by size, the ranking is easier to see.', fix: { label: 'Largest first', apply: (c) => ({ ...c, marks: { ...c.marks, sort: 'desc' } }) } })
+
+  const beyond = s.type === 'table' ? MORE.exec(render(s))?.[1] : undefined
+  if (beyond) {
+    const width = Array.from({ length: Math.max(0, Math.floor((SIZE.width[1] - s.width) / 80)) }, (_, i) => s.width + 80 * (i + 1)).find((width) => !MORE.test(render({ ...s, width })))
+    out.push({ id: 'columns', part: 'marks', serious: true, text: `${beyond} ${beyond === '1' ? 'column does' : 'columns do'} not fit.`, fix: width ? { label: 'Make the sheet wider', apply: (c) => ({ ...c, width }) } : { label: 'Use a heatmap', apply: as('heatmap') } })
+  }
 
   if ((s.type === 'line' || s.type.startsWith('area')) && !ordered && d.cats.length > 2)
     out.push({ id: 'sequence', part: 'marks', text: 'Lines suggest one label leads to the next. Bars suit separate things.', fix: { label: 'Use bars', apply: as('bar') } })

@@ -153,6 +153,13 @@ export function readUnit(table: string[][]): { prefix: string; suffix: string; c
   return { prefix: same ? read[0].prefix : '', suffix: same ? read[0].suffix : '', compact: read.length > 0 && read.every((x) => x.short) }
 }
 
+/** The unit of one column, for tables whose columns are in different units. */
+export function unitOf(s: { table: string[][]; mark: Mark | 'auto' }, name: string) {
+  const all = readUnit(s.table), col = dataOf(s).series.find((x) => x.name === name)?.col
+  // One unit for the whole table is a setting of the chart.
+  return all.prefix || all.suffix || col === undefined ? null : readUnit(s.table.map((r) => [r[0], r[col] ?? '']))
+}
+
 export function square(rows: string[][]): string[][] {
   const w = Math.max(0, ...rows.map((r) => r.length))
   return rows.map((r) => Array.from({ length: w }, (_, i) => r[i] ?? ''))
@@ -227,21 +234,25 @@ const STEPS: [number, number][] = [...[1 / 96, 1 / 24, 1 / 8, 1 / 4, 1 / 2].map(
 /**
  * Ticks at the start of days, weeks, months or years, finest step first. The year is written
  * apart where it changes, so it is always known without being repeated.
+ * `snap` is for columns, which stand for a date each: a tick moves to the next column and
+ * takes the date of that column, so no column is ever named after another day.
  */
-export function calendar(cats: string[], ts: number[], as: 'typed' | 'year' | 'month' | 'day' | 'full', locale: string): { t: number; text: string; year?: string }[][] {
+export function calendar(cats: string[], ts: number[], as: 'typed' | 'year' | 'month' | 'day' | 'full', locale: string, snap = false): { t: number; text: string; year?: string }[][] {
   const from = Math.min(...ts), to = Math.max(...ts), undated = !writeDates(cats, 'year', locale), quarters = cats.every((c) => /q[1-4]/i.test(c))
   const write = (t: number, o: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat(locale === 'en-US' ? 'en-GB' : locale, { ...o, timeZone: 'UTC' }).format(t)
   // Rows a month apart have no days to show, and rows a year apart no months.
   const near = Math.min(...[...ts].sort((a, b) => a - b).slice(1).map((t, i, all) => t - (i ? all[i - 1] : from)))
-  return STEPS.filter(([d, m]) => (d ? d * DAY : m * 30.5 * DAY) >= near * 0.99 && !(as === 'month' && d) && !(as === 'year' && m < 12) && !(undated && m >= 12)).map(([d, m]) => {
-    const at: number[] = []
+  const yearly = ts.every((t) => new Date(t).getUTCMonth() === 0 && new Date(t).getUTCDate() === 1)
+  return STEPS.filter(([d, m]) => ((d ? d * DAY : m * 30.5 * DAY) >= near * 0.99 || (snap && m > 0 && !yearly)) && !(as === 'month' && d) && !(as === 'year' && m < 12) && !(undated && m >= 12)).flatMap((step) => (snap ? [[...step, true], [...step, false]] as const : [[...step, false]] as const)).map(([d, m, early]) => {
+    let at: number[] = []
     // 1 January 1970 was a Thursday, so weeks start four days later, on a Monday.
     if (d) { const step = Math.round(d * DAY); for (let t = Math.ceil((from - 4 * DAY) / step) * step + 4 * DAY; t <= to && at.length < 400; t += step) at.push(t) }
     else {
-      const a = new Date(from), start = a.getUTCFullYear() * 12 + a.getUTCMonth() + (a.getUTCDate() > 1 ? 1 : 0)
+      const a = new Date(from), start = a.getUTCFullYear() * 12 + a.getUTCMonth() + (a.getUTCDate() > 1 && !early ? 1 : 0)
       const month = (k: number) => Date.UTC(Math.floor(k / 12), k % 12)
-      for (let k = Math.ceil(start / m) * m; month(k) <= to; k += m) at.push(month(k))
+      for (let k = (early ? Math.floor : Math.ceil)(start / m) * m; month(k) <= to; k += m) at.push(month(k))
     }
+    if (snap) at = [...new Set(at.map((t) => ts.find((q) => q >= t)!))]
     let year = -1, day = -1
     return at.map((t) => {
       const y = new Date(t).getUTCFullYear(), fresh = y !== year && !undated, today = Math.floor(t / DAY)

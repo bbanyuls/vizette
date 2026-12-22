@@ -527,7 +527,7 @@ export function render(input: Spec, o: Options = {}): string {
   }
 
   const own = { 'region-map': geographic, 'symbol-map': geographic, butterfly, histogram, bump, heatmap, treemap, waffle, strip, calendar: days, table }[s.type as 'bump']
-  if (own) own({ s, d, dom, all, words: tinted(s)?.words ?? null, wordOf: (row) => tinted(s)?.of.get(row) ?? '', title: placeName(s.format.locale), spot: (row, x, y) => { spots.set(spotKey(row, cols[0]?.name ?? ''), [x, y]) }, thumb, live: !!live, box: [L, T, R, B], cats, cols, w, text, say: sayCat, fitted, clip, part, num, writer: (values) => formatter(s, values), gridline, thin,
+  if (own) own({ s, d, dom, all, words: tinted(s)?.words ?? null, wordOf: (row) => tinted(s)?.of.get(row) ?? '', title: placeName(s.format.locale), spot: (row, x, y) => { spots.set(spotKey(row, cols[0]?.name ?? ''), [x, y]) }, thumb, live: !!live, box: [L, T, R, B], cats, cols, w, text, say: sayCat, fitted, clip, part, num, writer: (values, unit) => formatter(unit && !s.format.prefix && !s.format.suffix ? { format: { ...s.format, prefix: unit.prefix, suffix: unit.suffix } } : s, values), gridline, thin,
     put: (...x) => { out.push(...x) }, tip: tipAttr, paint: (name) => colorOf(s, d, name),
     ticksFor: (scale, count, across, plain) => ticksFor(scale, count, across, plain ? { ...s.format, prefix: '', suffix: '', decimals: 'auto' } : format, !plain) } satisfies Kit)
   else if (split) panels()
@@ -962,11 +962,12 @@ export function render(input: Spec, o: Options = {}): string {
       const at = slope ? null : ts ?? (when ? order.map((i) => when[i]) : timesOf(cats))
       if (!at || at.some((t, i) => i > 0 && t < at[i - 1])) return null
       const place = (t: number) => {
+        if (colsType) return pos(at.indexOf(t))
         if (scaled) return l + ((r - l) * (t - at[0])) / (at[at.length - 1] - at[0])
         const k = at.findIndex((q) => q >= t)
-        return colsType || k === 0 || at[k] === t ? pos(k) : pos(k - 1) + ((pos(k) - pos(k - 1)) * (t - at[k - 1])) / (at[k] - at[k - 1])
+        return k === 0 || at[k] === t ? pos(k) : pos(k - 1) + ((pos(k) - pos(k - 1)) * (t - at[k - 1])) / (at[k] - at[k - 1])
       }
-      return calendar(cats, at, s.labels.dates, s.format.locale)
+      return calendar(cats, at, s.labels.dates, s.format.locale, colsType)
         .map((list) => list.map((q) => ({ x: place(q.t), text: q.text, year: q.year })).filter((q, i, all) => !i || q.x > all[i - 1].x).map((q) => ({ ...q, span: span(q.x, Math.max(w(q.text), w(q.year ?? '', fs, 600))) })))
         .find((list) => list.length > 1 && list.every((q, i) => !i || q.span[0] - list[i - 1].span[1] >= fs)) ?? null
     }
@@ -976,10 +977,10 @@ export function render(input: Spec, o: Options = {}): string {
       const room = slope ? (r - l) / 2 - 8 : tight ? ((step - 8) * 2) / 3 : step - 8
       const wrapped = isTime(cats) ? null : names.map((c) => fitted(c, room, 3))
       const whole = wrapped?.every((ls) => !ls.some((t) => t.endsWith('…'))) ?? false
-      const lines = wrapped && (whole || room >= 72) ? wrapped : null
+      const lines = wrapped && (whole || room >= fs * 5.5) ? wrapped : null
       const turned = !lines && !slope && !isTime(cats)
       const stack = turned ? Math.max(1, Math.min(3, Math.floor((step - 4) / (fs * 1.15)))) : 1
-      const shown = lines ?? names.map((c) => (turned ? fitted(c, Math.min(130, (B - T) * 0.42), stack) : [clip(c, 130)]))
+      const shown = lines ?? names.map((c) => (turned ? fitted(c, Math.min(fs * 10, (B - T) * 0.42), stack) : [clip(c, fs * (isTime(cats) ? 20 : 10))]))
       const deep = turned ? Math.max(...shown.flat().map((t) => w(t))) + fs * 0.6 : Math.max(...shown.map((x) => x.length)) * fs * 1.25
       const spanAt = (x: number, wide: number): [number, number, string] => {
         if (x - wide / 2 < L - 2) return [x, x + wide, 'start']
@@ -1095,8 +1096,8 @@ export function render(input: Spec, o: Options = {}): string {
         g += `<path d="${sides.map((x) => a(mk.join && !stacked ? x.filter(ok) : x)).join('')}" fill="${esc(c.color)}"${stacked ? '' : ` fill-opacity="${mk.fill / 100}"`}/>`
         if (stacked) {
           // Layers are told apart by a line in their own colour. A line in the background colour would eat into narrow peaks.
-          const top = line<(typeof pts)[number]>().defined((p) => ok(p) && [p.k - 1, p.k, p.k + 1].some((i) => !!c.v[i])).curve(curve).x((p) => pos(p.k)).y((p) => v(p.y1!))
-          edges.push(`<path d="${sides.map((x) => top(x) ?? '').join('')}" fill="none" stroke="${esc(mix(c.color, st.text, 0.35))}" stroke-width="${thumb ? 0.5 : 1}" stroke-linejoin="round" pointer-events="none"/>`)
+          const top = (sg: number) => line<(typeof pts)[number]>().defined((p) => ok(p) && [p.k - 1, p.k, p.k + 1].some((i) => (c.v[i] ?? 0) * sg > 0)).curve(curve).x((p) => pos(p.k)).y((p) => v(p.y1!))
+          edges.push(`<path d="${(sides.length > 1 ? sides.map((x, i) => top(i ? -1 : 1)(x) ?? '') : [top(1)(pts) ?? '']).join('')}" fill="none" stroke="${esc(mix(c.color, st.text, 0.35))}" stroke-width="${thumb ? 0.5 : 1}" stroke-linejoin="round" pointer-events="none"/>`)
           // A point with a gap on both sides has no width, so it is drawn as a thin column.
           for (const p of pts) if (p.val && c.v[p.k - 1] == null && c.v[p.k + 1] == null) g += `<path d="M${pos(p.k)},${v(p.y0)}V${v(p.y1!)}" stroke="${esc(c.color)}" stroke-width="${thumb ? 2 : 6}"/>`
         }
@@ -1283,7 +1284,7 @@ export function render(input: Spec, o: Options = {}): string {
       out.push(part('series:' + p.cat, g))
       if (thumb || mk.numbers === 'off') continue
       const off = p.rad + 5
-      const spots = [...new Set([p.cat, clip(p.cat, fs * 12, 500)])].flatMap((name) => { const ww = w(name, fs, 500); return [[p.X + off, p.Y], [p.X - off - ww, p.Y], [p.X - ww / 2, p.Y - off - fs * 0.4], [p.X - ww / 2, p.Y + off + fs * 0.5],
+      const spots = [...new Set([sayCat(p.cat), clip(sayCat(p.cat), fs * 12, 500)])].flatMap((name) => { const ww = w(name, fs, 500); return [[p.X + off, p.Y], [p.X - off - ww, p.Y], [p.X - ww / 2, p.Y - off - fs * 0.4], [p.X - ww / 2, p.Y + off + fs * 0.5],
         ...[[0, -1], [0, 1], [-ww, -1], [-ww, 1]].map(([dx, dy]) => [p.X + dx + Math.sign(dx || 1) * off * 0.6, p.Y + dy * (off * 0.6 + fs * 0.45)])]
         .map(([lx, ly]) => ({ lx, ly, name, box: [lx, ly - fs * 0.6, lx + ww, ly + fs * 0.5] as [number, number, number, number] })) })
       const open = spots.filter(({ box }) => box[0] > l && box[2] < R && box[1] > T - fs * 0.6 && box[3] < b + 3 && free(box))
@@ -1337,8 +1338,8 @@ export function render(input: Spec, o: Options = {}): string {
     }
     for (const right of [true, false]) {
       const list = tags.filter((t) => t.right === right).sort((p, q) => p.y - q.y).map((t, _, side) => {
-        const lines = side.length <= 5 ? wrap(`${t.cat} ${t.txt}`.trim(), room, fs, 600) : []
-        const full = lines.length >= 1 && lines.length <= 3 ? lines.map((l) => clip(l, room, 600)) : [[clip(t.cat, room - w(' ' + t.txt, fs, 600), 600), t.txt].filter(Boolean).join(' ')]
+        const name = sayCat(t.cat), lines = side.length <= 5 ? wrap(`${name} ${t.txt}`.trim(), room, fs, 600) : []
+        const full = lines.length >= 1 && lines.length <= 3 ? lines.map((l) => clip(l, room, 600)) : [[clip(name, room - w(' ' + t.txt, fs, 600), 600), t.txt].filter(Boolean).join(' ')]
         // Taller labels start further out, so none sits on the ring.
         const cut = full.at(-1)!, split = !!t.txt && cut.endsWith(t.txt)
         return { ...t, tail: split ? t.txt : '', y: t.y + ((t.y - cy) / (rad + 16)) * ((full.length - 1) / 2) * lh, lines: split ? [...full.slice(0, -1), cut.slice(0, -t.txt.length).trimEnd()] : full }

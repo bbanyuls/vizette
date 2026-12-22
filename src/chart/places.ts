@@ -116,7 +116,7 @@ const names = cache((file: File) => {
 /** Where a name from a table is in a file. Spanish tables often write the code of the place first, as in "28079 Madrid". */
 function seek(file: File, name: string): number | undefined {
   const known = names(file), at = known.get(key(name)) ?? (name.includes(',') ? known.get(key(turned(name))) : undefined)
-  return at ?? (file === 'spain' || file === 'municipalities' ? known.get(/^\s*(\d{5}|\d{2})\b/.exec(name)?.[1] ?? '') : undefined)
+  return at ?? (file === 'spain' || file === 'municipalities' ? known.get(/^\s*(\d{5}|\d{2})\b(?![-/.]\d)/.exec(name)?.[1] ?? '') : undefined)
 }
 
 /** The two letters of a country, or nothing when the name is not one. */
@@ -177,8 +177,20 @@ function mainland(f: Features[number]): GeoPermissibleObjects {
   return { type: 'MultiPolygon', coordinates: parts.filter((p) => geoDistance(p.at, main.at) <= far).map((p) => p.coordinates) }
 }
 /** What a map is zoomed to: places by their position in the file, or points on the globe. */
-export interface Focus { places: number[]; points?: Point[]; named?: boolean }
+export interface Focus { places: number[]; points?: Point[]; named?: boolean; /** Places outside the zoom that have data. */ also?: number[] }
 
+/** The same outline written as steps from point to point, which takes half the room in a file. */
+export function short(d: string): string {
+  if (/[^MLZ\d.,-]/.test(d)) return d
+  return d.replace(/M([^MZ]*)/g, (_, run: string) => {
+    let [x, y] = [0, 0]
+    return run.split('L').map((p, i) => {
+      const [a, b] = p.split(',').map(Number), dx = +(a - x).toFixed(1), dy = +(b - y).toFixed(1)
+      ;[x, y] = [a, b]
+      return i ? `${i > 1 && dx >= 0 ? ' ' : ''}${dx}${dy >= 0 ? ' ' : ''}${dy}` : `M${a} ${b}l`
+    }).join('')
+  })
+}
 const lay = cache((id: string): View => {
   const [base, shape, zoom] = JSON.parse(id) as [Known, number, Focus | null], file = fileOf(base), all = features(file), whole = { type: 'FeatureCollection' as const, features: all }
   const look: Look | undefined = LOOK[base], spanish = file === 'spain' || file === 'spain-regions' || file === 'municipalities', flat = all.length > 0 && file.startsWith('own:') && all.some((f) => f.properties.far === 2)
@@ -242,12 +254,16 @@ const lay = cache((id: string): View => {
   }
   path.pointRadius(2.5)
   const near = new Set(chosen)
-  const regions = all.flatMap((f, id) => {
+  // Thousands of municipalities around the ones that matter are only noise, so their provinces stand for them.
+  const calm = file === 'municipalities' && !!zoom?.named && near.size > 0, kept = new Set(zoom?.also)
+  const around = calm ? features('spain').flatMap((f, i) => { const d = apart(f) ? null : (path.digits(1), path(f)); return d ? [{ id: -1 - i, name: f.properties.name, code: '', apart: false, aside: true, path: short(d), ...roomIn(f, path) }] : [] }) : []
+  const regions = around.concat(all.flatMap((f, id) => {
+    if (calm && !near.has(f) && !kept.has(id)) return []
     if (look && look.part !== f.properties.part && !look.near.includes(f.properties.part || '-') && !aim) return []
     const p = own.get(f) ?? path, d = (p.digits(1), p(f))
     if (!d) return []
-    return [{ id, name: f.properties.name.split('/')[0], code: f.properties.code ?? '', apart: own.has(f) && !spanish, aside: aim ? !!zoom?.named && !near.has(f) : !!look && look.part !== f.properties.part, path: d, ...roomIn(f, p) }]
-  })
+    return [{ id, name: f.properties.name.split('/')[0], code: f.properties.code ?? '', apart: own.has(f) && !spanish, aside: aim ? !!zoom?.named && !near.has(f) : !!look && look.part !== f.properties.part, path: short(d), ...roomIn(f, p) }]
+  }))
   const at = (lon: number, lat: number) => (inset && lon < -12 && lat < 31 ? inset : project)?.([lon, lat]) ?? null
   return { height, regions, at, frame, cut: !!look || !!aim }
 })
@@ -262,7 +278,7 @@ export function focusOf(want: string, base: Known, rows: number[], points: Point
   if (want === 'data') return rows.length || points.length ? { places: rows, ...(points.length && { points }) } : null
   if (base === 'municipalities') {
     const all = features(base), in2 = (i: number) => String(all[i]?.id).slice(0, 2), codes = new Set(want ? features('spain').filter((f) => f.properties.name === want).map((f) => String(f.id)) : rows.map(in2))
-    return codes.size && codes.size <= 8 ? { places: all.flatMap((_, i) => (codes.has(in2(i)) ? [i] : [])), named: true } : null
+    return codes.size && codes.size <= 8 ? { places: all.flatMap((_, i) => (codes.has(in2(i)) ? [i] : [])), named: true, also: rows.filter((i) => !codes.has(in2(i))) } : null
   }
   const at = want ? names(fileOf(base)).get(key(want)) : undefined
   return at === undefined ? null : { places: [at], named: true }

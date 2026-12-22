@@ -1,8 +1,8 @@
 import { scaleLinear } from 'd3-scale'
 import { mix, onColor } from './color'
 import { flag, hasFlag } from './flags'
-import { inOrder, daysOf, wordColumns } from './data'
-import { esc, real, rect, scaleKey, shader, type Kit } from './more'
+import { inOrder, daysOf, unitOf, wordColumns } from './data'
+import { esc, real, rect, rowsIn, scaleKey, shader, stacked, type Kit } from './more'
 
 const middle = (list: number[]) => { const s = [...list].sort((a, b) => a - b), h = s.length >> 1; return s.length % 2 ? s[h] : (s[h - 1] + s[h]) / 2 }
 
@@ -135,20 +135,30 @@ export function table(k: Kit) {
   const list = [
     make('name', s.table[0][0], 'labels', cats.map(k.say)),
     ...wordColumns(s).map((q) => make('word', q.name, 'labels', cats.map((c) => q.of.get(c) ?? ''))),
-    ...cols.map((c) => { const say = k.writer(real(c.v)); return make(s.series[c.name]?.show ?? (cols.length === 1 ? 'bar' : 'number'), c.name, 'series:' + c.name, c.v.map((v) => (v === null ? '–' : say(v))), c.v, c.color) }),
+    ...cols.map((c) => { const say = k.writer(real(c.v), unitOf(s, c.name)); return make(s.series[c.name]?.show ?? (cols.length === 1 ? 'bar' : 'number'), c.name, 'series:' + c.name, c.v.map((v) => (v === null ? '–' : say(v))), c.v, c.color) }),
     ...(trend ? [make('trend', `${cols[0].name} to ${cols.at(-1)!.name}`, 'marks', [])] : []),
   ]
   const full = () => list.reduce((a, c) => a + c.need, 0) + pad * (list.length - 1)
   // The small line only repeats the numbers, so it is the first to go when names would be cut.
   if (trend && full() > wide) list.pop()
-  const total = full(), spare = wide - total, grow = list.reduce((a, c) => a + c.grow, 0)
-  // Words shrink first, then names. Numbers only shrink when nothing else is left.
-  let lack = Math.max(0, -spare)
-  for (const [kinds, least] of [[['word', 'trend'], 0.35], [['bar'], 0.5], [['name'], 0.35], [['number', 'shade'], 0]] as const) {
-    const some = list.filter((c) => (kinds as readonly string[]).includes(c.kind)), room = some.reduce((a, c) => a + c.need, 0) * (1 - least), cut = room ? Math.min(1, lack / room) : 0
-    lack -= room * cut
-    for (const c of some) c.need *= 1 - (1 - least) * cut
+  // Words shrink first, then names. Numbers never do, so columns that do not fit are left out and counted.
+  let gone = 0
+  for (;;) {
+    let lack = Math.max(0, full() - wide)
+    const cuts = ([[['word', 'trend'], 0.35], [['bar'], 0.5], [['name'], 0.6]] as const).flatMap(([kinds, least]) => {
+      const some = list.filter((c) => (kinds as readonly string[]).includes(c.kind)), give = (c: Col) => (c.kind === 'name' ? Math.max(0, c.need - Math.max(c.need * least, fs * 8)) : c.need * (1 - least)), room = some.reduce((a, c) => a + give(c), 0), cut = room ? Math.min(1, lack / room) : 0
+      lack -= room * cut
+      return some.map((c) => ({ c, need: c.need - give(c) * cut }))
+    })
+    const last = list.findLastIndex((c) => c.id.startsWith('series:') && !s.highlight.includes(c.head))
+    if (lack < 1 || last < 0 || list.filter((c) => c.id.startsWith('series:')).length < 2) { for (const q of cuts) q.c.need = q.need; break }
+    list.splice(last, 1)
+    gone++
   }
+  // Names get all the room they need before the rest is shared out.
+  const name = list[0], whole0 = Math.max(...name.cells.map((c) => k.w(c, fs, 600))) + mast
+  name.need += Math.max(0, Math.min(wide - full(), whole0 - name.need))
+  const spare = wide - full(), grow = list.reduce((a, c) => a + c.grow, 0)
   let x = L
   for (const c of list) { c.at = x; c.wide = spare > 0 ? c.need + (spare * c.grow) / grow : c.need; x += c.wide + pad }
   const side = (c: Col) => (c.kind === 'number' ? 1 : c.kind === 'shade' ? 0.5 : 0), anchor = (c: Col) => ['start', 'middle', 'end'][side(c) * 2]
@@ -159,7 +169,7 @@ export function table(k: Kit) {
   }
   const y0 = T + (s.labels.show ? top + 1.5 : 0), least = fs * 1.6, room = B - y0
   // Rows that do not fit are counted, never cut without a word.
-  const shown = room / cats.length >= least ? cats.length : Math.max(1, Math.floor((room - fs * 1.6) / least)), h = Math.min(shown < cats.length ? least : room / cats.length, fs * 3.2)
+  const shown = (room - (gone ? fs * 1.6 : 0)) / cats.length >= least ? cats.length : Math.max(1, Math.floor((room - fs * 1.6) / least)), h = Math.min(shown < cats.length ? least : (room - (gone ? fs * 1.6 : 0)) / cats.length, fs * 3.2)
   const every = real(list.filter((c) => c.kind === 'shade').flatMap((c) => c.v)), whole = [Math.min(...every), Math.max(...every)]
   const lines = cols.map((c) => c.v)
   for (let i = 0; i < shown; i++) {
@@ -168,7 +178,7 @@ export function table(k: Kit) {
     for (const c of list) {
       const v = c.v[i] ?? null, own = s.highlight.includes(c.head) ? 700 : 400
       let body = ''
-      if (c.kind === 'name') body = (mast && flag(c.cells[i], c.at, y + h / 2 - fs * 0.47, fs * 1.4, st.muted)) + k.text(c.at + mast, mid, k.clip(c.cells[i], c.wide - mast, 600), { fill: st.text, weight: 600 })
+      if (c.kind === 'name') body = (mast && flag(c.cells[i], c.at, y + h / 2 - fs * 0.47, fs * 1.4, st.muted)) + stacked(k.fitted(c.cells[i], c.wide - mast, rowsIn(h, fs)), y + h / 2, fs, (t, at) => k.text(c.at + mast, at, t, { fill: st.text, weight: 600 }))
       else if (c.kind === 'word') body = k.text(c.at, mid, k.clip(c.cells[i], c.wide), { fill: st.text })
       else if (c.kind === 'trend') {
         const row = lines.map((q) => q[i]), some = real(row), sy = scaleLinear().domain(some.length ? [Math.min(...some), Math.max(...some)] : [0, 1]).range([y + h * 0.8, y + h * 0.2]), sx = (j: number) => c.at + 3 + ((c.wide - 8) * j) / (row.length - 1)
@@ -188,6 +198,7 @@ export function table(k: Kit) {
       k.put(k.part(c.id, body))
     }
   }
-  if (shown < cats.length) k.put(k.text(L, y0 + h * shown + fs * 1.4, `and ${cats.length - shown} more rows`))
+  const more = [[cats.length - shown, 'row'], [gone, 'column']].flatMap(([n, what]) => (n ? `${n} more ${what}${n === 1 ? '' : 's'}` : []))
+  if (more.length) k.put(k.text(L, y0 + h * shown + fs * 1.4, 'and ' + more.join(' and ')))
   else k.put(rect(L, y0 + h * shown, wide, 1, st.grid))
 }
