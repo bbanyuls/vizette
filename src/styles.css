@@ -442,3 +442,6 @@ textarea.field { resize: vertical; display: block; }
 .map-pick { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; min-width: 0; }
 .map-pick > div { display: flex; gap: 4px; }
 .map-pick .btn { flex: 1; min-width: 0; padding: 0 8px; }
+.dialog.replace { max-height: calc(100vh - 32px); overflow: auto; }
+.dialog.replace .data { min-height: min(320px, calc(100vh - 340px)); }
+.feed-changes { display: grid; gap: 6px; padding: 12px; border: 1px solid var(--line); border-radius: 8px; overflow-wrap: anywhere; max-height: 160px; overflow: auto; font-variant-numeric: tabular-nums; }

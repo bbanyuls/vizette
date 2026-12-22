@@ -93,6 +93,7 @@ export interface Spec {
   edited: number
   title: string
   description: string
+  feed?: { url: string; updated: number }
   source: string
   alt: string
   /** First row is the header, first column holds the labels. */

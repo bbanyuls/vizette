@@ -110,6 +110,7 @@ export function readSpec(raw: unknown): Spec | null {
   const palette = Array.isArray(raw.style?.palette) ? raw.style.palette.filter((c: unknown) => typeof c === 'string' && HEX.test(c)) : []
   return {
     ...spec,
+    ...(isObj(raw.feed) && typeof raw.feed.url === 'string' && Number.isFinite(raw.feed.updated) && { feed: { url: raw.feed.url, updated: raw.feed.updated } }),
     width: Math.min(SIZE.width[1], Math.max(SIZE.width[0], spec.width)), height: Math.min(SIZE.height[1], Math.max(SIZE.height[0], spec.height)),
     table: raw.table.map((r: unknown[]) => Array.from({ length: wide }, (_, i) => String(r[i] ?? ''))),
     // Only images carried inside the chart. An address would call home from every reader's page.
