@@ -37,8 +37,15 @@ test('a value inside a series can be picked, labelled and left again', async ({ 
   await near.getByRole('button', { name: 'Add a note here' }).click()
   await page.keyboard.type('The bridge opened')
   await page.keyboard.press('Tab')
-  // The words are clear of the line they are about.
-  await expect.poll(async () => { const n = (await editor.saved())!.charts[0].notes[0]; return !!n?.text && n.x < 0.45 }).toBe(true)
+  await expect.poll(async () => (await editor.saved())!.charts[0].notes[0]?.text).toBe('The bridge opened')
+  // No line of the chart runs through the words, wherever they found room.
+  const crossed = await editor.sheet.locator('svg').first().evaluate((svg) => {
+    const words = [...svg.querySelectorAll('text')].find((t) => t.textContent === 'The bridge opened')!.getBoundingClientRect()
+    const lines = [...svg.querySelectorAll<SVGPathElement>('path[fill=none]')].filter((p) => !p.closest('[data-part^="note:"]'))
+    return { lines: lines.length, through: lines.filter((p) => Array.from({ length: 400 }, (_, i) => p.getPointAtLength((p.getTotalLength() * i) / 399).matrixTransform(p.getScreenCTM()!)).some((q) => q.x > words.left && q.x < words.right && q.y > words.top && q.y < words.bottom)).length }
+  })
+  expect(crossed.lines).toBeGreaterThanOrEqual(4)
+  expect(crossed.through).toBe(0)
   await page.keyboard.press('Escape')
   await page.mouse.click(...(await at()))
   await near.getByRole('button', { name: 'Hide' }).waitFor()
