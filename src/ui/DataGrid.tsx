@@ -63,7 +63,7 @@ export function DataGrid() {
     if (!/[\t\n]/.test(text.trim())) return
     e.preventDefault()
     const block = parseText(text)
-    if (r === 0 && c === 0) return setTable(readPaste(text).table)
+    if (r === 0 && c === 0) { const { table, total } = readPaste(text); return edit((s) => ({ ...s, table, cut: Math.max(0, total - LIMIT) })) }
     const next = square([...table, ...Array.from({ length: Math.max(0, r + block.length - table.length) }, () => [])]
       .map((row, i) => { const src = block[i - r]; if (!src) return row; const out = [...row]; src.forEach((v, j) => { out[c + j] = v }); return Array.from(out, (v) => v ?? '') }))
     setTable(next.slice(0, LIMIT + 1))

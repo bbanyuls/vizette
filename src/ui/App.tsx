@@ -55,7 +55,7 @@ export function App() {
       if (!isTable(table)) return text.trim() ? toast('To paste a chart, copy a table with a column of labels and one of numbers') : undefined
       if (!readTable(table).series.length) return toast('No column of numbers in what you pasted')
       const { table: ready, turned } = facing(table)
-      add(draft(ready))
+      add(draft(ready, undefined, undefined, total))
       toast(turned ? 'New chart, with the dates across the top turned to run down' : total > MAX_ROWS ? `New chart from the first ${MAX_ROWS.toLocaleString('en-US')} of ${total.toLocaleString('en-US')} rows` : 'New chart from your clipboard')
     }
     window.addEventListener('keydown', keys)
@@ -98,7 +98,7 @@ interface Actions { onNew: () => void; onSearch: () => void; onWeb: () => void; 
 
 function Bar({ onNew, onSearch, onWeb, data, onData }: Actions) {
   const spec = useChart()
-  const part = useStore((s) => s.part), past = useStore((s) => s.past.length), future = useStore((s) => s.future.length), failed = useStore((s) => s.saveFailed)
+  const part = useStore((s) => s.part), past = useStore((s) => s.past.length > 0 || s.aside !== null), future = useStore((s) => s.future.length), failed = useStore((s) => s.saveFailed)
   const run = (fn: () => Promise<unknown>, done?: string) => async () => {
     try { await fn(); if (done) toast(done) } catch { toast('Export failed, try again') }
   }

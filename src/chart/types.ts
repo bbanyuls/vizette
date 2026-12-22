@@ -69,6 +69,8 @@ export interface Spec {
   table: string[][]
   /** Which sign separates decimals in the table. */
   mark: 'auto' | '.' | ','
+  /** Rows of the pasted table that did not fit. Zero once the user has said that is fine. */
+  cut: number
   width: number
   height: number
   style: Style

@@ -1,11 +1,11 @@
 import { Command } from 'cmdk'
-import { dataOf, nameOf } from '../chart/data'
+import { dataOf, nameOf, transpose } from '../chart/data'
 import { drawn, entities } from '../chart/render'
 import { hasBands, hasLines, isLine, TYPES } from '../chart/types'
 import { activeSettings, partName, settingId, SETTINGS, wordsOf, worksWith } from '../chart/settings'
 import { THEMES } from '../chart/themes'
 import { copyPng, saveBackup, saveCsv, savePng, saveSvg } from '../export'
-import { duplicate, jump, open as openChart, openPart, pick, put, redo, remove, undo, useChart, useStore } from '../store'
+import { duplicate, edit, jump, open as openChart, openPart, pick, put, redo, remove, undo, useChart, useStore } from '../store'
 import { addLine, addBand, addNote, copyStyle, pasteStyle, resize, SIZES } from './Inspector'
 import { applyTheme } from './Looks'
 import { useMine } from './mine'
@@ -33,7 +33,7 @@ export function Palette({ open, onOpen, onNew, onWeb, onData, onAll }: { open: b
   }
   const names = [...new Set(entities(spec, dataOf(spec)).names)].filter(Boolean).slice(0, 30)
   const actions: [string, string, () => unknown][] = [
-    ['New chart', 'create paste data', onNew], ['Edit data', 'table numbers rows columns spreadsheet rename', onData], ['Duplicate this chart', 'copy', () => duplicate(spec.id)],
+    ['New chart', 'create paste data', onNew], ['Edit data', 'table numbers rows columns spreadsheet rename', onData], ['Swap rows and columns', 'transpose turn flip table data', () => edit((s) => ({ ...s, table: transpose(s.table) }))], ['Duplicate this chart', 'copy', () => duplicate(spec.id)],
     ...(charts.length > 1 ? [['Delete this chart', 'remove trash', () => { remove(spec.id); toast('Chart deleted, ⌘Z to undo') }]] as [string, string, () => unknown][] : []),
     ['See all charts', 'browse overview list grid', onAll], ['Suggestions', 'check problems advice improve', () => openPart('checks')], ['Add a note', 'annotation text', addNote],
     ...(hasLines(spec.type) ? [['Add a target line', 'goal limit reference threshold', () => addLine('')], ['Add an average line', 'mean reference', () => addLine('average')]] as [string, string, () => unknown][] : []),

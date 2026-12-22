@@ -114,7 +114,7 @@ export function treemap(k: Kit) {
     const n = mk.numbers === 'off' ? '' : mk.numbers === 'on' ? k.num(v) : percent(s.format.locale, v / total), pad = Math.min(10, ww * 0.1)
     if (!thumb && s.legend !== 'none' && ww > fs * 3 && h > fs * 1.7) {
       const most = Math.floor((h - pad) / (fs * 1.2)), lines = k.fitted(cat, ww - pad * 2, Math.max(1, Math.min(3, most - (n ? 1 : 0)))), look = { fill: onColor(fill), weight: 600 }
-      if (lines[0].length > 1) {
+      if (lines[0] === cat || lines[0].length > 2) {
         g += lines.map((q, j) => k.text(l + gap + pad, t + gap + pad * 0.6 + fs * (1 + j * 1.2), q, look)).join('')
         if (n && most > lines.length && k.w(n) < ww - pad * 2) g += k.text(l + gap + pad, t + gap + pad * 0.6 + fs * (1 + lines.length * 1.2), n, { ...look, weight: 400 })
       }

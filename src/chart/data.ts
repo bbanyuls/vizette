@@ -91,8 +91,9 @@ export const isBlank = (c: string) => /^([-–—.…]*|n\/?a|null|nan|none|#n\/
 
 /** Cells that look like they should count but cannot be read, such as "about 12". */
 export function unread(s: { table: string[][]; mark: Mark | 'auto' }): string[] {
-  const cols = dataOf(s).series.map((x) => x.col)
-  return s.table.slice(1).flatMap((r) => cols.map((c) => r[c] ?? '')).filter((c) => !isBlank(c) && toNumber(c, '.') === null)
+  const cols = dataOf(s).series.map((x) => x.col), rows = s.table.slice(1)
+  const mark = s.mark === 'auto' ? decimalMark(rows.flatMap((r) => r.slice(1))) : s.mark
+  return rows.flatMap((r) => cols.map((c) => r[c] ?? '')).filter((c) => !isBlank(c) && toNumber(c, mark) === null)
 }
 
 export function parseText(text: string): string[][] {
@@ -103,6 +104,9 @@ export function parseText(text: string): string[][] {
 }
 
 /** Rows kept from pasted or imported data. */
+/** Dates, days and steps such as ages have an order of their own, which sorting by size would break. */
+export const inOrder = (cats: string[]) => isTime(cats) || isWeek(cats) || cats.filter((c) => /\d/.test(c)).length > cats.length / 2
+
 export const MAX_ROWS = 2000
 
 /** Pasted or imported text as a table with a header row, no longer than a chart can use. */

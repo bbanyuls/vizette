@@ -29,6 +29,8 @@ export function saveTheme(name: string, s: Spec): boolean {
   return keep([...stored().filter((t) => t.name !== name), theme])
 }
 export const removeTheme = (id: string) => keep(stored().filter((t) => t.id !== id))
+/** Puts a deleted theme back where it was. */
+export const returnTheme = (theme: Theme, at: number) => keep(stored().some((t) => t.id === theme.id) ? stored() : stored().toSpliced(at, 0, theme))
 export function addThemes(raw: unknown): number {
   const have = stored(), more = readThemes(raw).filter((t) => !have.some((h) => h.name === t.name))
   return more.length && keep([...have, ...more]) ? more.length : 0

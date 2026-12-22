@@ -266,3 +266,18 @@ test('the sheet holds still while its corner is dragged', async ({ editor, page 
   expect(Math.abs(before.y + before.height - held.y - held.height - 100)).toBeLessThan(2)
   await page.mouse.up()
 })
+
+test('a deleted theme comes back with undo, and nothing else changes', async ({ editor, page }) => {
+  await page.getByLabel('Sheet width in pixels').fill('700')
+  await page.keyboard.press('Enter')
+  await editor.tool('Theme')
+  await page.getByLabel('Name for your theme').fill('Brand')
+  await page.getByRole('button', { name: 'Save theme' }).click()
+  await page.getByRole('button', { name: 'Delete theme Brand' }).click()
+  await expect(page.getByRole('button', { name: 'Brand', exact: true })).toHaveCount(0)
+  await page.keyboard.press('Escape')
+  await page.keyboard.press('ControlOrMeta+z')
+  await editor.tool('Theme')
+  await expect(page.getByRole('button', { name: 'Brand', exact: true })).toBeVisible()
+  await editor.expectChart({ width: 700 })
+})

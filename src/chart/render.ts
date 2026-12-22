@@ -229,8 +229,8 @@ export function render(input: Spec, o: Options = {}): string {
   // ---- text helpers
   const w = (t: string, size = fs, weight = 400) => measure(t, size, weight, st.font)
   /** `tail` is a number after a name, set apart by weight so the two never read as one. */
-  const text = (x: number, y: number, t: string, a: { turn?: boolean; size?: number; weight?: number; fill?: string; anchor?: string; halo?: boolean; tail?: string } = {}) =>
-    `<text x="${x.toFixed(1)}" y="${y.toFixed(1)}" font-size="${a.size ?? fs}" font-weight="${a.weight ?? 400}" fill="${esc(a.fill ?? st.muted)}" text-anchor="${a.anchor ?? 'start'}"${a.turn ? ` transform="rotate(-90 ${x.toFixed(1)} ${y.toFixed(1)})"` : ''}${a.halo ? ` stroke="${esc(st.background)}" stroke-width="4" stroke-linejoin="round" paint-order="stroke"` : ''}>${esc(t)}${a.tail ? `<tspan${t ? ` dx="${(fs * 0.4).toFixed(1)}"` : ''} font-weight="700">${esc(a.tail)}</tspan>` : ''}</text>`
+  const text = (x: number, y: number, t: string, a: { turn?: boolean; size?: number; weight?: number; fill?: string; anchor?: string; halo?: boolean | string; tail?: string } = {}) =>
+    `<text x="${x.toFixed(1)}" y="${y.toFixed(1)}" font-size="${a.size ?? fs}" font-weight="${a.weight ?? 400}" fill="${esc(a.fill ?? st.muted)}" text-anchor="${a.anchor ?? 'start'}"${a.turn ? ` transform="rotate(-90 ${x.toFixed(1)} ${y.toFixed(1)})"` : ''}${a.halo ? ` stroke="${esc(typeof a.halo === 'string' ? a.halo : st.background)}" stroke-width="4" stroke-linejoin="round" paint-order="stroke"` : ''}>${esc(t)}${a.tail ? `<tspan${t ? ` dx="${(fs * 0.4).toFixed(1)}"` : ''} font-weight="700">${esc(a.tail)}</tspan>` : ''}</text>`
   const wrap = (t: string, max: number, size = fs, weight = 400, whole = true) => {
     const lines: string[] = []
     // In titles and notes a word wider than the space is cut, or it would run off the sheet.
@@ -266,7 +266,7 @@ export function render(input: Spec, o: Options = {}): string {
     o.edit ? `<rect x="${x}" y="${y}" width="${Math.max(0, ww)}" height="${Math.max(0, h)}" fill="transparent"${tip ? ` data-tip="${esc(tip)}"` : ''}/>` : ''
   const live = o.edit || o.tips
   const tipAttr = (t: string) => (live ? ` data-tip="${esc(t)}"` : '')
-  const gridline = (x1: number, y1: number, x2: number, y2: number) => rule(x1, y1, x2, y2).replace('/>', { solid: '/>', dashed: ' stroke-dasharray="5 4"/>', dotted: ' stroke-dasharray="0.1 4" stroke-linecap="round"/>' }[s.values.line])
+  const gridline = (x1: number, y1: number, x2: number, y2: number) => (s.values.line === 'dotted' ? rule(x1, y1, x2, y2, mix(st.grid, st.muted, 0.4), 1.4) : rule(x1, y1, x2, y2)).replace('/>', { solid: '/>', dashed: ' stroke-dasharray="5 4"/>', dotted: ' stroke-dasharray="0.1 4" stroke-linecap="round"/>' }[s.values.line])
   const rule = (x1: number, y1: number, x2: number, y2: number, c = st.grid, ww = 1) =>
     `<line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" stroke="${esc(c)}" stroke-width="${ww}"/>`
 
@@ -287,10 +287,14 @@ export function render(input: Spec, o: Options = {}): string {
       out.push(part(id, `<g data-prompt="">` + hit(from - 4, y - fs, ww + 8, fs * 1.4) + text(from, y, words) + '</g>'))
       if (from === next) next += ww + fs * 1.4
     }
+    /** Where the last line of the title ends, for the prompt that follows it. */
+    let after: [number, number] | null = null
     const block = (id: string, t: string, size: number, weight: number, fill: string, ghost: string, lh: number) => {
-      if (!t) return prompt(id, ghost, Math.max(fs, pad - fs * 0.75))
+      if (!t) return after && after[0] + fs + w(ghost) < L + topRoom ? prompt(id, ghost, after[1], after[0] + fs) : prompt(id, ghost, Math.max(fs, pad - fs * 0.75))
       const lines = wrap(t, topRoom, size, weight, false), mid = st.align === 'center'
       out.push(part(id, hit(L, T, topRoom, lines.length * size * lh) + lines.map((l, i) => text(mid ? L + topRoom / 2 : L, T + size * 0.86 + i * size * lh, l, { size, weight, fill, anchor: mid ? 'middle' : 'start' })).join('')))
+      const long = w(lines.at(-1)!, size, weight)
+      after = [mid ? L + (topRoom + long) / 2 : L + long, T + size * 0.86 + (lines.length - 1) * size * lh]
       T += lines.length * size * lh + size * 0.2
     }
     block('title', s.title, st.titleSize, st.titleWeight, st.text, 'Add a title', 1.16)
@@ -427,6 +431,15 @@ export function render(input: Spec, o: Options = {}): string {
   }
   /** As many ticks as were asked for, or fewer when their labels would touch. */
   function ticksFor(scale: { ticks: (n: number) => number[]; domain: () => number[]; base?: unknown; (v: number): number }, count: number, across: boolean, fmt: Spec['format'] = format) {
+    // A panel with its own scale has to name its baseline, or readers assume the one next to it.
+    if (split && s.free && !across && !scale.base) {
+      const [lo, hi] = scale.domain()
+      for (let n = Math.max(1, count); n > 0; n--) {
+        const ticks = scale.ticks(n)
+        if (ticks[0] === lo && ticks.length > 1 && Math.abs(scale(ticks[1]) - scale(lo)) >= fs * 1.5) return { ticks, say: tickFormatter(fmt, ticks) }
+      }
+      if (Math.abs(scale(hi) - scale(lo)) >= fs * 1.2) return { ticks: [lo, hi], say: tickFormatter(fmt, [lo, hi]) }
+    }
     for (let n = Math.max(1, count); ; n--) {
       const ticks = scale.base ? logTicks(scale.domain(), n + 1) : scale.ticks(n), say = tickFormatter(fmt, ticks)
       const need = across ? Math.max(0, ...ticks.map((t) => w(say(t)))) + 12 : fs * 1.5
@@ -442,7 +455,8 @@ export function render(input: Spec, o: Options = {}): string {
   }
   function refWords(x: Spec['lines'][number], val: number, fmt: (n: number) => string) {
     const mean = x.value === 'average'
-    return [x.label || (mean ? (limited(s) && mk.limit < all.cats.length ? `Average of all ${all.cats.length}` : 'Average') : 'Target'), fmt(mean && Math.abs(val) >= 0.1 ? +val.toFixed(Math.abs(val) < 10 ? 1 : 0) : val)]
+    const lead = leading()
+    return [x.label || (mean ? (lead.length && lead.length < cols.length ? (lead.length > 1 ? `Average of ${lead.length} emphasized` : `${lead[0].name} average`) : limited(s) && mk.limit < all.cats.length ? `Average of all ${all.cats.length}` : 'Average') : 'Target'), fmt(mean && Math.abs(val) >= 0.1 ? +val.toFixed(Math.abs(val) < 10 ? 1 : 0) : val)]
   }
 
   /** Targets and averages, drawn over the marks and named at their start. */
@@ -474,8 +488,9 @@ export function render(input: Spec, o: Options = {}): string {
     }
   }
   /** What an average refers to: totals when stacked, the emphasized series when there is one. */
+  function leading() { return byRow || isStacked(s.type) ? [] : cols.filter((c) => strong(c.name)) }
   function averaged(): number {
-    const lead = byRow || isStacked(s.type) ? [] : cols.filter((c) => strong(c.name))
+    const lead = leading()
     return average(s, d, (lead.length ? lead : cols).map((c) => c.name))
   }
 
@@ -639,10 +654,18 @@ export function render(input: Spec, o: Options = {}): string {
       if (!xs.length) return
       out.push(rule(Math.min(...xs), y, Math.max(...xs), y, mix(st.muted, st.background, 0.55), thumb ? 1.5 : 3))
       const [lo, hi] = [Math.min(...xs), Math.max(...xs)]
-      cols.forEach((c) => {
+      // Dots that would hide each other stand one above the other.
+      const size = thumb ? 2 : mk.dot, near = (x: number) => xs.filter((q) => Math.abs(q - x) < size * 1.2)
+      const beside = new Map<number, number>()
+      cols.forEach((c, j) => {
+        if (c.v[k] === null) return
+        const pile = near(v(c.v[k]!)).length, at = cols.slice(0, j).filter((q) => q.v[k] !== null && Math.abs(v(q.v[k]!) - v(c.v[k]!)) < size * 1.2).length
+        beside.set(j, (at - (pile - 1) / 2) * Math.min(size * 2.3, (band - size * 2) / Math.max(1, pile - 1)))
+      })
+      cols.forEach((c, j) => {
         if (c.v[k] === null) return
         const x = v(c.v[k]!), label = num(c.v[k]!)
-        let g = `<circle cx="${x}" cy="${y}" r="${thumb ? 2 : mk.dot}" fill="${esc(c.color)}" stroke="${esc(st.background)}" stroke-width="${thumb ? 0.5 : 2}"${tipAttr(`${cat}\n${c.name}: ${label}`)}/>`
+        let g = `<circle cx="${x}" cy="${y + (beside.get(j) ?? 0)}" r="${thumb ? 2 : mk.dot}" fill="${esc(c.color)}" stroke="${esc(st.background)}" stroke-width="${thumb ? 0.5 : 2}"${tipAttr(`${cat}\n${c.name}: ${label}`)}/>`
         if (showNumbers() && (x === lo || x === hi)) g += text(x === hi ? x + mk.dot + 5 : x - mk.dot - 5, y + fs * 0.35, label, { anchor: x === hi ? 'start' : 'end', fill: st.text })
         out.push(part('series:' + c.name, g))
       })
@@ -749,7 +772,7 @@ export function render(input: Spec, o: Options = {}): string {
         const before = from + wide - 12 - Math.max(l, ...others.filter((o) => o[0] < i).map((o) => pos(o[1]) + half))
         const need = w(x.label, fs, 500) + 1, left = need > after && before > after
         late.push(part('band:' + x.id, fitted(x.label, Math.max(wide - 12, Math.min(need, left ? before : after)), 3).map((t, q) =>
-          text(left ? from + wide - 6 : from + 6, T + fs * (1.1 + q * 1.15), t, { fill: st.muted, weight: 500, halo: true, anchor: left ? 'end' : 'start' })).join('')))
+          text(left ? from + wide - 6 : from + 6, T + fs * (1.1 + q * 1.15), t, { fill: st.muted, weight: 500, halo: need > wide - 12 ? true : mix(st.background, mix(st.muted, st.background, 0.55), 0.35), anchor: left ? 'end' : 'start' })).join('')))
       }
     }
     if (slope && !thumb) out.push(rule(l, T, l, b) + rule(r, T, r, b))

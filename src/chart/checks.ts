@@ -1,5 +1,5 @@
 import { contrast } from './color'
-import { dataOf, isTime, isWeek, unclear, unlike, unread } from './data'
+import { dataOf, inOrder, isTime, unclear, unlike, unread } from './data'
 import { axisEnds, colorOf, drawn, entities, reach } from './render'
 import type { Part } from './settings'
 import { isBar, isFlat, isLine, isParts, isShare, isSingle, isStacked, type Spec } from './types'
@@ -27,11 +27,16 @@ export function runChecks(s: Spec): Check[] {
   if (!d.series.length) return out
   const { names } = entities(s, d)
   const values = d.series.flatMap((x) => x.values)
-  const ordered = isTime(d.cats) || isWeek(d.cats) || d.cats.some((c) => /\d/.test(c))
+  const ordered = inOrder(d.cats)
 
   const vague = s.mark === 'auto' ? unclear(s.table) : null
   if (vague)
     out.push({ id: 'mark', part: 'marks', serious: true, text: `${vague} is read as a decimal. Is it ${vague.replace('.', ',')}, in thousands?`, fix: { label: 'Read as thousands', apply: (c) => ({ ...c, mark: ',', format: { ...c.format, locale: 'es-ES' } }) }, dismiss: { label: 'Decimal is right', apply: (c) => ({ ...c, mark: '.' }) } })
+
+  if (s.cut > 0) {
+    const n = (v: number) => v.toLocaleString('en-US'), kept = s.table.length - 1
+    out.push({ id: 'cut', part: 'marks', serious: true, text: `Only the first ${n(kept)} of ${n(kept + s.cut)} rows are in this chart.`, dismiss: { label: 'That is fine', apply: (c) => ({ ...c, cut: 0 }) } })
+  }
 
   const odd = unread(s)
   if (odd.length)
@@ -77,6 +82,10 @@ export function runChecks(s: Spec): Check[] {
   if (s.type === 'butterfly' && total !== 2)
     out.push({ id: 'two', part: 'marks', serious: true, text: total > 2 ? `Only ${d.series.map((x) => x.name).join(' and ')} are shown. This chart has two sides.` : 'This chart compares two columns, and the table has one.', fix: { label: 'Use bars', apply: as('bar') } })
 
+  const sum = d.series[0].values.reduce<number>((a, v) => a + Math.max(0, v ?? 0), 0), specks = s.type === 'treemap' ? d.cats.filter((_, k) => { const v = d.series[0].values[k] ?? 0; return v > 0 && v < sum * 0.0005 }) : []
+  if (specks.length)
+    out.push({ id: 'specks', part: 'marks', text: `${specks.length > 1 ? `${specks[0]} and ${specks.length - 1} more are` : `${specks[0]} is`} too small to see.`, fix: { label: 'Use sorted bars', apply: as('bar', { sort: 'desc' }) } })
+
   if (s.type === 'slope' && dataOf(s).cats.length > 2)
     out.push({ id: 'ends', part: 'marks', text: `Only ${d.cats[0]} and ${d.cats.at(-1)} are shown.`, fix: { label: 'Use lines', apply: as('line') } })
 
@@ -105,7 +114,9 @@ export function runChecks(s: Spec): Check[] {
   if (contrast(s.style.text, s.style.background) < 4.5 || contrast(s.style.muted, s.style.background) < 4.5)
     out.push({ id: 'text', part: 'chart', text: 'Some text is hard to read on this background.' })
 
-  const faint = names.filter((n) => (!s.highlight.length || s.highlight.includes(n)) && !s.series[n]?.hidden && contrast(colorOf(s, d, n), s.style.background) < 1.8)
+  // A donut draws the largest eleven by name, and the rest as one grey slice.
+  const seen = s.type === 'donut' && names.length > 12 ? [...names].sort((a, b) => (d.series[0].values[names.indexOf(b)] ?? 0) - (d.series[0].values[names.indexOf(a)] ?? 0)).slice(0, 11) : names
+  const faint = seen.filter((n) => (!s.highlight.length || s.highlight.includes(n)) && !s.series[n]?.hidden && contrast(colorOf(s, d, n), s.style.background) < 1.8)
   if (faint.length) out.push({ id: 'faint', part: 'series', text: `${faint[0]} is hard to see on this background.` })
 
   if (!s.title) out.push({ id: 'title', part: 'title', text: 'Add a title that says what the chart shows.', go: { label: 'Write a title', setting: 'title.title' } })

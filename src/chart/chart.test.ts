@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { runChecks } from './checks'
-import { facing, isWeek, nameOf, parseText, readPaste, readTable, readUnit, suggestTypes, timesOf } from './data'
+import { facing, inOrder, isWeek, nameOf, parseText, readPaste, readTable, readUnit, suggestTypes, timesOf } from './data'
 import { axisEnds, colorOf, formatter, render } from './render'
 import { bins, hundred, places, squarify } from './more'
 import { contrast, onColor } from './color'
@@ -406,3 +406,41 @@ describe('what the fifth review found', () => {
     expect(readSpec({ ...s, notes: [{ id: 'n', text: 'Old', x: 0.1, y: 0.2 }] })!.notes[0]).toEqual({ id: 'n', text: 'Old', x: 0.1, y: 0.2, wide: 0.4, align: 'left', color: '', bold: false, to: null })
   })
 })
+
+describe('what the sixth review found', () => {
+  const chart = (type: Spec['type'], csv: string, patch: Partial<Spec> = {}) => newSpec({ type, table: parseText(csv), ...patch })
+  const ids = (s: Spec) => runChecks(s).map((c) => c.id)
+  it('does not call European numbers over a million unreadable', () => {
+    for (const rows of ['Spain\t1.462.070\nItaly\t2.085.376\nMalta\t18.000', 'Spain\t1.462.070,50\nMalta\t18.000,10', 'Spain\t1,462,070\nMalta\t18,000'])
+      expect(ids(chart('bar', 'a\tb\n' + rows))).not.toContain('unread')
+    expect(ids(chart('bar', 'a\tb\nx\t1.462.070\ny\t18.000\nz\tmany'))).toContain('unread')
+  })
+  it('names treemap parts of one letter', () => {
+    const svg = render(chart('treemap', 'p,s\nA,40\nB,25\nC,12'))
+    for (const n of 'ABC') expect(svg).toContain(`>${n}</text>`)
+  })
+  it('shows both dots of a pair with the same value', () => {
+    const dots = [...render(chart('dots', 'c,2015,2025\nAville,40,40\nBville,38,30')).matchAll(/<circle cx="([\d.]+)" cy="([\d.]+)"/g)].map((m) => m[1] + ' ' + m[2])
+    expect(new Set(dots).size).toBe(4)
+  })
+  it('knows labels that have an order of their own', () => {
+    expect(inOrder(['0–14', '15–24', '25–44', '65+'])).toBe(true)
+    expect(inOrder(['2019', '2020'])).toBe(true)
+    expect(inOrder(['Madrid', 'Paris', 'District 9'])).toBe(false)
+  })
+  it('names the baseline of a panel with its own scale', () => {
+    const svg = render(chart('line', 'y,N,W\n2020,5,100\n2021,7,200\n2022,10,150', { panels: true, free: true }))
+    expect(svg).toContain('>5</text>')
+  })
+  it('says what an average is of', () => {
+    const s = chart('line', 'y,A,B\n2020,1,5\n2021,3,7', { lines: [{ id: 'l', value: 'average', label: '' }] })
+    expect(render({ ...s, highlight: ['A'] })).toContain('A average')
+    expect(render(s)).toContain('>Average<')
+  })
+  it('keeps saying that rows were left out until told it is fine', () => {
+    const found = runChecks(chart('line', 'y,A\n2020,1\n2021,3', { cut: 1000 })).find((c) => c.id === 'cut')!
+    expect(found.text).toContain('of 1,002 rows')
+    expect(found.dismiss!.apply(newSpec({ cut: 5 })).cut).toBe(0)
+  })
+})
+

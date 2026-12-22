@@ -26,7 +26,7 @@ export function NewChart({ data, onData }: { data: Incoming | null; onData: (v: 
   }) : []), [table, ready, mark])
   const type = options.some((o) => o.type === choice) ? choice! : options[0]?.type
   const close = () => { setChoice(null); onData(null) }
-  const make = (t: ChartType) => { add(draft(table, t, mark)); close() }
+  const make = (t: ChartType) => { add(draft(table, t, mark, total)); close() }
 
   return (
     <Dialog.Root open={text !== null} onOpenChange={(v) => v || close()}>

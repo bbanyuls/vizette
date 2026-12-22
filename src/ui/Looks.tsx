@@ -2,9 +2,9 @@ import { ImagePlus, Plus, Trash2, X } from 'lucide-react'
 import { useRef, useState } from 'react'
 import { PALETTES, scaled, sheetScale, themeOf, THEMES, wear, type Theme } from '../chart/themes'
 import type { Spec } from '../chart/types'
-import { edit, put } from '../store'
+import { edit, put, useStore } from '../store'
 import { ColorButton } from './controls'
-import { removeTheme, saveTheme, useMine } from './mine'
+import { removeTheme, returnTheme, saveTheme, useMine } from './mine'
 import { toast } from './toast'
 
 export const applyTheme = (t: Theme, own = false) => edit((s) => ({
@@ -15,12 +15,18 @@ export function Themes({ spec }: { spec: Spec }) {
   const mine = useMine((s) => s.themes)
   const [name, setName] = useState('')
   const now = themeOf(spec.style, mine)
+  function discard(t: Theme) {
+    const at = mine.indexOf(t)
+    if (!removeTheme(t.id)) return
+    useStore.setState({ aside: () => { returnTheme(t, at); toast(`Theme ${t.name} is back`) } })
+    toast(`Theme ${t.name} deleted, ⌘Z to undo`)
+  }
   const tile = (t: Theme, own = false) => (
     <div key={t.id} className="theme">
       <button onClick={() => applyTheme(t, own)} aria-pressed={now === t}>
         <span aria-hidden style={{ background: t.style.background, color: t.style.text, fontFamily: `'${t.style.font}'` }}>Aa<i>{t.style.palette.slice(0, 5).map((c, i) => <b key={i} style={{ background: c }} />)}</i></span>{t.name}
       </button>
-      {own && <button className="more" aria-label={`Delete theme ${t.name}`} onClick={() => removeTheme(t.id)}><Trash2 /></button>}
+      {own && <button className="more" aria-label={`Delete theme ${t.name}`} onClick={() => discard(t)}><Trash2 /></button>}
     </div>
   )
   function save(e: React.FormEvent) {
