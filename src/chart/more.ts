@@ -46,6 +46,8 @@ export interface Kit {
 export const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)
 export const rect = (x: number, y: number, ww: number, h: number, fill: string, more = '') =>
   `<rect x="${x.toFixed(2)}" y="${y.toFixed(2)}" width="${Math.max(0, ww).toFixed(2)}" height="${Math.max(0, h).toFixed(2)}" fill="${esc(fill)}"${more}/>`
+/** Something a chart has to say instead of being drawn, on as many lines as it needs. */
+export const saying = (k: Kit, y: number, words: string, a: TextLook = {}) => { const [L, , R] = k.box, fs = k.s.style.textSize, lines = k.fitted(words, R - L, 4); return lines.map((t, i) => k.text((L + R) / 2, y + (i - lines.length + 1) * fs * 1.3, t, { anchor: 'middle', ...a })).join('') }
 export const real = (list: (number | null)[]) => list.filter((v): v is number => v !== null)
 const percent = (locale: string, n: number) => {
   const f = new Intl.NumberFormat(locale, { style: 'percent', maximumFractionDigits: 0 })
@@ -243,7 +245,7 @@ export function bump(k: Kit) {
   const names = thumb || s.legend === 'none' ? 0 : Math.min(Math.max(...cols.map((c) => k.w(c.name, fs, 700))) + 14, (R - L) * 0.32)
   // Long names wrap when that keeps all of them. Dates are short, and thinned out instead.
   // The first name moves inwards to stay on the sheet, which leaves less for the rest.
-  const room = cats.length > 1 ? (((R - L - names - fs * 1.9) / (cats.length - 1) - 10) * 2) / 3 : R - L - names, wrapped = room > fs * 4 && !isTime(cats) && cats.some((c) => k.w(c) > room), heads = cats.map((c) => (wrapped ? k.fitted(c, room, 3) : [k.say(c)]))
+  const room = cats.length > 1 ? (((R - L - names - fs * 1.9) / (cats.length - 1) - 10) * 2) / 3 : R - L - names, wrapped = room > fs * 4 && !isTime(cats) && cats.some((c) => k.w(c) > room), heads = cats.map((c) => (wrapped ? k.fitted(c, room, 3) : [isTime(cats) ? k.say(c) : k.clip(k.say(c), Math.max(fs * 3, Math.min(fs * 10, room * 1.5)))]))
   if (!thumb && s.labels.show) B -= fs * (0.7 + 1.2 * Math.max(...heads.map((h) => h.length)))
   const step = (B - T) / cols.length, rad = thumb ? 1.6 : Math.min(step * 0.42, fs * 0.95)
   const l = L + rad, r = R - names - rad, x = (i: number) => (cats.length === 1 ? (l + r) / 2 : l + ((r - l) * i) / (cats.length - 1)), y = (slot: number) => T + step * (slot + 0.5)

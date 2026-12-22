@@ -2,7 +2,7 @@ import { scaleLinear } from 'd3-scale'
 import { mix, onColor } from './color'
 import { flag, hasFlag } from './flags'
 import { inOrder, daysOf, unitOf, wordColumns, isYears } from './data'
-import { esc, real, rect, rowsIn, scaleKey, shader, stacked, type Kit } from './more'
+import { esc, real, rect, saying, rowsIn, scaleKey, shader, stacked, type Kit } from './more'
 
 const middle = (list: number[]) => { const s = [...list].sort((a, b) => a - b), h = s.length >> 1; return s.length % 2 ? s[h] : (s[h - 1] + s[h]) / 2 }
 
@@ -48,7 +48,7 @@ export function strip(k: Kit) {
     const cy = T + band * (i + 0.5), pts = q.pts.sort((a, b) => a.v - b.v), xs = pts.map((p) => x(p.v))
     const ys = swarm(xs, r, band / 2 - r)
     if (i && !thumb) k.put(rect(L, T + band * i, R - L, 1, st.grid))
-    if (lab) { const lines = k.fitted(q.name, lab - 12, 3), body = lines.map((t, j) => k.text(L, cy + fs * 0.35 + (j - (lines.length - 1) / 2) * fs * 1.15, t, { fill: st.text, weight: 600 })).join(''); k.put(k.part(q.id ?? 'labels', body)) }
+    if (lab) { const lines = k.fitted(q.name, lab - 12, rowsIn(band, fs)), body = lines.map((t, j) => k.text(L, cy + fs * 0.35 + (j - (lines.length - 1) / 2) * fs * 1.15, t, { fill: st.text, weight: 600 })).join(''); k.put(k.part(q.id ?? 'labels', body)) }
     const lit = (cat: string) => s.highlight.includes(cat)
     pts.map((p, j) => ({ p, j })).sort((a, b) => +lit(a.p.cat) - +lit(b.p.cat)).forEach(({ p, j }) => {
       if (!thumb) k.spot(p.cat, xs[j], cy + ys[j], by ? cols[0].name : q.name)
@@ -70,7 +70,7 @@ export function days(k: Kit) {
   const { s, thumb, cats, cols } = k, { style: st, marks: mk } = s, fs = st.textSize
   let [L, T, R, B] = k.box
   const when = thumb ? null : daysOf(cats)
-  if (!when && !thumb) return k.put(k.text((L + R) / 2, (T + B) / 2, 'A calendar needs a date with its year in every row, such as 2025-03-09', { anchor: 'middle' }))
+  if (!when && !thumb) return k.put(saying(k, (T + B) / 2, 'A calendar needs a date with its year in every row, such as 2025-03-09'))
   const first = Date.UTC(2025, 0, 6), at = new Map<number, number>()
   cats.forEach((_, i) => { const v = cols[0].v[i]; if (v !== null) at.set(when ? when[i] : first / DAY + i, v) })
   const seed = [...at.values()]

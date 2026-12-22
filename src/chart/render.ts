@@ -575,7 +575,12 @@ export function render(input: Spec, o: Options = {}): string {
   const direct = !thumb && !split && isLine(s.type) && (starred || s.legend === 'direct' || (s.type === 'slope' && s.legend !== 'top') || (s.legend === 'auto' && cols.length > 1 && cols.length <= 9))
   if (!thumb && s.legend !== 'none' && !direct && !split && !byRow && !['heatmap', 'bump', 'butterfly', 'histogram', 'calendar', 'table'].includes(s.type) && (cols.length > 1 || s.legend === 'top')) {
     let x = L, y = T + fs
-    const items = cols.map((c) => {
+    // A key may not take the place of the chart. What does not fit is counted, and the emphasized names come first.
+    const last = T + Math.max(fs * 1.7, (B - T) * 0.4), left = (n: number) => `and ${n} more`, wide = (c: (typeof cols)[number]) => w(clip(c.name, R - L - fs * 1.4)) + fs * 1.4
+    const rowsOf = (list: typeof cols, end = 0) => { let at = L, row = T + fs; for (const ww of [...list.map(wide), ...(end ? [w(left(end))] : [])]) { if (at > L && at + ww > R) { at = L; row += fs * 1.7 } at += ww + fs * 1.2 } return row }
+    let some = cols
+    if (rowsOf(cols) > last) { some = [...cols].sort((p, q) => +strong(q.name) - +strong(p.name)); while (some.length > 1 && rowsOf(some, cols.length - some.length) > last) some = some.slice(0, -1) }
+    const items = some.map((c) => {
       const name = clip(c.name, R - L - fs * 1.4), box = fs * 0.85, ww = w(name) + fs * 1.4
       if (x > L && x + ww > R) { x = L; y += fs * 1.7 }
       const g = part('series:' + c.name, hit(x, y - fs, ww, fs * 1.4) +
@@ -583,6 +588,7 @@ export function render(input: Spec, o: Options = {}): string {
       x += ww + fs * 1.2
       return g
     })
+    if (some.length < cols.length) { const t = left(cols.length - some.length); if (x > L && x + w(t) > R) { x = L; y += fs * 1.7 } items.push(text(x, y, t)) }
     out.push(part('legend', items.join('')))
     T = y + 16 * unit
   }
@@ -1078,7 +1084,7 @@ export function render(input: Spec, o: Options = {}): string {
       const lines = wrapped && (whole || room >= fs * 5.5) ? wrapped : null
       const turned = !lines && !slope && !isTime(cats)
       const stack = turned ? Math.max(1, Math.min(3, Math.floor((step - 4) / (fs * 1.15)))) : 1
-      const shown = lines ?? names.map((c) => (turned ? fitted(c, Math.min(fs * 10, (B - T) * 0.42), stack) : [clip(c, fs * (isTime(cats) ? 20 : 10))]))
+      const shown = lines ?? names.map((c) => (turned ? fitted(c, Math.min(fs * 10, (B - T) * 0.42), stack) : [clip(c, slope ? Math.min(room, fs * 10) : fs * (isTime(cats) ? 20 : 10))]))
       const deep = turned ? Math.max(...shown.flat().map((t) => w(t))) + fs * 0.6 : Math.max(...shown.map((x) => x.length)) * fs * 1.25
       const spanAt = (x: number, wide: number): [number, number, string] => {
         if (x - wide / 2 < L - 2) return [x, x + wide, 'start']
