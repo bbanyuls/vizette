@@ -114,3 +114,16 @@ for (const [id, { of, label, box, by, drop, lang }] of Object.entries(LANDS)) {
   }) }
 }
 out('regions', index)
+
+// Cities by name, from Natural Earth (public domain), the largest first: names, country, latitude, longitude and thousands of people.
+const { features: towned } = await (await fetch('https://raw.githubusercontent.com/nvkelso/natural-earth-vector/v5.1.2/geojson/ne_10m_populated_places.geojson')).json()
+out('regions/cities', towned.map((f) => f.properties).filter((p) => p.POP_MAX >= 4e4 || p.ADM0CAP).sort((a, b) => b.POP_MAX - a.POP_MAX).map((p) => {
+  const have = new Set(), clean = (n) => n?.replace(/[|\u200e]/g, '').trim()
+  const names = [p.NAME_EN || p.NAME, p.NAME, ...['ES', 'FR', 'DE', 'IT', 'PT'].map((l) => p['NAME_' + l]), p.NAMEALT].map(clean).filter((n) => n && !have.has(key(n)) && have.add(key(n)))
+  return [names.join('|'), p.ISO_A2 === '-99' ? '' : p.ISO_A2, +p.LATITUDE.toFixed(2), +p.LONGITUDE.toFixed(2), Math.round(p.POP_MAX / 1000), ...(p.ISO_A2 === 'US' && p.ADM1NAME ? [p.ADM1NAME] : [])]
+}))
+
+// Drawings for map markers, from Lucide (ISC license), all on a sheet of 24 by 24.
+const DRAWN = { plane: 'plane', train: 'train-front', ship: 'ship', home: 'house', factory: 'factory', tree: 'tree-pine', fire: 'flame', power: 'zap', flag: 'flag', hospital: 'cross', school: 'graduation-cap', camera: 'camera', tent: 'tent', monument: 'landmark', warning: 'triangle-exclamation-point', food: 'utensils' }
+const tag = ([name, { key: _, ...a }]) => `<${name} ${Object.entries(a).map(([k, v]) => `${k}="${v}"`).join(' ')}/>`
+out('icons', Object.fromEntries(await Promise.all(Object.entries(DRAWN).map(async ([name, file]) => [name, (await import(`../node_modules/lucide-react/dist/esm/icons/${file}.mjs`)).__iconData.node.map(tag).join('')]))))

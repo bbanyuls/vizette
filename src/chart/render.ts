@@ -4,7 +4,7 @@ import { mix, onColor } from './color'
 import { bare, calendar, closesMonths, decimalMark, dataOf, isTime, timesOf, wordColumns, momentIn, sayCats, writeDates, toNumber, type Data, unitOf } from './data'
 import { bump, butterfly, heatmap, histogram, treemap, waffle, type Kit } from './more'
 import { isPlain, teller } from './told'
-import { baseOf, geographic, regionColor, emptyColor, hasGaps } from './maps'
+import { baseOf, geographic, regionColor, emptyColor, hasGaps, marker, markerOf, sidesOf } from './maps'
 import { isPosition, placeName } from './places'
 import { days, strip, table } from './rows'
 import { flag, hasFlag } from './flags'
@@ -100,8 +100,11 @@ function plain<T extends { name: string }>(s: Spec, series: T[]): T[] {
 /** The column of words that colors rows, with its words in order of appearance. */
 export function tinted(s: Spec): { name: string; of: Map<string, string>; words: string[] } | null {
   if (!hasTint(s.type) || (!s.marks.tint && (!isMap(s.type) || dataOf(s).series.length))) return null
-  const words = wordColumns(s), col = words.find((x) => x.name === s.marks.tint) ?? (s.marks.tint ? undefined : words[0])
-  return col ? { name: col.name, of: col.of, words: col.distinct } : null
+  const words = wordColumns(s), col = words.find((x) => x.name === s.marks.tint) ?? (s.marks.tint || s.type === 'locator-map' || s.type === 'route-map' ? undefined : words[0])
+  if (!col) return null
+  // Maps side by side share the colors of all their words.
+  const beside = s.panels ? sidesOf(s) : null
+  return { name: col.name, of: col.of, words: beside?.words ? [...new Set([col, ...words.filter((x) => beside.names.includes(x.name))].flatMap((x) => x.distinct))] : col.distinct }
 }
 /** The color of one of those words. */
 export const tintOf = (s: Spec, words: string[], word: string) => s.series[word]?.color ?? (word ? nth(s.style, words.indexOf(word)) : s.style.muted)
@@ -160,9 +163,11 @@ const visible = (s: Spec, table: Data): Data => {
   // A waterfall adds up its own total, and parts of a whole are the whole, so a total at the end of the table would count twice.
   const sum = totalRow(table), d = (s.type === 'column-waterfall' || isParts(s.type)) && sum !== null ? { cats: table.cats.filter((_, i) => i !== sum), series: table.series.map((x) => ({ ...x, values: x.values.filter((_, i) => i !== sum) })) } : table
   if (isMap(s.type)) {
+    const sides = s.panels ? sidesOf(s) : null, every = sides && !sides.words ? d.series.filter((c) => sides.names.includes(c.name)) : []
+    if (every.length > 1) return { cats: d.cats, series: every }
     const column = d.series.find((c) => c.name === s.map.value) ?? d.series.find((c) => !isPosition(c.name)) ?? d.series[0]
     // A map can show words alone, such as who won in each state.
-    return { cats: d.cats, series: column ? [column] : wordColumns(s).length ? [{ name: '', col: -1, values: d.cats.map(() => null) }] : [] }
+    return { cats: d.cats, series: column ? [column] : wordColumns(s).length || s.type === 'locator-map' || s.type === 'route-map' ? [{ name: '', col: -1, values: d.cats.map(() => null) }] : [] }
   }
   return { cats: d.cats, series: plain(s, d.series).filter((x) => s.type === 'scatter' || isParts(s.type) || !s.series[x.name]?.hidden).slice(0, s.type === 'butterfly' ? 2 : isSingle(s.type) && s.type !== 'donut' ? 1 : undefined) }
 }
@@ -531,7 +536,7 @@ export function render(input: Spec, o: Options = {}): string {
   }
 
   // ---- small multiples
-  const split = s.panels && canSplit(s.type) && cols.length > 1
+  const split = s.panels && canSplit(s.type) && !isMap(s.type) && cols.length > 1
   /** Faint lines of the other series, for comparison inside a panel. */
   let others: typeof cols = []
   /** Room kept for row labels. Null works it out from the labels. */
@@ -577,9 +582,9 @@ export function render(input: Spec, o: Options = {}): string {
 
   // Colors that stand for a word, and marks that come from another column, are explained above the plot.
   if (!thumb && s.legend !== 'none') {
-    const tint = byRow ? tinted(s) : null, box = fs * 0.85
+    const tint = byRow ? tinted(s) : null, box = fs * 0.85, isPinned = (word: string) => !['dot', 'ring', 'square', 'diamond', 'star', 'number'].includes(markerOf(s, '', word))
     const keys: { id: string; name: string; mark: (x: number, y: number) => string }[] = [
-      ...(tint?.words ?? []).map((word) => ({ id: 'legend', name: word, mark: (x: number, y: number) => s.type === 'scatter' ? symbol(x + box / 2, y - fs * 0.35, box / 2, tintOf(s, tint!.words, word)) : `<rect x="${x}" y="${y - fs * 0.78}" width="${box}" height="${box}" rx="${box / 4}" fill="${esc(tintOf(s, tint!.words, word))}"/>` })),
+      ...(isMap(s.type) && s.map.tally !== 'off' ? [] : tint?.words ?? []).map((word) => ({ id: 'legend', name: word, mark: (x: number, y: number) => s.type === 'locator-map' ? marker(markerOf(s, '', word), x + box / 2, y + (isPinned(word) ? fs * 0.3 : -fs * 0.35), fs * (isPinned(word) ? 0.55 : 0.5), tintOf(s, tint!.words, word), st.background, 1) : s.type === 'scatter' ? symbol(x + box / 2, y - fs * 0.35, box / 2, tintOf(s, tint!.words, word)) : `<rect x="${x}" y="${y - fs * 0.78}" width="${box}" height="${box}" rx="${box / 4}" fill="${esc(tintOf(s, tint!.words, word))}"/>` })),
       ...overlays.map((q) => ({ id: 'overlay:' + q.x.id, name: q.name, mark: (x: number, y: number) => overlay(q, x, x + box, q.b ? x + box : x + box / 2, y - fs * 0.35, box, true) })),
       ...(split ? [] : fills.filter((q) => q.x.label).map((q) => ({ id: 'fill:' + q.x.id, name: q.x.label, mark: (x: number, y: number) => `<rect x="${x}" y="${y - fs * 0.78}" width="${box}" height="${box}" fill="${esc(q.color)}" fill-opacity="${Math.max(0.15, q.x.strength / 100)}"/>` }))),
     ]
@@ -594,7 +599,7 @@ export function render(input: Spec, o: Options = {}): string {
     if (keys.length) T = y + 16 * unit
   }
 
-  const own = { 'region-map': geographic, 'symbol-map': geographic, butterfly, histogram, bump, heatmap, treemap, waffle, strip, calendar: days, table }[s.type as 'bump']
+  const own = { 'region-map': geographic, 'symbol-map': geographic, 'locator-map': geographic, 'route-map': geographic, butterfly, histogram, bump, heatmap, treemap, waffle, strip, calendar: days, table }[s.type as 'bump']
   if (own) own({ s, d, dom, all, words: tinted(s)?.words ?? null, wordOf: (row) => tinted(s)?.of.get(row) ?? '', title: placeName(s.format.locale), spot: (row, x, y, col = cols[0]?.name ?? '') => { spots.set(spotKey(row, col), [x, y]) }, thumb, live: !!live, web: !!o.tips && !o.edit, box: [L, T, R, B], cats, cols, w, text, say: sayCat, fitted, clip, part, num, writer: (values, unit) => formatter(unit && !s.format.prefix && !s.format.suffix ? { format: { ...s.format, prefix: unit.prefix, suffix: unit.suffix } } : s, values), gridline, thin,
     put: (...x) => { out.push(...x) }, tip: tipAttr, paint: (name) => colorOf(s, d, name),
     ticksFor: (scale, count, across, plain) => ticksFor(scale, count, across, plain ? { ...s.format, prefix: '', suffix: '', decimals: 'auto' } : format, !plain) } satisfies Kit)

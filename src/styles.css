@@ -338,6 +338,8 @@ textarea.field { resize: vertical; display: block; }
 .series li[data-off] .name { color: var(--t3); }
 .series .swatch { margin-right: 12px; }
 .series .name { flex: 1; min-width: 0; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; height: 100%; }
+.series span.name { line-height: 36px; }
+.series li > div > .select { width: 108px; margin-right: 8px; }
 .one { display: grid; gap: 4px; padding-bottom: 12px; }
 .one strong { font-weight: 500; font-size: 15px; line-height: 24px; overflow-wrap: anywhere; }
 .one + h3 { padding-top: 16px; border-top: 1px solid var(--line); margin: 0 -16px !important; padding-inline: 16px; }

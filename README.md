@@ -20,8 +20,8 @@ npm run build
 - `src/chart/page.ts` builds the self-contained web page: several layouts, hover values and a table for screen readers.
 - `src/chart/themes.ts` has the chart themes and `readSpec`, which checks saved and restored charts.
 - `src/chart/reuse.ts` puts new data into a finished chart. Replace data, templates and sets all use it.
-- `src/chart/places.ts` matches names, codes and coordinates to places. `src/chart/maps.ts` draws them.
+- `src/chart/places.ts` matches names, codes and coordinates to places and cities. `src/chart/maps.ts` draws them.
 
 ## Maps
 
-`npm run atlas` builds the files in `src/chart/atlas` and needs a connection. Regions of single countries and Spanish municipalities, in `atlas/regions`, load only when a chart shows them. The maps come from [world-atlas](https://github.com/topojson/world-atlas) and [us-atlas](https://github.com/topojson/us-atlas) (Natural Earth and the US Census Bureau, public domain), [Natural Earth](https://github.com/nvkelso/natural-earth-vector) for the regions of countries (public domain), and [es-atlas](https://github.com/martgnz/es-atlas) (IGN España, CC BY 4.0). Charts of Spain name IGN under the chart, as its license asks. Flags come from [country-flag-icons](https://gitlab.com/catamphetamine/country-flag-icons) (MIT).
+`npm run atlas` builds the files in `src/chart/atlas` and needs a connection. Regions of single countries, Spanish municipalities and the list of cities, in `atlas/regions`, load only when a chart shows them. The maps come from [world-atlas](https://github.com/topojson/world-atlas) and [us-atlas](https://github.com/topojson/us-atlas) (Natural Earth and the US Census Bureau, public domain), [Natural Earth](https://github.com/nvkelso/natural-earth-vector) for the regions of countries and the cities (public domain), and [es-atlas](https://github.com/martgnz/es-atlas) (IGN España, CC BY 4.0). Charts of Spain name IGN under the chart, as its license asks. Flags come from [country-flag-icons](https://gitlab.com/catamphetamine/country-flag-icons) (MIT), and the drawings in markers from [Lucide](https://lucide.dev) (ISC).

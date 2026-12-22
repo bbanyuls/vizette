@@ -3,7 +3,7 @@ import type { ReactNode } from 'react'
 import { bare, dataOf } from '../chart/data'
 import { colorOf, entities, plotData } from '../chart/render'
 import { fitSize } from '../chart/themes'
-import { hasPoints, isMap, type Note, type Spec } from '../chart/types'
+import { hasPoints, type Note, type Spec } from '../chart/types'
 import { edit, pick, put, write } from '../store'
 import { removeBand, removeLine, removeNote, toggleEmphasis } from './Canvas'
 import { ColorButton } from './controls'
@@ -42,7 +42,7 @@ function Series({ spec, name, spot }: { spec: Spec; name: string; spot: Spot | n
     <Do name="Add a note here" act={() => addNote(spot)}><MessageSquarePlus /></Do>
   </>
   return <>
-    {!isMap(spec.type) && <ColorButton label="Color" value={colorOf({ ...spec, highlight: [] }, plotData(spec), name)} onChange={(c) => put(['series', name, 'color'], c)} />}
+    {spec.type !== 'region-map' && <ColorButton label="Color" value={colorOf({ ...spec, highlight: [] }, plotData(spec), name)} onChange={(c) => put(['series', name, 'color'], c)} />}
     <Do name="Emphasize" on={spec.highlight.includes(name)} act={() => toggleEmphasis(name)}><Highlighter /></Do>
     <Do name="Add a note here" act={() => addNote()}><MessageSquarePlus /></Do>
     {!byRow && <Do name="Hide" act={() => { put(['series', name, 'hidden'], true); pick(null) }}><EyeOff /></Do>}

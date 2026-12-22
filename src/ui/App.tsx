@@ -21,7 +21,7 @@ import { MakeSet, ReplaceData } from './Reuse'
 import { addMaps } from './maps'
 import { addTemplates, useTemplates } from './templates'
 import type { Spec } from '../chart/types'
-import { wordsOnMap } from '../chart/maps'
+import { mapOfWords } from '../chart/maps'
 import { Toast, toast } from './toast'
 import { WebDialog } from './WebDialog'
 
@@ -74,7 +74,7 @@ export function App() {
       if (typing(e.target)) return
       const text = e.clipboardData?.getData('text/plain') ?? '', { table, full, total, source } = readPaste(text)
       if (!isTable(table)) return text.trim() ? toast('To paste a chart, copy a table with a column of labels and one of numbers') : undefined
-      if (!readTable(table).series.length && !wordsOnMap(table)) return toast('No column of numbers in what you pasted')
+      if (!readTable(table).series.length && !mapOfWords(table)) return toast('No column of numbers in what you pasted')
       const seen = facing(full), { turned, by, latest, choice } = seen, ready = seen.table.slice(0, MAX_ROWS + 1)
       add({ ...draft(ready, undefined, undefined, turned ? seen.table.length - 1 : total), source, description: topicOf(seen) })
       toast(choice ? `New chart of ${choice.value}, one of ${choice.options.length} in your data. Use New chart to choose another` : latest ? `New chart of ${latest}, the latest in your data` : by ? `New chart, with a column for each ${by}` : turned ? 'New chart, with the dates across the top turned to run down' : total > MAX_ROWS ? `New chart from the first ${MAX_ROWS.toLocaleString('en-US')} of ${total.toLocaleString('en-US')} rows` : 'New chart from your clipboard')

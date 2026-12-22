@@ -61,9 +61,11 @@ export function reader() {
 export function zoomable(clear: () => void) {
   document.querySelectorAll<SVGGElement>('.zoom').forEach(layer => {
     const svg = layer.ownerSVGElement!, [left, top, right, bottom] = layer.dataset.box!.split(' ').map(Number)
-    const circles = [...layer.querySelectorAll('circle')].map(el => ({ el, r: +el.getAttribute('r')! }))
-    const words = [...layer.querySelectorAll('text')].map(el => ({ el, x: el.getAttribute('x'), y: el.getAttribute('y') }))
-    const strokes = [...layer.querySelectorAll('[stroke-width]:not(text)')].filter(el => !el.closest('text')).map(el => ({ el, w: +el.getAttribute('stroke-width')! }))
+    // Marks keep their size, with all that is in them.
+    const marks = [...layer.querySelectorAll<SVGElement>('.mark')].map(el => ({ el, at: el.dataset.at!.split(' ').map(Number) })), loose = (el: Element) => !el.closest('.mark')
+    const circles = [...layer.querySelectorAll('circle')].filter(loose).map(el => ({ el, r: +el.getAttribute('r')! }))
+    const words = [...layer.querySelectorAll('text')].filter(loose).map(el => ({ el, x: el.getAttribute('x'), y: el.getAttribute('y') }))
+    const strokes = [...layer.querySelectorAll('[stroke-width]:not(text)')].filter(el => !el.closest('text') && loose(el)).map(el => ({ el, w: +el.getAttribute('stroke-width')! }))
     let zoom = 1, x = 0, y = 0
     const bar = document.createElement('div'), nearer = document.createElement('button'), farther = document.createElement('button')
     bar.className = 'zoomer'
@@ -72,7 +74,7 @@ export function zoomable(clear: () => void) {
     bar.append(nearer, farther)
     const size = svg.viewBox.baseVal
     bar.style.right = ((size.width - right) / size.width) * 100 + '%'
-    bar.style.bottom = ((size.height - bottom) / size.height) * 100 + '%'
+    bar.style.bottom = ((size.height - bottom + Number(layer.dataset.lift ?? 0)) / size.height) * 100 + '%'
     svg.parentElement!.append(bar)
     function draw() {
       // The map always fills its frame.
@@ -83,6 +85,7 @@ export function zoomable(clear: () => void) {
       circles.forEach(q => q.el.setAttribute('r', String(q.r * less)))
       strokes.forEach(q => q.el.setAttribute('stroke-width', String(q.w / zoom)))
       words.forEach(q => q.el.setAttribute('transform', 'translate(' + q.x + ' ' + q.y + ') scale(' + less + ') translate(-' + q.x + ' -' + q.y + ')'))
+      marks.forEach(q => q.el.setAttribute('transform', 'translate(' + q.at.map(n => n * (1 - less)) + ') scale(' + less + ')'))
       nearer.disabled = zoom >= 12
       farther.disabled = zoom <= 1
       svg.style.touchAction = zoom > 1 ? 'none' : 'pan-y'

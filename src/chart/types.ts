@@ -1,7 +1,7 @@
 import type { Base } from './places'
 
 export type ChartType =
-  | 'region-map' | 'symbol-map'
+  | 'region-map' | 'symbol-map' | 'locator-map' | 'route-map'
   | 'bar' | 'bar-stacked' | 'bar-share'
   | 'column' | 'column-stacked' | 'column-share'
   | 'line' | 'area' | 'area-stacked' | 'slope'
@@ -46,6 +46,8 @@ export interface SeriesStyle {
   hidden?: boolean
   /** How a table shows this column. */
   show?: 'number' | 'bar' | 'shade'
+  /** How a map marks this place, or the places with this word. */
+  marker?: Marker
 }
 
 /** A column worked out from others. It is written into the table under `name` and kept up when the table changes. */
@@ -65,6 +67,10 @@ export interface Word { text: string; color: string; bold: boolean; mark: boolea
 
 /** A point of a line that says its value, or something else. */
 export interface Point { row: string; col: string; text: string }
+
+/** Marks for a place on a map. Drawings stand in a pin. */
+export const MARKERS = ['pin', 'dot', 'ring', 'square', 'diamond', 'star', 'number', 'plane', 'train', 'ship', 'home', 'factory', 'tree', 'fire', 'power', 'flag', 'hospital', 'school', 'camera', 'tent', 'monument', 'warning', 'food'] as const
+export type Marker = (typeof MARKERS)[number]
 
 export type Shape = 'circle' | 'square' | 'diamond' | 'triangle'
 
@@ -200,6 +206,17 @@ export interface Spec {
     missing: string
     /** Readers of a published page can zoom in and move the map. */
     zoom: boolean
+    marker: Marker
+    /** Column with the place each route goes to. Empty chooses. */
+    to: string
+    /** How far routes bow, in percent of their length. */
+    bend: number
+    /** Faint names of the places around. */
+    around: boolean
+    /** A small globe in a corner that shows where the map is. */
+    globe: 'off' | 'left' | 'right'
+    /** A bar over the map that adds up the words: how many places each has, or their share of the numbers. */
+    tally: 'off' | 'places' | 'total'
   }
   /** One small chart per series, all on the same scale. */
   panels: boolean
@@ -221,13 +238,15 @@ export const KINDS: [string, ChartType[]][] = [
   ['Compare', ['bar', 'column', 'bar-lollipop', 'dots', 'butterfly', 'table']],
   ['Over time', ['line', 'area', 'slope', 'bump', 'column-waterfall', 'calendar']],
   ['Parts of a whole', ['bar-stacked', 'column-stacked', 'area-stacked', 'bar-share', 'column-share', 'donut', 'treemap', 'waffle']],
-  ['Maps', ['region-map', 'symbol-map']],
+  ['Maps', ['region-map', 'symbol-map', 'locator-map', 'route-map']],
   ['Spread and patterns', ['scatter', 'strip', 'histogram', 'heatmap']],
 ]
 
 export const TYPES: { id: ChartType; name: string; words: string }[] = [
   { id: 'region-map', name: 'Region map', words: 'choropleth geography countries states' },
   { id: 'symbol-map', name: 'Symbol map', words: 'bubble circle geography countries states' },
+  { id: 'locator-map', name: 'Locator map', words: 'marker pin city place where geography' },
+  { id: 'route-map', name: 'Route map', words: 'connection flow arc line flight origin destination geography' },
   { id: 'bar', name: 'Bars', words: 'horizontal grouped ranking' },
   { id: 'bar-stacked', name: 'Stacked bars', words: 'horizontal total' },
   { id: 'bar-share', name: 'Share bars', words: 'horizontal 100% percent stacked' },
@@ -260,13 +279,13 @@ export const hasLines = (t: ChartType) => (isBar(t) && !isShare(t) && t !== 'col
 export const hasBands = (t: ChartType) => (isLine(t) && t !== 'slope') || (t.startsWith('column') && t !== 'column-waterfall')
 /** Types that divide one column of numbers into parts of a whole. */
 export const isParts = (t: ChartType) => t === 'donut' || t === 'treemap' || t === 'waffle'
-export const isMap = (t: ChartType) => t === 'region-map' || t === 'symbol-map'
+export const isMap = (t: ChartType) => t.endsWith('-map')
 export const hasAxis = (t: ChartType) => !isMap(t) && !isParts(t) && t !== 'heatmap' && t !== 'bump' && t !== 'calendar' && t !== 'table'
 /** Types that draw only the first column of numbers. */
 export const isSingle = (t: ChartType) => isMap(t) || isParts(t) || t === 'column-waterfall' || t === 'histogram' || t === 'calendar'
 /** Types whose rows can be put in order of size, and cut off after some. */
 export const canSort = (t: ChartType) => (isBar(t) && t !== 'column-waterfall') || t === 'dots' || t === 'butterfly' || t === 'heatmap' || t === 'table'
-export const canSplit = (t: ChartType) => t === 'bar' || t === 'bar-lollipop' || t === 'column' || t === 'line' || t === 'area'
+export const canSplit = (t: ChartType) => t === 'bar' || t === 'bar-lollipop' || t === 'column' || t === 'line' || t === 'area' || t === 'region-map'
 export const isBar = (t: ChartType) => t.startsWith('bar') || t.startsWith('column')
 export const isFlat = (t: ChartType) => t.startsWith('bar') || t === 'dots'
 export const isStacked = (t: ChartType) => t.endsWith('stacked') || t.endsWith('share')

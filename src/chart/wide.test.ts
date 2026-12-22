@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, test } from 'vitest'
 import { draft } from './draft'
 import { parseText } from './data'
-import { mapReady, wordsOnMap } from './maps'
+import { mapReady, mapOfWords } from './maps'
 import { areasOf, focusOf, loadMap, MAPS, matchPlaces, viewOf } from './places'
 import { render } from './render'
 import type { ChartType, Spec } from './types'
@@ -11,8 +11,8 @@ const chart = (csv: string, type: ChartType = 'region-map', map: Partial<Spec['m
 describe('maps of words', () => {
   const csv = 'State,Winner\nTexas,Red\nOhio,Blue\nUtah,Red'
   test('a table without numbers becomes a map', () => {
-    expect(wordsOnMap(parseText(csv))).toBe(true)
-    expect(wordsOnMap(parseText('Name,Pet\nAna,Cat\nLuis,Dog'))).toBe(false)
+    expect(mapOfWords(parseText(csv))).toBe('region-map')
+    expect(mapOfWords(parseText('Name,Pet\nAna,Cat\nLuis,Dog'))).toBeNull()
     const s = draft(parseText(csv))
     expect(s).toMatchObject({ type: 'region-map', marks: { tint: 'Winner' } })
     const svg = render(s)

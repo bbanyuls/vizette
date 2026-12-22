@@ -1,7 +1,7 @@
 import { CALCS } from './calc'
 import { readTable } from './data'
 import { MAPS, type Base } from './places'
-import { WINDOWS, SIZE, TYPES, type Note, type Spec, type Style } from './types'
+import { MARKERS, WINDOWS, SIZE, TYPES, type Note, type Spec, type Style } from './types'
 
 export const FONTS = [
   { value: 'Schibsted Grotesk Variable', label: 'Schibsted Grotesk' },
@@ -70,7 +70,7 @@ export function newSpec(patch: Partial<Spec> = {}): Spec {
     labels: { place: 'beside', min: '', max: '', scale: 'linear', show: true, title: '', line: true, spacing: 'auto', dates: 'typed', grid: false, edge: 'left', flags: false },
     format: { locale: 'en-US', decimals: 'auto', prefix: '', suffix: '', compact: false },
     marks: { thickness: 68, radius: 3, sort: 'none', numbers: 'auto', line: 2.5, curve: 'straight', points: false, fill: 14, fade: false, hole: 58, dot: 6, limit: 0, size: '', trend: false, place: 'outside', split: false, ends: false, peaks: false, all: false, total: 'Total', bins: 0, each: false, group: '', tint: '', rules: false, track: false, arrow: false, gap: false, gapName: 'Difference', forecast: '', join: false, middle: true, spark: true, path: false, symbol: 'circle', hollow: false, solid: 90 },
-    map: { base: 'auto', value: '', color: '', steps: 0, even: false, names: 'auto', focus: '', missing: 'No data', zoom: true }, legend: 'auto', tip: { show: 'auto', text: '', with: [], trend: false }, dark: false, panels: false, across: 0, free: false, notes: [], words: [], points: [], lines: [], bands: [], overlays: [], fills: [], ...patch,
+    map: { base: 'auto', value: '', color: '', steps: 0, even: false, names: 'auto', focus: '', missing: 'No data', zoom: true, marker: 'pin', to: '', bend: 20, around: true, globe: 'off', tally: 'off' }, legend: 'auto', tip: { show: 'auto', text: '', with: [], trend: false }, dark: false, panels: false, across: 0, free: false, notes: [], words: [], points: [], lines: [], bands: [], overlays: [], fills: [], ...patch,
   }
 }
 
@@ -79,7 +79,7 @@ const CHOICES: Record<string, unknown[]> = {
   base: MAPS.map((m) => m.value), names: ['auto', 'off', 'names', 'numbers', 'both'], type: TYPES.map((t) => t.id), font: FONTS.map((f) => f.value), locale: ['en-US', 'es-ES', 'fr-FR', 'de-CH'],
   align: ['left', 'center'], logoAt: ['bottom', 'top'], line: ['solid', 'dashed', 'dotted'], place: ['outside', 'inside', 'beside', 'above'],
   curve: ['straight', 'smooth', 'step'], sort: ['none', 'desc', 'asc'], numbers: ['auto', 'on', 'off'], axis: ['auto', 'on', 'off'],
-  legend: ['auto', 'direct', 'top', 'none'], show: ['auto', 'own', 'none'], spacing: ['auto', 'even'], scale: ['linear', 'log'], mark: ['auto', '.', ','], dates: ['typed', 'year', 'month', 'day', 'full'], decimals: ['auto', '0', '1', '2'], symbol: ['circle', 'square', 'diamond', 'triangle'], edge: ['left', 'right'],
+  marker: [...MARKERS], globe: ['off', 'left', 'right'], tally: ['off', 'places', 'total'], legend: ['auto', 'direct', 'top', 'none'], show: ['auto', 'own', 'none'], spacing: ['auto', 'even'], scale: ['linear', 'log'], mark: ['auto', '.', ','], dates: ['typed', 'year', 'month', 'day', 'full'], decimals: ['auto', '0', '1', '2'], symbol: ['circle', 'square', 'diamond', 'triangle'], edge: ['left', 'right'],
 }
 const isObj = (v: unknown): v is Record<string, any> => typeof v === 'object' && v !== null && !Array.isArray(v)
 
@@ -119,7 +119,7 @@ export function readSpec(raw: unknown): Spec | null {
     series: isObj(raw.series) ? Object.fromEntries(Object.entries(raw.series).filter(([, v]) => isObj(v)).map(([k, v]) => [k, {
       ...(HEX.test(v.color) && { color: v.color }), ...(typeof v.width === 'number' && { width: num(v.width, 2.5) }),
       ...(WINDOWS.includes(v.moving) && { moving: v.moving }),
-      ...(v.columns === true && { columns: true }), ...(['solid', 'dashed', 'dotted'].includes(v.dash) && { dash: v.dash }), ...(v.hidden === true && { hidden: true }), ...(['number', 'bar', 'shade'].includes(v.show) && { show: v.show }),
+      ...(v.columns === true && { columns: true }), ...(['solid', 'dashed', 'dotted'].includes(v.dash) && { dash: v.dash }), ...(v.hidden === true && { hidden: true }), ...(['number', 'bar', 'shade'].includes(v.show) && { show: v.show }), ...(MARKERS.includes(v.marker) && { marker: v.marker }),
     }])) : {},
     highlight: Array.isArray(raw.highlight) ? raw.highlight.filter((h: unknown) => typeof h === 'string') : [],
     notes: list(raw.notes, (n) => newNote({

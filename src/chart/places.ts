@@ -1,4 +1,4 @@
-import { geoAlbersUsa, geoArea, geoAzimuthalEqualArea, geoCentroid, geoConicConformal, geoContains, geoDistance, geoEqualEarth, geoIdentity, geoPath, type GeoPermissibleObjects, type GeoProjection } from 'd3-geo'
+import { geoAlbersUsa, geoArea, geoAzimuthalEqualArea, geoCentroid, geoConicConformal, geoContains, geoDistance, geoEqualEarth, geoIdentity, geoOrthographic, geoPath, type GeoPermissibleObjects, type GeoProjection } from 'd3-geo'
 import type { Feature, Geometry } from 'geojson'
 import { feature } from 'topojson-client'
 import type { GeometryCollection, Topology } from 'topojson-specification'
@@ -184,6 +184,7 @@ function mainland(f: Features[number]): GeoPermissibleObjects {
   const far = Math.min(0.52, Math.max(0.05, 2 * Math.sqrt(main.area)))
   return { type: 'MultiPolygon', coordinates: parts.filter((p) => geoDistance(p.at, main.at) <= far).map((p) => p.coordinates) }
 }
+const landOf = (f: Features[number]): Geometry => { const g = mainland(f); return ('geometry' in g ? g.geometry : g) as Geometry }
 /** What a map is zoomed to: places by their position in the file, or points on the globe. */
 export interface Focus { places: number[]; points?: Point[]; named?: boolean; /** Places outside the zoom that have data. */ also?: number[] }
 
@@ -226,7 +227,7 @@ const lay = cache((id: string): View => {
     path = geoPath(project)
   } else if (aim) {
     height = height0
-    const points = zoom?.points ?? [], least: GeoPermissibleObjects = chosen.length ? { type: 'GeometryCollection', geometries: chosen.map(mainland).map((g) => ('geometry' in g ? g.geometry : g) as Geometry) }
+    const points = zoom?.points ?? [], least: GeoPermissibleObjects = chosen.length ? { type: 'GeometryCollection', geometries: chosen.map(landOf) }
       : { type: 'MultiPoint', coordinates: points.flatMap(([x, y]) => (points.length > 1 ? [[x, y]] : [[x - 1, y - 1], [x + 1, y + 1]])) }
     const [x, y] = geoCentroid(least)
     project = geoAzimuthalEqualArea().rotate([-x, -y]).fitExtent([[pad, pad], [WIDE - pad, height - pad]], least).clipExtent([[0, 0], [WIDE, height]])
@@ -277,6 +278,67 @@ const lay = cache((id: string): View => {
 })
 /** `shape` is the width of the space over its height. Only maps cut off at their edges follow it. */
 export const viewOf = (base: Known, shape = 1.5, zoom: Focus | null = null) => lay(JSON.stringify([base, LOOK[base] || zoom ? +Math.min(3, Math.max(0.5, shape)).toFixed(1) : 1, zoom]))
+
+// ---- cities
+type City = [names: string, country: string, lat: number, lon: number, people: number, state?: string]
+let cities: Map<string, City[]> | null = null, asking: Promise<void> | null = null
+/** Sends for the list of cities, which is only needed when a table names some. */
+export const loadCities = (): Promise<void> => (asking ??= LAZY['./atlas/regions/cities.json']().then((all) => {
+  cities = new Map()
+  for (const c of all as City[]) for (const n of c[0].split('|')) { const k = key(n), had = cities.get(k); if (!had) cities.set(k, [c]); else if (!had.includes(c)) had.push(c) }
+}, () => { setTimeout(() => { asking = null; changed() }, 10_000) }).then(changed))
+export const citiesHere = () => cities !== null
+/** The cities a name can stand for. "Valencia, Spain" and "Portland (Oregon)" say which one. */
+function called(name: string): City[] {
+  const whole = cities?.get(key(name))
+  if (whole) return whole
+  const [, city, where] = /^(.+?)\s*[,(]\s*([^,()]+)\)?$/.exec(name) ?? []
+  if (!city) return []
+  const all = cities?.get(key(city)) ?? [], code = countryCode(where), state = names('states').get(key(where)), of = state === undefined ? '' : features('states')[state].properties.name
+  return all.filter((c) => (code && c[1] === code) || (of && c[5] === of))
+}
+/** Where cities are. A name that several cities share goes to a large one near the others in the table. */
+const cityPoints = cache((list: string): (Point | null)[] => {
+  const all = (JSON.parse(list) as string[]).map(called), others = all.filter((c) => c.length).slice(0, 40)
+  return all.map((c) => {
+    if (c.length < 2) return c.length ? [c[0][3], c[0][2]] : null
+    const far = (a: City) => others.reduce((sum, o) => sum + (o === c ? 0 : Math.min(...o.map((b) => geoDistance([a[3], a[2]], [b[3], b[2]])))), 0) / Math.max(1, others.length - 1)
+    const worth = (a: City) => Math.log10(Math.max(1, a[4])) - 2 * far(a), best = c.reduce((a, b) => (worth(b) > worth(a) ? b : a))
+    return [best[3], best[2]]
+  })
+})
+/** The middle of the main land of a place, as a position. */
+const middleOf = cache((id: string): Point => { const [file, i] = JSON.parse(id) as [File, number]; return geoCentroid(landOf(features(file)[i])) })
+/** Positions of names, as cities or as the places of a map, whichever knows more of them. What only the other knows is taken from there. */
+export function whereAre(list: string[], base: Base): (Point | null)[] {
+  const towns = cityPoints(JSON.stringify(list)), { base: found, rows } = matchPlaces([...new Set(list)], base), file = fileOf(found), distinct = [...new Set(list)]
+  // Maps drawn on paper already have no positions to take a middle from.
+  const land = file === 'states' || mapState(found) !== 'here' ? new Map<string, Point>() : new Map([...rows].map(([at, i]) => [distinct[i], middleOf(JSON.stringify([file, at]))]))
+  const first = towns.filter(Boolean).length >= list.filter((n) => land.has(n)).length
+  return list.map((n, i) => (first ? towns[i] ?? land.get(n) : land.get(n) ?? towns[i]) ?? null)
+}
+export const citiesKnown = (list: string[]) => list.filter((n) => called(n).length).length
+
+/** A small globe, turned to a point, with the countries that hold what the map shows. */
+export const globeAt = cache((id: string) => {
+  const { at: [lon, lat], codes, size } = JSON.parse(id) as { at: Point; codes: string[]; size: number }, all = features('world')
+  const p = geoPath(geoOrthographic().rotate([-lon, -Math.max(-50, Math.min(50, lat)) * 0.8]).translate([size / 2, size / 2]).scale(size / 2).clipAngle(90)).digits(1)
+  const seen = (some: Features) => short(p({ type: 'FeatureCollection', features: some }) ?? '')
+  const [[x0, y0], [x1, y1]] = p.bounds({ type: 'FeatureCollection', features: all.filter((f) => codes.includes(f.properties.code ?? '-')).map((f) => ({ type: 'Feature' as const, properties: {}, geometry: landOf(f) })) })
+  return { land: seen(all.filter((f) => !codes.includes(f.properties.code ?? '-'))), main: seen(all.filter((f) => codes.includes(f.properties.code ?? '-'))), extent: Number.isFinite(x0) ? [x0, y0, x1, y1] : null }
+})
+/** The countries a map is about, and the middle of it. */
+export function aboutOf(base: Known, focus: Focus | null, points: Point[]): { at: Point; codes: string[] } | null {
+  const world = features('world'), file = fileOf(base), one = file in LANDS ? file.slice(0, 2).toUpperCase() : file.startsWith('spain') || file === 'municipalities' ? 'ES' : file === 'states' ? 'US' : ''
+  const some = one ? world.filter((f) => f.properties.code === one) : file !== 'world' ? [] : focus?.places.length ? focus.places.map((i) => world[i]) : LOOK[base] ? world.filter((f) => f.properties.part === LOOK[base].part) : []
+  if (some.length) return { at: geoCentroid({ type: 'GeometryCollection', geometries: some.map(landOf) }) as Point, codes: some.map((f) => f.properties.code ?? '') }
+  return points.length && focus ? { at: geoCentroid({ type: 'MultiPoint', coordinates: points }) as Point, codes: [] } : null
+}
+/** The map of one country's regions, when all positions lie in that country and it has one. */
+export function homeMap(points: Point[]): Known | null {
+  const at = homeOf(JSON.stringify(points.slice(0, 40))), code = at === undefined ? '' : features('world')[at].properties.code?.toLowerCase() ?? ''
+  return code === 'es' ? 'spain-regions' : code === 'us' ? 'states' : code + '-regions' in LANDS ? (code + '-regions') as Known : code in LANDS ? (code as Known) : null
+}
 
 /** Names a map can be zoomed to. Municipalities go by province. */
 export const areasOf = (b: Known): string[] => { const f = fileOf(b); return (f in LANDS ? LANDS[f as Land].names.map((n) => n[0]) : (f === 'municipalities' ? features('spain') : features(f)).map((x) => x.properties.name)).toSorted((a, c) => a.localeCompare(c)) }

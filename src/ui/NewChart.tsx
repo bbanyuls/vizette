@@ -3,8 +3,8 @@ import { ClipboardPaste, Trash2 } from 'lucide-react'
 import { useDeferredValue, useMemo, useRef, useState } from 'react'
 import { MAX_ROWS, readPaste, readTable, suggestTypes } from '../chart/data'
 import { facing, topicOf, type Facing } from '../chart/long'
-import { baseOf, wordsOnMap } from '../chart/maps'
-import { mapState, baseFrom, matchPlaces, positions } from '../chart/places'
+import { areCities, isRoutes, mapOfWords, siteOf, siteState } from '../chart/maps'
+import { baseFrom, labelOf, matchPlaces, positions } from '../chart/places'
 import { refit } from '../chart/reuse'
 import { drawn, render } from '../chart/render'
 import { isMap, TYPES, type ChartType } from '../chart/types'
@@ -30,7 +30,7 @@ export function NewChart({ data, onData, shelf, onMade }: { data: Incoming | nul
   /** Which numbers to draw, when the table holds several. */
   const [about, setAbout] = useState<string>()
   const { raw, table, total, named, ready, turned, by, latest, left, choice: several, topic, source, full } = useMemo(() => {
-    const read = readPaste(settled), ready = isTable(read.table) && (readTable(read.table, mark).series.length > 0 || wordsOnMap(read.table))
+    const read = readPaste(settled), ready = isTable(read.table) && (readTable(read.table, mark).series.length > 0 || mapOfWords(read.table) !== null)
     const seen: Facing = ready ? facing(read.full, about) : { table: read.table, turned: false }
     return { ...read, by: undefined, ...seen, topic: topicOf(seen), raw: read.table, ready, table: seen.table.slice(0, MAX_ROWS + 1), total: seen.turned ? seen.table.length - 1 : read.total }
   }, [settled, mark, maps, about])
@@ -41,9 +41,10 @@ export function NewChart({ data, onData, shelf, onMade }: { data: Incoming | nul
     if (!ready) return []
     const { cats, series } = readTable(table, mark)
     const found = matchPlaces(cats, baseFrom(table[0][0])).rows.size, maps: ChartType[] = found >= Math.max(1, cats.length / 2) ? ['region-map', 'symbol-map'] : []
+    if (!maps.length && cats.length > 1 && areCities(cats)) maps.push('symbol-map', 'locator-map')
     const [first, ...others] = suggestTypes(table)
     // Positions have no other use than a map. A long list of places reads best as one too.
-    const best: ChartType[] = !series.length ? ['region-map', 'symbol-map'] : positions(series) ? ['symbol-map'] : first === 'histogram' && found > cats.length * 0.9 ? [...maps, first, ...others] : [first, ...maps, ...others]
+    const best: ChartType[] = isRoutes(table) ? ['route-map', ...(series.length ? [first] : [])] : !series.length ? mapOfWords(table) === 'locator-map' ? ['locator-map', 'region-map'] : ['region-map', 'symbol-map', 'locator-map'] : positions(series) ? series.length > 2 ? ['symbol-map', 'locator-map'] : ['locator-map', 'symbol-map'] : first === 'histogram' && found > cats.length * 0.9 ? [...maps, first, ...others] : [first, ...maps, ...others]
     return [...best.slice(0, 5), ...(series.length ? ['table' as const] : [])].map((type) => {
       const spec = { ...draft(facingFor(type), type, mark, total), source, description: type === 'table' ? '' : topic }
       const bounds = [...spec.fills.flatMap(f => [f.from, f.to]), ...spec.overlays.flatMap(o => [o.column, o.to])].filter(Boolean)
@@ -63,7 +64,7 @@ export function NewChart({ data, onData, shelf, onMade }: { data: Incoming | nul
   const selected = options.find(o => o === chosen)
   const spec = chosen?.spec
   const geo = spec && isMap(spec.type) ? readTable(spec.table, spec.mark) : null
-  const match = spec && geo && !(spec.type === 'symbol-map' && positions(geo.series)) && mapState(baseOf(spec, geo)) === 'here' ? matchPlaces(geo.cats, spec.map.base) : null
+  const match = spec && geo && !(spec.type !== 'region-map' && positions(geo.series)) && siteState(spec, geo) === 'here' ? siteOf(spec, geo) : null, asked = match && geo ? match.links.length ? match.missing.length + (match.spots?.length ?? 0) : geo.cats.length : 0
   const close = () => { setRestored(undefined); setChoice(null); setAbout(undefined); onData(null) }
   const make = (o: (typeof every)[number]) => { add({ ...o.spec, shelf }); made.current = true; close(); onMade() }
 
@@ -95,7 +96,7 @@ export function NewChart({ data, onData, shelf, onMade }: { data: Incoming | nul
                 </label>)}
               </div>}
               {match && <div className="import-fields" role="status">
-                <p><strong>{match.label}</strong> · {match.rows.size} of {match.rows.size + match.missing.length} places matched</p>
+                <p><strong>{labelOf(match.base)}</strong> · {asked - match.missing.length} of {asked} places matched</p>
                 {!!match.missing.length && <p>Unmatched or repeated · {match.missing.slice(0, 3).join(', ')}{match.missing.length > 3 ? '…' : ''}</p>}
               </div>}
             </div>
