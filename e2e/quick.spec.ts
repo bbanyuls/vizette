@@ -167,3 +167,35 @@ test('a suggested title is taken again for every chart of a set', async ({ edito
   await expect(window.getByLabel('Title of each chart')).toHaveValue('{headline}')
   await expect(window).toContainText('Hull fell from 18 to 11')
 })
+
+test('coloring a line leaves the others alone when only a hidden line is emphasized', async ({ editor, page }) => {
+  await editor.sheet.locator('text', { hasText: /^Centre$/ }).click()
+  await editor.panel.getByRole('button', { name: 'Hide Harbour' }).click()
+  const north = editor.sheet.locator('[data-part="series:North"] path[stroke]').first()
+  const before = await north.getAttribute('stroke')
+  await editor.panel.locator('.one .color').click()
+  await page.getByLabel('Hex color').fill('#d31313')
+  await editor.expectChart({ series: { Centre: { color: '#d31313' } } })
+  expect(await north.getAttribute('stroke')).toBe(before)
+})
+
+test('recoloring a muted map pin shows the chosen color immediately', async ({ editor, page }) => {
+  await editor.newChart('City,Kind\nMadrid,Office\nParis,Shop\nRome,Shop')
+  await page.keyboard.press('Escape')
+  await editor.sheet.locator('[data-part="series:Rome"]').first().click()
+  await editor.panel.getByRole('switch', { name: 'Emphasize Rome' }).click()
+  await editor.panel.locator('.series [aria-label^="Color for Paris"]').click()
+  await page.getByLabel('Hex color').fill('#d31313')
+  await expect(editor.sheet.locator('[data-part="series:Paris"] [fill="#d31313"]').first()).toBeVisible({ timeout: 1500 })
+})
+
+test('direct paste counts survey responses just like New chart', async ({ editor, page }) => {
+  await page.evaluate(() => {
+    const clipboardData = new DataTransfer()
+    clipboardData.setData('text/plain', 'Respondent ID,Travel\n1,Bus\n2,Car\n3,Bus\n4,Bike\n5,Bus\n6,Car')
+    // Firefox drops the supplied DataTransfer in a synthetic ClipboardEvent.
+    window.dispatchEvent(Object.assign(new Event('paste'), { clipboardData }))
+  })
+  await expect(editor.sheet.getByText('Bus', { exact: true })).toBeVisible({ timeout: 1500 })
+  await editor.expectChart({ table: [['Travel', 'Answers'], ['Bus', '3'], ['Car', '2'], ['Bike', '1']] })
+})

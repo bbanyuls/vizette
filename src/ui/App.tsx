@@ -1,10 +1,10 @@
 import { Menu } from '@base-ui/react/menu'
 import { ChevronDown, LayoutGrid, Redo2, RefreshCw, Search, SquareSplitHorizontal, Undo2, X, History } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
-import { isTable, readFile, typed, type Incoming } from '../import'
-import { MAX_ROWS, nameOf, readPaste, readTable } from '../chart/data'
+import { canChart, isTable, readFile, typed, type Incoming } from '../import'
+import { MAX_ROWS, nameOf, readPaste } from '../chart/data'
 import { copyPng, saveBackup, saveCsv, savePng, saveSvg } from '../export'
-import { aboutOf, facing } from '../chart/long'
+import { aboutOf, facing, tally } from '../chart/long'
 import { draft } from '../chart/draft'
 import { add, asOpened, isTool, peek, openPart, pick, redo, restore, undo, useChart, useStore } from '../store'
 import { Canvas, removeBand, removeLine, removeNote } from './Canvas'
@@ -24,7 +24,6 @@ import { addMaps } from './maps'
 import { addTemplates, useTemplates } from './templates'
 import type { Spec } from '../chart/types'
 import type { Example } from '../examples'
-import { mapOfWords } from '../chart/maps'
 import { Toast, toast } from './toast'
 import { Destinations } from './Destinations'
 import { WebDialog } from './WebDialog'
@@ -88,10 +87,10 @@ export function App() {
       if (typing(e.target)) return
       const text = e.clipboardData?.getData('text/plain') ?? '', { table, full, total, source, title, about } = readPaste(text)
       if (!isTable(table)) return text.trim() ? toast('To paste a chart, copy a table with a column of labels and one of numbers') : undefined
-      if (!readTable(table).series.length && !mapOfWords(table)) return toast('No column of numbers in what you pasted')
+      if (!canChart(table)) return toast('No column of numbers in what you pasted')
       const seen = facing(full), { turned, by, latest, choice } = seen, ready = seen.table.slice(0, MAX_ROWS + 1)
       add({ ...draft(ready, undefined, undefined, turned ? seen.table.length - 1 : total), source, title, description: aboutOf(seen, { title, about }) })
-      toast(choice ? `New chart of ${choice.value}, one of ${choice.options.length} in your data. Use New chart to choose another` : latest ? `New chart of ${latest}, the latest in your data` : by ? `New chart, with a column for each ${by}` : turned ? 'New chart, with the dates across the top turned to run down' : total > MAX_ROWS ? `New chart from the first ${MAX_ROWS.toLocaleString('en-US')} of ${total.toLocaleString('en-US')} rows` : 'New chart from your clipboard')
+      toast(tally(table) ? `Counted answers for ${ready[0][0]}` : choice ? `New chart of ${choice.value}, one of ${choice.options.length} in your data. Use New chart to choose another` : latest ? `New chart of ${latest}, the latest in your data` : by ? `New chart, with a column for each ${by}` : turned ? 'New chart, with the dates across the top turned to run down' : total > MAX_ROWS ? `New chart from the first ${MAX_ROWS.toLocaleString('en-US')} of ${total.toLocaleString('en-US')} rows` : 'New chart from your clipboard')
     }
     window.addEventListener('keydown', keys)
     window.addEventListener('paste', paste)

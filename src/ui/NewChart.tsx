@@ -8,7 +8,7 @@ import { baseFrom, labelOf, matchPlaces, positions } from '../chart/places'
 import { refit } from '../chart/reuse'
 import { drawn, render } from '../chart/render'
 import { isMap, TYPES, type ChartType } from '../chart/types'
-import { isTable, readFile, typed, type Incoming } from '../import'
+import { canChart, readFile, typed, type Incoming } from '../import'
 import { useMaps } from './Chart'
 import { Pick } from './controls'
 import { draft } from '../chart/draft'
@@ -30,7 +30,7 @@ export function NewChart({ data, onData, shelf, onMade, onExamples }: { onExampl
   /** Which numbers to draw, when the table holds several. */
   const [about, setAbout] = useState<string>()
   const { raw, table, total, named, ready, turned, by, latest, left, choice: several, topic, source, full, title, notes } = useMemo(() => {
-    const read = readPaste(settled), ready = isTable(read.table) && (readTable(read.table, mark).series.length > 0 || (mapOfWords(read.table) !== null && !skipped({ table: read.table, mark })) || tally(read.table) !== null)
+    const read = readPaste(settled), ready = canChart(read.table, mark)
     const seen: Facing = ready ? facing(read.full, about) : { table: read.table, turned: false }
     return { ...read, notes: read.left, left: undefined, by: undefined, ...seen, topic: aboutOf(seen, read), raw: read.table, ready, table: seen.table.slice(0, MAX_ROWS + 1), total: seen.turned ? seen.table.length - 1 : read.total }
   }, [settled, mark, maps, about])

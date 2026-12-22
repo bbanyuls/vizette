@@ -1,8 +1,13 @@
 import Papa from 'papaparse'
-import { readPaste, readTable } from './chart/data'
+import { tally } from './chart/long'
+import { mapOfWords } from './chart/maps'
+import { readPaste, readTable, skipped, type Mark } from './chart/data'
 import { toast } from './ui/toast'
 
 export const isTable = (t: string[][]) => t.length > 1 && t[0].length > 1
+
+export const canChart = (table: string[][], mark: Mark | 'auto' = 'auto') =>
+  isTable(table) && (readTable(table, mark).series.length > 0 || (mapOfWords(table) !== null && !skipped({ table, mark })) || tally(table) !== null)
 
 /** Data on its way to becoming a chart. Excel files say which sheets they hold and always write decimals with a dot. */
 export interface Incoming { text: string; mark: 'auto' | '.' | ','; sheets: { name: string; text: string }[] }

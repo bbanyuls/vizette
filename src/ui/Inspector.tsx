@@ -2,7 +2,7 @@ import { ArrowLeft, Check, ChevronRight, ClipboardPaste, Copy, Eye, EyeOff, High
 import { Fragment, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { runChecks } from '../chart/checks'
 import { findings } from '../chart/findings'
-import { baseOf, markerOf, siteOf, siteState } from '../chart/maps'
+import { baseOf, mutedMarker, markerOf, siteOf, siteState } from '../chart/maps'
 import { labelOf, positions } from '../chart/places'
 import { canPlace, dataOf, isTime, sayCats } from '../chart/data'
 import { isMuted, plotData, axisEnds, colorOf, drawn, entities, formatter, reach, settled, sideways, spotKey, spotOf, spotsOf, tinted, tintOf, typedNumber } from '../chart/render'
@@ -284,7 +284,7 @@ function Series({ spec }: { spec: Spec }) {
   const one = picked?.startsWith('series:') ? picked.slice(7) : null
   const color = (n: string) => colorOf({ ...spec, highlight: [] }, d, n)
   const own = one === null ? {} : spec.series[one] ?? {}
-  const bright = spec.highlight.filter((h) => names.includes(h)), quiet = (n: string) => isMuted(spec, names, n)
+  const bright = spec.highlight.filter((h) => names.includes(h) && !spec.series[h]?.hidden), quiet = (n: string) => isMuted(spec, names, n)
   const source = d.series.find(x => x.name === one && x.col > 0)
   const average = source && d.series.find(x => x.col === -1 - source.col)
   const as = own.show ?? (names.length === 1 ? 'bar' : 'number')
@@ -323,7 +323,7 @@ function Series({ spec }: { spec: Spec }) {
         return (
           <li key={n} data-on={one === n || undefined} data-off={off || undefined} >
             <div>
-              <ColorButton label={`Color for ${n}`} value={color(n)} shown={quiet(n) ? colorOf(spec, d, n) : undefined} onChange={(c) => colorSeries(n, c)} />
+              <ColorButton label={`Color for ${n}`} value={color(n)} shown={quiet(n) ? isMap(spec.type) ? mutedMarker(spec) : colorOf(spec, d, n) : undefined} onChange={(c) => colorSeries(n, c)} />
               <button className="name" onClick={() => pick('series:' + n)}>{n || 'Unnamed'}</button>
               <button className="icon" aria-pressed={spec.highlight.includes(n)} aria-label={`Emphasize ${n}`} title="Emphasize" onClick={() => toggleEmphasis(n)}><Highlighter /></button>
               {!byRow && <button className="icon" aria-label={off ? `Show ${n}` : `Hide ${n}`} title={off ? 'Show' : 'Hide'} onClick={() => put(['series', n, 'hidden'], !off)}>{off ? <EyeOff /> : <Eye />}</button>}

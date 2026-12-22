@@ -37,3 +37,13 @@ test('two elections stand side by side with their seats added up', async ({ edit
   await expect(editor.sheet.locator('[data-part="series:2024"]')).toBeVisible()
   await expect(editor.sheet.locator('[data-tip^="Red"][data-tip$="2 of 3"]')).toHaveCount(1)
 })
+
+test('recoloring a muted route brings it into focus', async ({ editor, page }) => {
+  await editor.newChart('From,To,Trips\nMadrid,Paris,40\nLisbon,Rome,20')
+  await page.keyboard.press('Escape')
+  await editor.openPart('Colors and emphasis')
+  await editor.panel.getByRole('button', { name: 'Emphasize Madrid' }).click()
+  await editor.panel.locator('.series [aria-label^="Color for Lisbon"]').click()
+  await page.getByLabel('Hex color').fill('#d31313')
+  await expect(editor.sheet.locator('[data-part="series:Lisbon"] path[stroke="#d31313"]').first()).toBeVisible()
+})

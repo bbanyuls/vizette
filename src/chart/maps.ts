@@ -94,6 +94,7 @@ export function sidesOf(s: Spec): { words: boolean; names: string[] } {
 }
 
 /** The color of land without a value. */
+export const mutedMarker = (s: Spec) => mix(s.style.background, s.style.muted, s.type === 'route-map' ? 0.45 : 0.7)
 export const emptyColor = (s: Spec) => mix(s.style.background, s.style.muted, s.type === 'region-map' ? 0.15 : 0.18)
 /** The map for pairs of places, or for a table with words about places instead of numbers, such as who won in each state. */
 export function mapOfWords(table: string[][]): 'region-map' | 'locator-map' | 'route-map' | null {
@@ -279,7 +280,7 @@ function one(k: Kit, look: Look) {
   const place = (q: { lon: number; lat: number }) => { const p = view.at(q.lon, q.lat); return p && on(p) }
   const nodes = new Map<string, { x: number; y: number; lit: boolean; v: number }>(), taken: number[][] = about ? [[gx, gy, gx + wide, gy + wide]] : [], middles: { i: number; at: readonly [number, number] }[] = []
   if (route) {
-    const some = links.some((q) => lit(q.i)), quiet = mix(st.background, st.muted, 0.45), drawn = new Set<string>()
+    const some = links.some((q) => lit(q.i)), quiet = mutedMarker(s), drawn = new Set<string>()
     /** The short way over the Pacific leaves the world at one side and comes back at the other. */
     const around = (q: (typeof links)[number]) => {
       if (Math.abs(q.a.lon - q.b.lon) <= 180) return 0
@@ -320,7 +321,7 @@ function one(k: Kit, look: Look) {
   }
   for (const q of circles) k.spot(cats[q.i], ...q.at)
   if (!bubbles) for (const q of view.regions) { const i = rows.get(q.id); if (i !== undefined && q.path) k.spot(cats[i], ...on(q.center)) }
-  const kind = (i: number) => markerOf(s, cats[i], words ? k.wordOf(cats[i]) : ''), some = pins && circles.some((q) => lit(q.i)), quiet = mix(st.background, st.muted, 0.7)
+  const kind = (i: number) => markerOf(s, cats[i], words ? k.wordOf(cats[i]) : ''), some = pins && circles.some((q) => lit(q.i)), quiet = mutedMarker(s)
   for (const q of circles) {
     const tip = k.tip([cats[q.i], words && k.wordOf(cats[q.i]), !plain && `${cols[0].name}: ${value(q.i) === null ? s.map.missing || 'No data' : k.num(q.v)}`].filter(Boolean).join('\n'))
     k.put(k.part('series:' + cats[q.i], pins ? `<g class="mark" data-at="${q.at[0].toFixed(1)} ${q.at[1].toFixed(1)}"${tip}>${marker(kind(q.i), ...q.at, q.r, some && !lit(q.i) ? quiet : own(q.i) ?? main, st.background, k.all.cats.indexOf(cats[q.i]) + 1)}</g>`
