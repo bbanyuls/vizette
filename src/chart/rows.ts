@@ -40,11 +40,13 @@ export function strip(k: Kit) {
     k.put(k.part('values', ticks.map((t) => (s.values.grid ? k.gridline(x(t), T, x(t), B) : '') + k.text(x(t), B + fs * 1.4, say(t), { anchor: 'middle' })).join('') + (s.values.title ? k.text(R, B + fs * 2.9, s.values.title, { anchor: 'end' }) : '')))
   }
   const names: string[] = []
+  // Crowded rows make the dots of every row smaller, so size never seems to mean something.
+  let r = dot
+  const packed = (q: (typeof lanes)[number]) => { const xs = q.pts.map((p) => x(p.v)).sort((a, b) => a - b), ys = swarm(xs, r, band / 2 - r); return ys.some((y, j) => j > 0 && y === 0 && ys[j - 1] === 0 && xs[j] - xs[j - 1] < r) }
+  while (r > (thumb ? 0.8 : 2) && lanes.some(packed)) r *= 0.85
   lanes.forEach((q, i) => {
     const cy = T + band * (i + 0.5), pts = q.pts.sort((a, b) => a.v - b.v), xs = pts.map((p) => x(p.v))
-    // Crowded rows get smaller dots until they fit side by side.
-    let r = dot, ys = swarm(xs, r, band / 2 - r)
-    while (r > (thumb ? 0.8 : 2) && ys.some((y, j) => j > 0 && y === 0 && ys[j - 1] === 0 && xs[j] - xs[j - 1] < r)) { r *= 0.85; ys = swarm(xs, r, band / 2 - r) }
+    const ys = swarm(xs, r, band / 2 - r)
     if (i && !thumb) k.put(rect(L, T + band * i, R - L, 1, st.grid))
     if (lab) { const lines = k.fitted(q.name, lab - 12, 3), body = lines.map((t, j) => k.text(L, cy + fs * 0.35 + (j - (lines.length - 1) / 2) * fs * 1.15, t, { fill: st.text, weight: 600 })).join(''); k.put(k.part(q.id ?? 'labels', body)) }
     const lit = (cat: string) => s.highlight.includes(cat)

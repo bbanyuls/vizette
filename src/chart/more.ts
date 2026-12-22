@@ -138,7 +138,7 @@ export function treemap(k: Kit) {
     if (!thumb && s.legend !== 'none' && ww > fs * 3 && h > fs * 1.7) {
       const most = Math.floor((h - pad) / (fs * 1.2)), lines = k.fitted(k.say(cat), ww - pad * 2, Math.max(1, Math.min(3, most - (n ? 1 : 0)))), look = { fill: onColor(fill), weight: 600 }
       // The first letters of a date or a short name say nothing.
-      if (!lines.at(-1)!.endsWith('…') || lines.join('').length > 6) {
+      if (!lines.at(-1)!.includes('…') || lines.join('').length > 6) {
         g += lines.map((q, j) => k.text(l + gap + pad, t + gap + pad * 0.6 + fs * (1 + j * 1.2), q, look)).join('')
         if (n && most > lines.length && k.w(n) < ww - pad * 2) g += k.text(l + gap + pad, t + gap + pad * 0.6 + fs * (1 + lines.length * 1.2), n, { ...look, weight: 400 })
       }

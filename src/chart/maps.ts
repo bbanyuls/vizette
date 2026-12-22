@@ -74,7 +74,7 @@ export function geographic(k: Kit) {
     let x = L, g = k.text(x, y, name, { fill: st.text, weight: 600 })
     x += k.w(name, fs, 600) + fs
     if (bubbles) {
-      const { ticks, say } = k.ticksFor(scaleLinear().domain([0, big]).range([0, 200]), 3, true), marks = ticks.filter((v) => v > 0).slice(-3), tall = Math.max(fs * 1.4, radius(marks.at(-1)!) * 2)
+      const { ticks, say } = k.ticksFor(scaleLinear().domain([0, big]).range([0, 200]), 3, true), round = ticks.filter((v) => v > 0).slice(-3), marks = round.length ? round : [big], tall = Math.max(fs * 1.4, radius(marks.at(-1)!) * 2)
       g = k.text(L, T + tall / 2 + fs * 0.35, name, { fill: st.text, weight: 600 })
       for (const v of marks) { const r = radius(v), t = say(v); g += `<circle cx="${(x + r).toFixed(1)}" cy="${(T + tall / 2).toFixed(1)}" r="${r.toFixed(1)}" fill="none" stroke="${esc(st.muted)}"/>` + k.text(x + r * 2 + 5, T + tall / 2 + fs * 0.35, t); x += r * 2 + k.w(t) + fs * 1.4 }
       T += tall + fs * 0.6
