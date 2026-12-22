@@ -46,3 +46,9 @@ test('the public table follows row limits and keeps the selected bounds', () => 
   expect(html).toContain('>28</td>')
   expect(html).not.toContain('>18</td>')
 })
+
+test('a different unit gets its own panel even when the measure dwarfs the others', () => {
+  const s = draft([['Year', 'Visits', 'Orders', 'Growth (%)'], ['2024', '90000', '11', '10'], ['2025', '82000', '12', '9']], 'line')
+  expect(s.panels).toBe(true)
+  expect(s.series.Visits?.hidden).toBeFalsy()
+})

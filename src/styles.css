@@ -374,6 +374,9 @@ textarea.field { resize: vertical; display: block; }
 .make { display: grid; grid-template-columns: 336px minmax(0, 1fr); gap: 24px; margin-top: 4px; }
 .make > div:first-child { display: flex; flex-direction: column; gap: 8px; }
 .dialog .data { flex: 1; min-height: min(372px, calc(100vh - 260px)); resize: none; white-space: pre; overflow: auto; }
+.import-fields { display: grid; gap: 5px; color: var(--t2); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; max-height: 120px; overflow: auto; }
+.import-fields label { display: flex; align-items: center; gap: 6px; cursor: pointer; }
+.import-fields input { accent-color: var(--accent); }
 .several { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 12px; color: var(--t2); }
 .options { display: grid; grid-template-columns: 1fr 1fr; gap: 16px 12px; align-content: start; max-height: calc(100vh - 230px); margin: -4px; padding: 4px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--raised) transparent; }
 .options button { display: grid; gap: 8px; text-align: left; color: var(--t2); }

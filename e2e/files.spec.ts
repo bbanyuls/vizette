@@ -167,3 +167,22 @@ test('readers search, sort and page through only the public data', async ({ edit
   await expect(page.locator('.toast')).toHaveText('Embed code copied')
   expect(await page.evaluate(() => navigator.clipboard.readText())).not.toContain('private-note')
 })
+
+test('review range bounds and restore a separate measure before creating a chart', async ({ editor, page }) => {
+  await page.getByRole('button', { name: 'New chart' }).click()
+  await page.getByLabel('Your data', { exact: true }).fill('Year,Revenue,Lower,Upper,Forecast\n2023,10,9,11,13\n2024,13,12,14,15\n2025,15,14,16,19')
+  await page.locator('.options').getByText('Lines').click()
+  await expect(page.getByText('Range · Lower to Upper')).toBeVisible()
+  await page.getByLabel('Include Forecast').check()
+  await expect(page.getByText('Drawn · Revenue, Forecast')).toBeVisible()
+  await page.getByRole('button', { name: 'Create chart' }).click()
+  await editor.expectChart({ series: { Forecast: { hidden: false } } })
+})
+
+test('import flags unmatched map rows', async ({ page }) => {
+  await page.getByRole('button', { name: 'New chart' }).click()
+  await page.getByLabel('Your data', { exact: true }).fill('State,Visits\nCA,100\nTX,150\nNY,200\nXYZ,22')
+  await page.locator('.options').getByText(/region map/i).click()
+  await expect(page.getByText(/3 of 4 places matched/)).toBeVisible()
+  await expect(page.getByText(/Unmatched or repeated · XYZ/)).toBeVisible()
+})

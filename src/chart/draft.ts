@@ -14,15 +14,17 @@ export function draft(table: string[][], type: ChartType = wordsOnMap(table) ? '
   // A column of totals on top of its own parts would count everything twice.
   const total = isStacked(type) ? totalColumn(readTable(table, mark)) : null
   if (total) spec.series = { [total]: { hidden: true } }
-  // One line far above the others would press them flat.
-  const odd = isLine(type) && !isStacked(type) ? outlier(readTable(table, mark).series) : null
-  if (odd) spec.series = { [odd]: { hidden: true } }
   const all = readTable(table, mark), range = interval(all), hide = (names: string[]) => { spec.series = { ...spec.series, ...Object.fromEntries(names.map((x) => [x, { hidden: true }])) } }
   if (range && (isLine(type) || type === 'bar' || type === 'column') && !isStacked(type)) {
     // The ends of a range are not values of their own.
     if (type === 'line') { hide(all.series.map((x) => x.name).filter((x) => x !== range.value)); spec.fills = [{ id: crypto.randomUUID(), from: range.low, to: range.high, label: 'Range', color: '', below: '', strength: 20 }] }
     else { hide(all.series.map((x) => x.name).filter((x) => x !== range.value)); spec.overlays = [{ id: crypto.randomUUID(), column: range.low, to: range.high, look: 'error', label: `${range.low} to ${range.high}`, color: '' }] }
   } else if ((isLine(type) || type === 'bar' || type === 'column') && !isStacked(type) && unitsOf({ table, mark }, all.series.map((x) => x.name)).length > 1) Object.assign(spec, { panels: true, free: true })
+  else if (isLine(type) && !isStacked(type)) {
+    // Only suppress an outlier when it would flatten the other lines on a shared axis.
+    const odd = outlier(all.series)
+    if (odd) hide([odd])
+  }
   // Every name needs a line of its own.
   if ((isFlat(type) || type === 'heatmap') && all.cats.length * spec.style.textSize * 1.3 > spec.height - 110) spec.height = Math.min(SIZE.height[1], Math.ceil((all.cats.length * spec.style.textSize * 1.6 + 130) / 10) * 10)
   Object.assign(spec.format, readUnit(table))
