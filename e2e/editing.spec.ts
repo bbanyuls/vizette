@@ -253,7 +253,7 @@ test('point a note at something with an arrow', async ({ editor, page }) => {
   await page.mouse.up()
   const to = (await tip.boundingBox())!
   expect(Math.abs(to.x - from.x - 60) + Math.abs(to.y - from.y + 40)).toBeLessThan(4)
-  await expect.poll(async () => (await editor.saved())!.charts[0].notes[0].to?.bend).toBe(true)
+  await expect.poll(async () => (await editor.saved())?.charts[0].notes[0].to?.bend).toBe(true)
 })
 
 test('the sheet holds still while its corner is dragged', async ({ editor, page }) => {
