@@ -35,7 +35,7 @@ test('an embed keeps accessible values and omits hidden and unused fields', () =
   const s = draft([['Place', 'Public', 'InternalOnly', 'Memo'], ['A', '20', '927461', 'private-note'], ['B', '30', '527481', 'hidden-note']], 'bar')
   s.series.InternalOnly = { hidden: true }
   const page = toPage(s, '')
-  expect(page).toContain('<td>20</td>')
+  expect(page).toContain('>20</td>')
   expect(page).not.toMatch(/InternalOnly|927461|private-note/)
 })
 
@@ -43,6 +43,6 @@ test('the public table follows row limits and keeps the selected bounds', () => 
   const s = draft([['Place', 'Value', 'Low', 'High'], ['A', '20', '18', '22'], ['B', '30', '28', '32']], 'bar')
   s.marks.limit = 1
   const html = toPage(s, '')
-  expect(html).toContain('<td>28</td>')
-  expect(html).not.toContain('<td>18</td>')
+  expect(html).toContain('>28</td>')
+  expect(html).not.toContain('>18</td>')
 })
