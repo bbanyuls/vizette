@@ -11,7 +11,8 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run src",
     "check": "npm run lint && npm run typecheck && npm test",
-    "e2e": "playwright test"
+    "e2e": "playwright test",
+    "atlas": "node scripts/atlas.mjs"
   },
   "dependencies": {
     "@base-ui/react": "^1.10.0",
@@ -24,6 +25,7 @@
     "@fontsource-variable/sofia-sans-condensed": "^5.3.1",
     "@fontsource-variable/source-serif-4": "^5.3.2",
     "cmdk": "^1.1.1",
+    "d3-geo": "^3.1.2",
     "d3-scale": "^4.0.3",
     "d3-shape": "^3.2.1",
     "lucide-react": "^1.94.0",
@@ -32,21 +34,31 @@
     "react-colorful": "^5.9.0",
     "react-dom": "^19.3.1",
     "read-excel-file": "^9.3.31",
+    "topojson-client": "^3.1.0",
     "zustand": "^5.1.0"
   },
   "devDependencies": {
     "@playwright/test": "^1.66.1",
+    "@types/d3-geo": "^3.1.1",
     "@types/d3-scale": "^4.0.9",
     "@types/d3-shape": "^3.2.0",
     "@types/node": "^20.19.43",
     "@types/papaparse": "^5.5.3",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
+    "@types/topojson-client": "^3.1.5",
     "@vitejs/plugin-react": "^6.3.1",
+    "countries-list": "^3.4.1",
+    "es-atlas": "^0.6.0",
+    "i18n-iso-countries": "^7.14.0",
     "oxlint": "^1.99.0",
+    "topojson-server": "^3.0.1",
+    "topojson-simplify": "^3.0.3",
     "typescript": "^7.1.2",
+    "us-atlas": "^3.0.1",
     "vite": "^8.4.5",
     "vitest": "^4.1.12",
+    "world-atlas": "^2.0.2",
     "write-excel-file": "^4.1.21"
   },
   "engines": {
