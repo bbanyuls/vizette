@@ -1,7 +1,7 @@
 import { scaleLinear, scaleLog } from 'd3-scale'
 import { arc, area, curveLinear, curveMonotoneX, curveStep, line } from 'd3-shape'
 import { mix, onColor } from './color'
-import { bare, calendar, closesMonths, decimalMark, dataOf, isTime, timesOf, wordColumns, momentIn, sayCats, writeDates, toNumber, type Data, unitOf, headingUnit } from './data'
+import { bare, calendar, closesMonths, decimalMark, dataOf, isTime, timesOf, wordColumns, momentIn, sayCats, writeDates, toNumber, type Data, unitOf, headingUnit, unlike } from './data'
 import { bump, butterfly, heatmap, histogram, percent, treemap, waffle, type Kit } from './more'
 import { isPlain, teller } from './told'
 import { baseOf, geographic, regionColor, emptyColor, hasGaps, marker, markerOf, sidesOf } from './maps'
@@ -64,7 +64,8 @@ function measure(text: string, size: number, weight: number, font: string) {
 
 const numbers = (f: Spec['format'], o: Intl.NumberFormatOptions) => {
   const n = new Intl.NumberFormat(f.locale, { useGrouping: 'always' as never, ...o })
-  return (v: number) => (v < 0 ? '−' : '') + f.prefix + n.format(Math.abs(v)) + f.suffix
+  // What rounds to nothing is not below nothing.
+  return (v: number) => { const t = n.format(Math.abs(v)); return (v < 0 && /[1-9١-٩۱-۹]/.test(t) ? '−' : '') + f.prefix + t + f.suffix }
 }
 
 export function formatter({ format: f }: Pick<Spec, 'format'>, values: number[]) {
@@ -82,11 +83,13 @@ export function formatter({ format: f }: Pick<Spec, 'format'>, values: number[])
   return (v: number) => (auto && (v === 0 ? digits > 2 : off(v) > 0.03) ? tiny : usual)(v)
 }
 
-/** Axis numbers take their decimals from the step, so no two ticks read the same. */
+/** Axis numbers take their decimals from the step, so no two ticks read the same and none says another number than where it stands. */
 function tickFormatter(f: Spec['format'], ticks: number[]) {
+  const span = Math.max(...ticks) - Math.min(...ticks) || Math.abs(ticks[0]) || 1
+  const exact = (k: number) => f.decimals !== 'auto' || ticks.every((v) => { const unit = f.compact ? 10 ** (3 * Math.max(0, Math.floor(Math.log10(Math.abs(v) || 1) / 3))) : 1; return Math.abs(+(v / unit).toFixed(k) * unit - v) <= span * 0.005 })
   for (let k = f.decimals === 'auto' ? 0 : Number(f.decimals); ; k++) {
     const say = numbers(f, { ...(f.compact ? { notation: 'compact' } : { minimumFractionDigits: k }), maximumFractionDigits: k })
-    if (k >= 12 || new Set(ticks.map(say)).size === ticks.length) return say
+    if (k >= 12 || exact(k) && new Set(ticks.map(say)).size === ticks.length) return say
   }
 }
 
@@ -563,6 +566,8 @@ export function render(input: Spec, o: Options = {}): string {
   // ---- small multiples
   const split = s.panels && canSplit(s.type) && !isMap(s.type) && cols.length > 1
   /** Faint lines of the other series, for comparison inside a panel. */
+  /** The columns whose scale the panel being drawn shares, itself among them. */
+  let mates: typeof cols = cols
   let others: typeof cols = []
   /** Room kept for row labels. Null works it out from the labels. */
   let gutter: number | null = null
@@ -887,7 +892,7 @@ export function render(input: Spec, o: Options = {}): string {
     return thumb || !s.labels.show || above ? 0 : Math.min(Math.max(...cats.map((c) => w(sayCat(c), fs, strong(c) ? 700 : 400))) + mast + 12 * unit, (R - L) * 0.38)
   }
   /** The values of the panel being drawn when it stands on its own, and of the whole chart otherwise. */
-  function scaleVals() { return split && s.free ? cols.flatMap((c) => c.v.filter((v) => v !== null)) : flatVals }
+  function scaleVals() { return split && s.free ? mates.flatMap((c) => c.v.filter((v) => v !== null)) : flatVals }
   function barNumbers() {
     return showNumbers() && !isStacked(s.type) ? Math.max(0, ...scaleVals().map((v) => w(num(v), fs, 700))) + 10 * unit + (s.type === 'bar-lollipop' ? mk.dot : 0) : 0
   }
@@ -921,7 +926,10 @@ export function render(input: Spec, o: Options = {}): string {
       const own = { ...s.format, ...(none && (u?.prefix || u?.suffix ? { prefix: u.prefix, suffix: u.suffix } : said === '%' ? { suffix: '%' } : /^[€$£¥]$/.test(said) ? { prefix: said } : {})) }
       return { format: own, num: formatter({ format: own }, c.v.filter((v) => v !== null)) }
     }
-    const widestNumber = () => Math.max(...every.map((c) => { cols = [c]; ({ format, num } = units(c)); const n = barNumbers(), both = c.v.some((v) => v !== null && v < 0) ? 2 : 1; cols = every; ({ format, num } = usual); return n * both }))
+    const kinds = every.map((c) => headingUnit(c.name) || (unitOf(s, c.name)?.prefix ?? '') + (unitOf(s, c.name)?.suffix ?? '').trim()), several = new Set(kinds).size > 1
+    /** Beside panels in other units, those in the same unit share a scale, so 3% is never drawn longer than 38%. */
+    const sharing = (c: (typeof cols)[number]) => { const same = every.filter((_, i) => kinds[i] === kinds[every.indexOf(c)]); return several && !unlike({ series: same.map((q) => ({ name: q.name, col: 0, values: q.v })) }) ? same : [c] }
+    const widestNumber = () => Math.max(...every.map((c) => { cols = [c]; mates = [c]; ({ format, num } = units(c)); const n = barNumbers(), both = c.v.some((v) => v !== null && v < 0) ? 2 : 1; cols = every; ({ format, num } = usual); return n * both }))
     const wide = box[2] - box[0] - lab, tall = box[3] - box[1], n = every.length
     const gap = thumb ? 2 : horizontal ? 28 : 20, slim = thumb ? 8 : horizontal ? 90 + widestNumber() : 100
     const most = Math.max(1, Math.min(n, Math.floor((wide + gap) / (slim + gap))))
@@ -935,7 +943,8 @@ export function render(input: Spec, o: Options = {}): string {
       const col = i % across, row = Math.floor(i / across)
       const x = box[0] + lab + col * (pw + gap)
       cols = [c]
-      if (s.free) dom = domain(s, reach(s, { cats, series: [{ name: c.name, col: 0, values: c.v }] }))
+      mates = s.free ? sharing(c) : []
+      if (s.free) dom = domain(s, reach(s, { cats, series: mates.map((q) => ({ name: q.name, col: 0, values: q.v })) }))
       others = isLine(s.type) && !s.free ? every.filter((q) => q !== c) : []
       gutter = col === 0 ? lab : 0
       L = x - gutter; R = x + pw

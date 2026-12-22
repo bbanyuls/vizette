@@ -29,10 +29,10 @@ export function NewChart({ data, onData, shelf, onMade, onExamples }: { onExampl
   const settled = useDeferredValue(text ?? '')
   /** Which numbers to draw, when the table holds several. */
   const [about, setAbout] = useState<string>()
-  const { raw, table, total, named, ready, turned, by, latest, left, choice: several, topic, source, full, title } = useMemo(() => {
+  const { raw, table, total, named, ready, turned, by, latest, left, choice: several, topic, source, full, title, notes } = useMemo(() => {
     const read = readPaste(settled), ready = isTable(read.table) && (readTable(read.table, mark).series.length > 0 || mapOfWords(read.table) !== null || tally(read.table) !== null)
     const seen: Facing = ready ? facing(read.full, about) : { table: read.table, turned: false }
-    return { ...read, by: undefined, ...seen, topic: topicOf(seen) || read.about, raw: read.table, ready, table: seen.table.slice(0, MAX_ROWS + 1), total: seen.turned ? seen.table.length - 1 : read.total }
+    return { ...read, notes: read.left, left: undefined, by: undefined, ...seen, topic: topicOf(seen) || read.about, raw: read.table, ready, table: seen.table.slice(0, MAX_ROWS + 1), total: seen.turned ? seen.table.length - 1 : read.total }
   }, [settled, mark, maps, about])
   const vague = ready && data?.mark !== undefined ? unclear(raw) : null, read = mark === 'auto' ? decimalMark(raw.slice(1).flatMap((r) => r.slice(1))) : mark
   const odd = ready ? null : skipped({ table: raw, mark })
@@ -86,7 +86,7 @@ export function NewChart({ data, onData, shelf, onMade, onExamples }: { onExampl
               {several && <label className="several"><span>{several.label}</span><Pick label={`${several.label} to draw`} value={several.value} options={several.options.map((o) => ({ value: o, label: o }))} onChange={setAbout} /></label>}
               {vague && <label className="several"><span>{vague} is</span><Pick label={`How to read ${vague}`} value={read} options={(['.', ','] as const).map((m) => ({ value: m, label: `${toNumber(vague, m)!.toLocaleString('en-US')}${m === (vague.includes(',') ? ',' : '.') ? ', a decimal' : ', in thousands'}` }))} onChange={(m) => onData({ text: text ?? '', sheets: data?.sheets ?? [], mark: m as '.' | ',' })} /></label>}
               <p className="hint" role="status">{!settled.trim() ? 'Or drop a CSV or Excel file here' : !ready ? odd ? `“${odd.cell}”${odd.name ? ` under ${odd.name}` : ''} is not a number we can read` : 'Needs a column of labels and a column of numbers, or places and words for a map'
-                : total > MAX_ROWS ? `Using the first ${MAX_ROWS.toLocaleString('en-US')} of ${total.toLocaleString('en-US')} rows` : `${total} ${total === 1 ? 'row' : 'rows'}, ${table[0].length - 1} ${table[0].length === 2 ? 'column' : 'columns'}${latest ? `. Only ${latest} is drawn` : by ? `. Each ${by} got a column of its own` : tally(raw) ? '. Answers are counted' : turned ? '. The dates across the top now run down' : ''}${source ? '. The last line became the source' : ''}${left ? `. ${left} is the sum of the others and is not drawn` : ''}${named ? '. No names in the first row, so some were added' : ''}`}</p>
+                : total > MAX_ROWS ? `Using the first ${MAX_ROWS.toLocaleString('en-US')} of ${total.toLocaleString('en-US')} rows` : `${total} ${total === 1 ? 'row' : 'rows'}, ${table[0].length - 1} ${table[0].length === 2 ? 'column' : 'columns'}${latest ? `. Only ${latest} is drawn` : by ? `. Each ${by} got a column of its own` : tally(raw) ? '. Answers are counted' : turned ? '. The dates across the top now run down' : ''}${source ? '. The last line became the source' : ''}${left ? `. ${left} is the sum of the others and is not drawn` : ''}${notes.length ? `. Left out: “${notes[0].slice(0, 60)}${notes[0].length > 60 ? '…' : ''}”${notes.length > 1 ? ` and ${notes.length - 1} more` : ''}` : ''}${named ? '. No names in the first row, so some were added' : ''}`}</p>
               {selected && (selected.bounds.length > 0 || selected.optional.length > 0 || selected.spec.panels) && <div className="import-fields">
                 <p><strong>{selected.spec.panels ? 'Separate panels' : 'Drawn'}</strong> · {drawn(selected.spec).series.map(x => x.name).join(', ')}</p>
                 {selected.bounds.length > 0 && <p><strong>Range</strong> · {selected.bounds.join(' to ')}</p>}

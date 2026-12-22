@@ -73,7 +73,10 @@ export function siteOf(s: Spec, d: Data, ask = true): Site {
     if ((!m.missing.length && !CITY.test(s.table[0][0].trim())) || base === 'municipalities' || base.startsWith('own:') || (citiesHere() && citiesKnown(names) < m.rows.size + (CITY.test(s.table[0][0].trim()) ? 0 : 1))) return regions
   }
   if (!citiesHere()) { if (ask) void loadCities(); return { ...nothing, base: base === 'auto' ? 'world' : base, links, coming: true } }
-  const at = whereAre(names, base), spots = names.flatMap((n, i) => { const p = at[i]; return p ? [{ name: route ? n : d.cats[i], lon: p[0], lat: p[1] }] : [] })
+  // A column with the country says which Valencia is meant.
+  const lands = route ? undefined : wordColumns(s).find((x) => /^(country|pa[ií]s|land|pays|paese|nation|state)$/i.test(x.name))
+  const full = lands ? names.map((n, i) => { const c = lands.values[i], told = c && !/[,(]/.test(n) ? `${n}, ${c}` : n; return citiesKnown([told]) ? told : n }) : names
+  const at = whereAre(full, base), spots = names.flatMap((n, i) => { const p = at[i]; return p ? [{ name: route ? n : d.cats[i], lon: p[0], lat: p[1] }] : [] })
   return { base: own(spots.map((q) => [q.lon, q.lat])), spots, links, missing: names.filter((_, i) => !at[i]), coming: false }
 }
 /** The map a chart is drawn on. */

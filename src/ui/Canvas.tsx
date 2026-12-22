@@ -198,7 +198,7 @@ export function Canvas({ onData, onSearch }: { onSearch: () => void; onData: () 
   const [chosen, setChosen] = useState('')
   const mirror = useRef<HTMLDivElement>(null)
   const written = editing ? textOf(spec, editing) : '', phrase = editing && editing !== 'source' && chosen !== written.trim() && written.includes(chosen) ? chosen : ''
-  const wide = kind === 'note' && edBox ? Math.max(200, edBox.w + 40) : (spec.width - size.padding * 2) * scale + 14, high = edBox ? Math.max(edBox.h, 20) + 16 : 0
+  const wide = kind === 'note' && edBox ? Math.max(200, edBox.w + 40) : (spec.width - size.padding * 2) * scale + 14, high = edBox ? Math.max(edBox.h, 20) + (kind === 'title' ? 9 : 16) : 0
   const letter = (kind === 'title' ? size.titleSize : size.textSize + 1) * scale, lead = kind === 'title' ? 1.16 : 1.4
   // The words must not move when they become a field, so both stand on the same line.
   const line = editing && paper.current?.querySelector(`[data-part="${CSS.escape(editing)}"] text`)?.getAttribute('y')

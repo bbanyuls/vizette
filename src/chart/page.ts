@@ -55,7 +55,7 @@ document.addEventListener('pointerleave',e=>{if(e.pointerType!=='touch')clearTip
 export function heightAt(s: Spec, w: number): number {
   if (!s.panels || !canSplit(s.type) || isMap(s.type) || w >= 560 || w >= s.width) return s.height
   const { cats, series } = drawn(s), one = isFlat(s.type) ? Math.min(cats.length, 24) * s.style.textSize * 1.3 + 50 : 130
-  return Math.max(s.height, Math.ceil(Math.ceil(series.length / 2) * one + 120))
+  return Math.max(s.height, Math.ceil(Math.ceil(series.length / (isFlat(s.type) ? Math.max(1, Math.floor((w * 0.6) / 150)) : 2)) * one + 120))
 }
 
 /**
