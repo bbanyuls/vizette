@@ -3,6 +3,7 @@ import { arc, area, curveLinear, curveMonotoneX, curveStep, line } from 'd3-shap
 import { mix, onColor } from './color'
 import { bare, calendar, closesMonths, decimalMark, dataOf, isTime, timesOf, wordColumns, momentIn, sayCats, writeDates, toNumber, type Data, unitOf } from './data'
 import { bump, butterfly, heatmap, histogram, treemap, waffle, type Kit } from './more'
+import { isPlain, teller } from './told'
 import { baseOf, geographic, regionColor, emptyColor, hasGaps } from './maps'
 import { isPosition, placeName } from './places'
 import { days, strip, table } from './rows'
@@ -426,7 +427,12 @@ export function render(input: Spec, o: Options = {}): string {
   const hit = (x: number, y: number, ww: number, h: number, tip = '') =>
     o.edit ? `<rect x="${x}" y="${y}" width="${Math.max(0, ww)}" height="${Math.max(0, h)}" fill="transparent"${tip ? ` data-tip="${esc(tip)}"` : ''}/>` : ''
   const live = o.edit || o.tips
-  const tipAttr = (t: string) => (live ? ` data-tip="${esc(bare(t.replace(/^[^\n]*/, sayCat)))}"` : '')
+  const tell = live && !thumb ? teller(s, all) : null
+  const tipAttr = (t: string, row?: string) => {
+    if (!tell || (s.tip.show === 'none' && !o.edit)) return ''
+    const { text: said, spark } = tell(t, row)
+    return ` data-tip="${esc(bare(said.replace(/^[^\n]*/, sayCat)))}"${spark && ` data-spark="${esc(spark)}"`}`
+  }
   const gridline = (x1: number, y1: number, x2: number, y2: number) => (s.values.line === 'dotted' ? rule(x1, y1, x2, y2, mix(st.grid, st.muted, 0.4), 1.4) : rule(x1, y1, x2, y2)).replace('/>', { solid: '/>', dashed: ' stroke-dasharray="5 4"/>', dotted: ' stroke-dasharray="0.1 4" stroke-linecap="round"/>' }[s.values.line])
   const rule = (x1: number, y1: number, x2: number, y2: number, c = st.grid, ww = 1) =>
     `<line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" stroke="${esc(c)}" stroke-width="${ww}"/>`
@@ -589,7 +595,7 @@ export function render(input: Spec, o: Options = {}): string {
   }
 
   const own = { 'region-map': geographic, 'symbol-map': geographic, butterfly, histogram, bump, heatmap, treemap, waffle, strip, calendar: days, table }[s.type as 'bump']
-  if (own) own({ s, d, dom, all, words: tinted(s)?.words ?? null, wordOf: (row) => tinted(s)?.of.get(row) ?? '', title: placeName(s.format.locale), spot: (row, x, y, col = cols[0]?.name ?? '') => { spots.set(spotKey(row, col), [x, y]) }, thumb, live: !!live, box: [L, T, R, B], cats, cols, w, text, say: sayCat, fitted, clip, part, num, writer: (values, unit) => formatter(unit && !s.format.prefix && !s.format.suffix ? { format: { ...s.format, prefix: unit.prefix, suffix: unit.suffix } } : s, values), gridline, thin,
+  if (own) own({ s, d, dom, all, words: tinted(s)?.words ?? null, wordOf: (row) => tinted(s)?.of.get(row) ?? '', title: placeName(s.format.locale), spot: (row, x, y, col = cols[0]?.name ?? '') => { spots.set(spotKey(row, col), [x, y]) }, thumb, live: !!live, web: !!o.tips && !o.edit, box: [L, T, R, B], cats, cols, w, text, say: sayCat, fitted, clip, part, num, writer: (values, unit) => formatter(unit && !s.format.prefix && !s.format.suffix ? { format: { ...s.format, prefix: unit.prefix, suffix: unit.suffix } } : s, values), gridline, thin,
     put: (...x) => { out.push(...x) }, tip: tipAttr, paint: (name) => colorOf(s, d, name),
     ticksFor: (scale, count, across, plain) => ticksFor(scale, count, across, plain ? { ...s.format, prefix: '', suffix: '', decimals: 'auto' } : format, !plain) } satisfies Kit)
   else if (split) panels()
@@ -1197,7 +1203,7 @@ export function render(input: Spec, o: Options = {}): string {
       for (const q of pts) if (slot < 0 && q.y1 !== null && q.val !== null && !thumb) {
         const alone = c.v[q.k - 1] == null && c.v[q.k + 1] == null, end = mk.ends && c.v.slice(q.k + 1).every((n) => n === null)
         if ((mk.points || slope || alone || end) && !stacked) g += symbol(pos(q.k), v(q.y1), lw + (end ? 3 : 2), c.color, { hollow: mk.hollow, edge: 1.5 })
-        if (live) g += `<circle cx="${pos(q.k)}" cy="${v(q.y1)}" r="9" fill="transparent"${tipAttr(`${whenOf(q.k)}\n${c.name}: ${num(q.val)}`)}${live ? ` data-c="${esc(c.color)}"` : ''}/>`
+        if (live) g += `<circle cx="${pos(q.k)}" cy="${v(q.y1)}" r="9" fill="transparent"${tipAttr(`${whenOf(q.k)}\n${c.name}: ${num(q.val)}`)}${isPlain(s) ? ` data-c="${esc(c.color)}"` : ''}/>`
       }
       const lastPt = pts.findLast(ok)
       if (lastPt) ends.push({ c, x: pos(lastPt.k), y: stacked ? (v(lastPt.y0) + v(lastPt.y1!)) / 2 : v(lastPt.y1!) })

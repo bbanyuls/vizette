@@ -70,7 +70,7 @@ export function newSpec(patch: Partial<Spec> = {}): Spec {
     labels: { place: 'beside', min: '', max: '', scale: 'linear', show: true, title: '', line: true, spacing: 'auto', dates: 'typed', grid: false, edge: 'left', flags: false },
     format: { locale: 'en-US', decimals: 'auto', prefix: '', suffix: '', compact: false },
     marks: { thickness: 68, radius: 3, sort: 'none', numbers: 'auto', line: 2.5, curve: 'straight', points: false, fill: 14, fade: false, hole: 58, dot: 6, limit: 0, size: '', trend: false, place: 'outside', split: false, ends: false, peaks: false, all: false, total: 'Total', bins: 0, each: false, group: '', tint: '', rules: false, track: false, arrow: false, gap: false, gapName: 'Difference', forecast: '', join: false, middle: true, spark: true, path: false, symbol: 'circle', hollow: false, solid: 90 },
-    map: { base: 'auto', value: '', color: '', steps: 0, even: false, names: 'auto', focus: '', missing: 'No data' }, legend: 'auto', panels: false, across: 0, free: false, notes: [], words: [], points: [], lines: [], bands: [], overlays: [], fills: [], ...patch,
+    map: { base: 'auto', value: '', color: '', steps: 0, even: false, names: 'auto', focus: '', missing: 'No data', zoom: true }, legend: 'auto', tip: { show: 'auto', text: '', with: [], trend: false }, dark: false, panels: false, across: 0, free: false, notes: [], words: [], points: [], lines: [], bands: [], overlays: [], fills: [], ...patch,
   }
 }
 
@@ -79,7 +79,7 @@ const CHOICES: Record<string, unknown[]> = {
   base: MAPS.map((m) => m.value), names: ['auto', 'off', 'names', 'numbers', 'both'], type: TYPES.map((t) => t.id), font: FONTS.map((f) => f.value), locale: ['en-US', 'es-ES', 'fr-FR', 'de-CH'],
   align: ['left', 'center'], logoAt: ['bottom', 'top'], line: ['solid', 'dashed', 'dotted'], place: ['outside', 'inside', 'beside', 'above'],
   curve: ['straight', 'smooth', 'step'], sort: ['none', 'desc', 'asc'], numbers: ['auto', 'on', 'off'], axis: ['auto', 'on', 'off'],
-  legend: ['auto', 'direct', 'top', 'none'], spacing: ['auto', 'even'], scale: ['linear', 'log'], mark: ['auto', '.', ','], dates: ['typed', 'year', 'month', 'day', 'full'], decimals: ['auto', '0', '1', '2'], symbol: ['circle', 'square', 'diamond', 'triangle'], edge: ['left', 'right'],
+  legend: ['auto', 'direct', 'top', 'none'], show: ['auto', 'own', 'none'], spacing: ['auto', 'even'], scale: ['linear', 'log'], mark: ['auto', '.', ','], dates: ['typed', 'year', 'month', 'day', 'full'], decimals: ['auto', '0', '1', '2'], symbol: ['circle', 'square', 'diamond', 'triangle'], edge: ['left', 'right'],
 }
 const isObj = (v: unknown): v is Record<string, any> => typeof v === 'object' && v !== null && !Array.isArray(v)
 
@@ -128,6 +128,7 @@ export function readSpec(raw: unknown): Spec | null {
       to: isObj(n.to) ? { x: num(n.to.x, 0.5), y: num(n.to.y, 0.5), bend: n.to.bend !== false } : null,
       on: isObj(n.on) && isObj(n.to) ? { row: str(n.on.row), col: str(n.on.col) } : null,
     })),
+    tip: { ...spec.tip, with: Array.isArray(raw.tip?.with) ? raw.tip.with.filter((x: unknown) => typeof x === 'string') : [] },
     calcs: list(raw.calcs, (n) => ({ name: str(n.name), kind: CALCS.find((c) => c.kind === n.kind)?.kind ?? 'change', of: str(n.of), by: str(n.by), per: num(n.per, 1) || 1 })).filter((c) => c.name && c.of),
     points: list(raw.points, (n) => ({ row: str(n.row), col: str(n.col), text: str(n.text) })),
     words: list(raw.words, (n) => ({ text: str(n.text), color: HEX.test(str(n.color)) ? n.color : '', bold: n.bold === true, mark: n.mark === true })).filter((n, i, all) => n.text.trim() && all.findIndex((x) => x.text === n.text) === i),

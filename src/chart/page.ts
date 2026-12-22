@@ -1,4 +1,6 @@
-import { inspect, reader } from './reader'
+import { bothWays, inDark } from './dark'
+import { inspect, reader, zoomable } from './reader'
+import { canTrend, named, sparkline } from './told'
 import { dataOf, wordColumns } from './data'
 import { drawn, tinted, render } from './render'
 import { together } from './tip'
@@ -22,6 +24,9 @@ export function publicTable(s: Spec) {
   for (const x of wordColumns(s)) {
     if (s.type === 'table' || x.name === tint || x.name === group) columns.add(x.col)
   }
+  // Columns the tooltips name are there for readers to see.
+  if (s.tip.show !== 'none') for (const name of [...s.tip.with, ...(s.tip.show === 'own' ? named(s.tip.text) : [])]) { const at = s.table[0].findIndex((h, i) => i > 0 && h.trim() === name); if (at > 0) columns.add(at) }
+  if (s.tip.trend && s.tip.show !== 'none' && canTrend(data)) for (const x of data.series) if (x.col > 0) columns.add(x.col)
   const indices = [...columns].sort((a, b) => a - b)
   const project = (row: string[]) => indices.map(i => row[i] ?? '')
   const rows = s.table.slice(1).filter(row => row.some(c => c.trim()))
@@ -36,21 +41,22 @@ export function publicTable(s: Spec) {
 
 /** Reader-side code: show the value under the pointer, or of the closest point on lines and scatters. */
 export const webHeight = (s: Spec) => s.height + 36
-const SCRIPT = `const together=${together};const t=document.getElementById('t'),r=document.getElementById('r');
+const SCRIPT = `const together=${together};const sparkline=${sparkline};const t=document.getElementById('t'),r=document.getElementById('r');
 function point(svg,e){const b=svg.getBoundingClientRect(),k=b.width/svg.viewBox.baseVal.width;let best,min=80;
 for(const c of svg.pts??=[...svg.querySelectorAll('circle[fill=transparent][data-tip]')]){const x=b.left+c.cx.baseVal.value*k,y=b.top+c.cy.baseVal.value*k,d=Math.hypot(x-e.clientX,y-e.clientY);if(d<min){min=d;best={x,y,c,s:c.dataset.tip}}}return best}
 function show(e){const svg=e.target.closest?.('svg'),c=e.target.getAttribute?.('data-tip'),p=e.mark?(e.mark.matches('circle')?{c:e.mark,s:c,x:e.clientX,y:e.clientY}:null):svg&&point(svg,e),s=p?p.s:c;t.hidden=!s;r.hidden=!p;if(!s)return;
-if(p){r.style.left=p.x+'px';r.style.top=p.y+'px'}const x=p?p.x:e.clientX,y=p?p.y:e.clientY;const a=p&&together(p.c);t.textContent=a?'':s;if(a){t.append(Object.assign(document.createElement('b'),{textContent:a.head}));for(const q of a.rows){const d=document.createElement('div'),i=document.createElement('i'),n=document.createElement('em');i.style.background=q.color;n.textContent=q.value;d.append(i,q.name,n);if(q.on)d.className='on';t.append(d)}}const w=t.offsetWidth,h=t.offsetHeight;
+if(p){r.style.left=p.x+'px';r.style.top=p.y+'px'}const x=p?p.x:e.clientX,y=p?p.y:e.clientY;const a=p&&together(p.c);t.textContent=a?'':s;if(a){t.append(Object.assign(document.createElement('b'),{textContent:a.head}));for(const q of a.rows){const d=document.createElement('div'),i=document.createElement('i'),n=document.createElement('em');i.style.background=q.color;n.textContent=q.value;d.append(i,q.name,n);if(q.on)d.className='on';t.append(d)}}const f=(p?p.c:e.target).getAttribute?.('data-spark');if(f){const g=document.createElementNS('http://www.w3.org/2000/svg','svg'),l=document.createElementNS('http://www.w3.org/2000/svg','polyline'),pts=sparkline(f,120,32);g.setAttribute('class','spark');l.setAttribute('points',pts);const c=document.createElementNS('http://www.w3.org/2000/svg','circle'),q=pts.split(' ').pop().split(',');c.setAttribute('cx',q[0]);c.setAttribute('cy',q[1]);c.setAttribute('r',2.5);g.append(l,c);t.append(g)}const w=t.offsetWidth,h=t.offsetHeight;
 t.style.left=Math.max(4,Math.min(innerWidth-w-4,x-w/2))+'px';t.style.top=(y-h-14<0?y+18:y-h-14)+'px'}
 addEventListener('pointermove',show);addEventListener('pointerdown',show);function clearTip(){t.hidden=r.hidden=true;document.getElementById('announcement').textContent=''}
 document.addEventListener('pointerleave',clearTip);addEventListener('resize',clearTip);
-;(${inspect})(show,clearTip)`
+;(${inspect})(show,clearTip);(${zoomable})(clearTip)`
 
 /**
  * One self-contained page. The chart is drawn at several widths and CSS shows the one that fits,
  * so labels are laid out again for phones instead of shrinking.
  */
-export function toPage(s: Spec, font: string): string {
+export const toPage = (s: Spec, font: string): string => (s.dark ? bothWays(page(s, font), page(inDark(s), '')) : page(s, font))
+function page(s: Spec, font: string): string {
   const widths = [...new Set([300, 360, 420, 500, 600, 720, 860, 1000, 1200].filter((w) => w < s.width).concat(s.width))]
   const hide = widths.map((w, i) => {
     const from = i ? `(min-width:${w}px)` : '', to = i < widths.length - 1 ? `(max-width:${widths[i + 1] - 0.02}px)` : ''
@@ -58,7 +64,7 @@ export function toPage(s: Spec, font: string): string {
   }).join('')
   // Wide titles need a smaller size on narrow sheets.
   const at = (w: number): Spec => (w >= 560 ? s : { ...s, style: { ...s.style, titleSize: Math.min(s.style.titleSize, w < 420 ? 20 : 24), padding: Math.min(s.style.padding, 16) } })
-  const charts = widths.map((w) => `<div class="w w${w}">${render(at(w), { width: w, height: s.height, tips: true, listed: w < 560 && w < s.width })}</div>`).join('')
+  const charts = widths.map((w) => `<div class="w w${w}" style="max-width:${w}px">${render(at(w), { width: w, height: s.height, tips: true, listed: w < 560 && w < s.width })}</div>`).join('')
   const [head, ...rows] = publicTable(s)
   const parsed = dataOf({ table: [head, ...rows], mark: s.mark })
   const values = new Map(parsed.series.map(x => [x.col, x.values]))
@@ -74,7 +80,7 @@ export function toPage(s: Spec, font: string): string {
       <div class="scroll"><table><caption class="sr">${esc(s.alt || s.title)}</caption><thead><tr>${headers}</tr></thead><tbody>${cells}</tbody></table></div>
     </section>`
   const { style: st } = s
-  return `<!doctype html><html lang="${s.format.locale.slice(0, 2)}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(s.title || 'Chart')}</title><style>${font}body{margin:0;background:${esc(st.background)};overflow-x:hidden}#graphic:focus-visible{outline:2px solid currentColor;outline-offset:-2px}.w{display:none}.w svg{display:block;max-width:100%}${hide}[data-tip]{cursor:default}#t{position:fixed;pointer-events:none;white-space:pre;padding:8px 12px;border-radius:8px;background:${esc(st.text)};color:${esc(st.background)};font:12px/16px "${esc(st.font)}",sans-serif}#t div{display:flex;align-items:center;gap:8px;line-height:20px;opacity:.72}#t div.on{opacity:1}#t i{width:8px;height:8px;border-radius:50%}#t em{flex:1;padding-left:16px;text-align:right;font-style:normal;font-weight:600;font-variant-numeric:tabular-nums}#r{position:fixed;pointer-events:none;box-sizing:border-box;width:14px;height:14px;margin:-7px;border-radius:50%;border:2px solid ${esc(st.text)}}#r[hidden]{display:none}.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}body{color:${esc(st.text)};font:14px system-ui}button,input{color:inherit;background:inherit;font:inherit;padding:6px 9px;border:0}button{cursor:pointer}button:disabled{opacity:.4}button:hover:not(:disabled){text-decoration:underline}#show-data{height:36px;font-weight:600;text-decoration:underline;text-underline-offset:3px}
+  return `<!doctype html><html lang="${s.format.locale.slice(0, 2)}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(s.title || 'Chart')}</title><style>${font}body{margin:0;background:${esc(st.background)};overflow-x:hidden}#graphic:focus-visible{outline:2px solid currentColor;outline-offset:-2px}.w{display:none}.w svg{display:block;max-width:100%}${hide}[data-tip]{cursor:default}#t{position:fixed;pointer-events:none;white-space:pre;padding:8px 12px;border-radius:8px;background:${esc(st.text)};color:${esc(st.background)};font:12px/16px "${esc(st.font)}",sans-serif}#t div{display:flex;align-items:center;gap:8px;line-height:20px;opacity:.72}#t div.on{opacity:1}#t i{width:8px;height:8px;border-radius:50%}#t em{flex:1;padding-left:16px;text-align:right;font-style:normal;font-weight:600;font-variant-numeric:tabular-nums}#t .spark{display:block;width:120px;height:32px;margin-top:4px}#t polyline{fill:none;stroke:currentColor;stroke-width:1.5;stroke-linejoin:round}#t .spark circle{fill:currentColor}.w{position:relative}.zoomer{position:absolute;display:grid;gap:1px;border-radius:7px;overflow:hidden;box-shadow:0 0 0 1px ${esc(st.grid)}}.zoomer button{width:28px;height:28px;border:0;font:18px/1 sans-serif;color:${esc(st.text)};background:${esc(st.background)};cursor:pointer}.zoomer button:disabled{opacity:.4;cursor:default}#r{position:fixed;pointer-events:none;box-sizing:border-box;width:14px;height:14px;margin:-7px;border-radius:50%;border:2px solid ${esc(st.text)}}#r[hidden]{display:none}.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}body{color:${esc(st.text)};font:14px system-ui}button,input{color:inherit;background:inherit;font:inherit;padding:6px 9px;border:0}button{cursor:pointer}button:disabled{opacity:.4}button:hover:not(:disabled){text-decoration:underline}#show-data{height:36px;font-weight:600;text-decoration:underline;text-underline-offset:3px}
 #values:not(.sr){height:${s.height}px;display:flex;flex-direction:column}.sr .tools{display:none}.tools{display:flex;align-items:center;gap:4px;padding:4px 8px;white-space:nowrap}input{min-width:0;flex:1;border:1px solid currentColor;border-radius:5px}output{font-variant-numeric:tabular-nums;font-size:12px}.scroll{overflow:auto}table{width:100%;border-spacing:0;font-variant-numeric:tabular-nums;white-space:nowrap}td,th{text-align:right;padding:8px 10px;border-bottom:1px solid ${esc(st.grid)}}th{background:${esc(st.background)}}thead th{position:sticky;top:0;z-index:2}th:first-child{text-align:left;position:sticky;left:0}thead th:first-child{z-index:3}th button{padding:4px 0;font-weight:600}th button:after{content:' ↕'}[aria-sort=ascending] button:after{content:' ↑'}[aria-sort=descending] button:after{content:' ↓'}
 </style></head><body>${toggle}<div id="graphic">${charts}</div>${table}<span id="announcement" class="sr" role="status"></span><div id="r" hidden></div><div id="t" hidden></div><script>${SCRIPT}\n;(${reader})()</script></body></html>`
 }

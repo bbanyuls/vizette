@@ -1,6 +1,7 @@
 import { inOrder, isTime, dataOf, wordColumns } from './data'
 import { canLog } from './render'
 import { hasFlag } from './flags'
+import { canTrend } from './told'
 import { FONTS } from './themes'
 import { isMap, SIZE, TYPES, canSort, canSplit, hasAxis, hasTint, isBar, isFlat, isLine, isParts, isShare, isStacked, type ChartType, type Spec } from './types'
 
@@ -26,7 +27,7 @@ export interface Setting {
 
 export const PARTS = {
   chart: 'Style', logo: 'Logo', title: 'Title', description: 'Description', marks: 'Marks', series: 'Series',
-  values: 'Values axis', labels: 'Labels axis', format: 'Number format', legend: 'Legend', refs: 'Lines and ranges', notes: 'Notes', source: 'Source',
+  values: 'Values axis', labels: 'Labels axis', format: 'Number format', legend: 'Legend', refs: 'Lines and ranges', notes: 'Notes', tip: 'Tooltips', source: 'Source',
 } as const
 export type Part = keyof typeof PARTS
 
@@ -168,6 +169,11 @@ export const SETTINGS: Setting[] = [
 
   { part: 'legend', label: 'Placement', path: ['legend'], control: { kind: 'segment', options: opts('Auto', 'Top', 'None') }, when: (s) => !isLine(s.type) && !['butterfly', 'histogram', 'column-waterfall', 'scatter', 'table'].includes(s.type) || (hasTint(s.type) && !!s.marks.tint), words: 'key' },
   { part: 'legend', label: 'Placement', path: ['legend'], control: { kind: 'segment', options: opts('Auto', ['direct', 'On lines'], 'Top', 'None') }, when: linear, words: 'key direct labels' },
+
+  { part: 'tip', label: 'Tooltip', path: ['tip', 'show'], control: { kind: 'segment', options: opts('Auto', ['own', 'Own words'], 'None') }, words: 'hover popup mouse pointer' },
+  { part: 'tip', label: 'What it says', path: ['tip', 'text'], control: { kind: 'area', placeholder: '{name}\n{value} in 2025' }, when: (s) => s.tip.show === 'own', words: 'hover text template' },
+  { part: 'tip', label: 'Small line of the row', path: ['tip', 'trend'], control: { kind: 'switch' }, when: (s) => s.tip.show !== 'none' && !isLine(s.type) && canTrend(dataOf(s)), words: 'sparkline mini chart hover trend' },
+  { part: 'marks', label: 'Readers can zoom', path: ['map', 'zoom'], control: { kind: 'switch' }, when: (s) => isMap(s.type), words: 'pan move interactive web' },
 
   { part: 'source', label: 'Source', path: ['source'], control: { kind: 'text', placeholder: 'Where the data comes from' }, words: 'credit' },
   { part: 'source', label: 'Alt text', path: ['alt'], control: { kind: 'area', placeholder: 'Describe the takeaway for people who cannot see the chart' }, words: 'accessibility screen reader' },

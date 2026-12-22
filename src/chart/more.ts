@@ -21,7 +21,10 @@ export interface Kit {
   clip: (t: string, max: number, weight?: number) => string
   part: (id: string, body: string) => string
   put: (...svg: string[]) => void
-  tip: (t: string) => string
+  /** `row` when the first line does not name the row. */
+  tip: (t: string, row?: string) => string
+  /** Drawn for a published page. */
+  web: boolean
   /** Notes where the value of a row is drawn, for notes tied to it. */
   spot: (row: string, x: number, y: number, col?: string) => void
   /** The whole table, with the columns that are not drawn. */

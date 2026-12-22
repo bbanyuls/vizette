@@ -179,6 +179,10 @@ export interface Spec {
     solid: number
   }
   legend: 'auto' | 'direct' | 'top' | 'none'
+  /** What a mark says when the pointer rests on it. In `text`, a column name between braces stands for its value. */
+  tip: { show: 'auto' | 'own' | 'none'; text: string; /** More columns to list. */ with: string[]; /** A small line of the row's numbers. */ trend: boolean }
+  /** Published pages follow the reader's dark mode. */
+  dark: boolean
   map: {
     base: Base
     /** Column to show. Empty takes the first. */
@@ -194,6 +198,8 @@ export interface Spec {
     focus: string
     /** What the key calls places without a value. Empty leaves them out. */
     missing: string
+    /** Readers of a published page can zoom in and move the map. */
+    zoom: boolean
   }
   /** One small chart per series, all on the same scale. */
   panels: boolean

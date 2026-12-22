@@ -117,13 +117,15 @@ export function geographic(k: Kit) {
     const fill = bubbles ? empty : thumb && none ? scale.color(((n * 7) % 11) / 10) : i !== undefined && (words || v !== null) ? own(i) ?? scale.color(v!) : q.aside ? next : empty
     fills.set(n, fill)
     const say = i === undefined ? k.title(q) : cats[i].length > 3 ? cats[i] : k.title(q)
-    const body = `<path d="${q.path}" fill="${esc(fill)}"${q.apart ? ` stroke="${esc(fill)}"` : ''}${k.tip(`${say}\n${i === undefined || (v === null && !words) ? s.map.missing || 'No data' : [words && k.wordOf(cats[i]), v !== null && !alike && `${cols[0].name}: ${k.num(v)}`].filter(Boolean).join('\n')}`)}/>`
+    const body = `<path d="${q.path}" fill="${esc(fill)}"${q.apart ? ` stroke="${esc(fill)}"` : ''}${k.tip(`${say}\n${i === undefined || (v === null && !words) ? s.map.missing || 'No data' : [words && k.wordOf(cats[i]), v !== null && !alike && `${cols[0].name}: ${k.num(v)}`].filter(Boolean).join('\n')}`, i === undefined ? undefined : cats[i])}/>`
     land += i !== undefined && !bubbles ? k.part('series:' + cats[i], body) : body
     if (lit(i) && !bubbles) over += `<path d="${q.path}" fill="none" stroke="${esc(st.text)}" stroke-width="${(1.8 / z).toFixed(2)}" pointer-events="none"/>`
   })
   const id = `land-${++clips}`, edge = view.cut ? `<clipPath id="${id}"><rect width="960" height="${view.height.toFixed(1)}"/></clipPath>` : ''
+  const zoomed = k.web && s.map.zoom, done = () => { if (zoomed) k.put('</g></g>') }
+  if (zoomed) k.put(`<clipPath id="${id}-in"><rect x="${L}" y="${T}" width="${R - L}" height="${B - T}"/></clipPath><g clip-path="url(#${id}-in)"><g class="zoom" data-box="${[L, T, R, B].map((n) => n.toFixed(1)).join(' ')}"><rect x="${L}" y="${T}" width="${R - L}" height="${B - T}" fill="transparent"/>`)
   k.put(k.part('marks', `${edge}<g transform="translate(${x0.toFixed(2)} ${y0.toFixed(2)}) scale(${z.toFixed(4)})"${edge && ` clip-path="url(#${id})"`} stroke="${esc(st.background)}" stroke-width="${((thumb ? 0.25 : view.regions.length > 1000 ? 0.25 : 0.7) / z).toFixed(2)}" stroke-linejoin="round">${land}${over}${view.frame && `<path d="${view.frame}" fill="none" stroke="${esc(st.muted)}" stroke-opacity=".5"/>`}</g>`))
-  if (none && !thumb) return k.put(k.text((L + R) / 2, B - fs, found ? 'No positions to show' : 'No places on this map match the table', { anchor: 'middle', fill: st.text, halo: true }))
+  if (none && !thumb) { k.put(k.text((L + R) / 2, B - fs, found ? 'No positions to show' : 'No places on this map match the table', { anchor: 'middle', fill: st.text, halo: true })); return done() }
 
   // ---- circles
   const circles = bubbles ? (found ? spots.flatMap((q) => { const p = view.at(q.lon, q.lat); return p ? [{ i: q.i, at: on(p) }] : [] }) : view.regions.flatMap((q) => { const i = rows.get(q.id); return i === undefined || !q.path ? [] : [{ i, at: on(q.center) }] }))
@@ -162,4 +164,5 @@ export function geographic(k: Kit) {
     taken.push(b)
     put(i!, x, y, some, at ? { fill: onColor(fills.get(n)!), anchor: 'middle' } : { fill: st.text, halo: true, anchor: 'middle' })
   })
+  done()
 }

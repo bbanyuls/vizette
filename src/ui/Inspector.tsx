@@ -104,6 +104,7 @@ function summary(s: Spec, part: Part): string {
     case 'refs': return String((hasLines(s.type) ? s.lines.length : 0) + (hasBands(s.type) ? s.bands.length : 0) + (hasOverlays(s.type) ? s.overlays.length : 0) + (hasFills(s.type) ? s.fills.length : 0))
     case 'notes': return s.notes.length ? String(s.notes.length) : 'Add a note'
     case 'source': return s.source || 'Empty'
+    case 'tip': return { auto: s.tip.with.length ? `${s.tip.with.length} more` : 'Auto', own: 'Own words', none: 'None' }[s.tip.show]
     case 'marks': {
       if (isMap(s.type)) return labelOf(baseOf(s, d))
       if (s.panels && canSplit(s.type)) return 'Small multiples'
@@ -118,7 +119,7 @@ const GROUPS: [string, Part[]][] = [
   ['Data appearance', ['series', 'marks', 'legend']],
   ['Axes and numbers', ['values', 'labels', 'format']],
   ['Chart text', ['title', 'description', 'source']],
-  ['Annotations', ['notes', 'refs']],
+  ['Annotations', ['notes', 'refs', 'tip']],
 ]
 
 function Overview({ spec }: { spec: Spec }) {
@@ -190,6 +191,7 @@ function Detail({ spec, part, flash }: { spec: Spec; part: Part; flash: string |
       ))}
       {part === 'title' && <Findings spec={spec} titles />}
       {(part === 'title' || part === 'description' || part === 'notes') && <Words spec={spec} />}
+      {part === 'tip' && <Tips spec={spec} />}
       {part === 'marks' && hasPoints(spec.type) && !spec.panels && <Points spec={spec} />}
       {part === 'chart' && <Look spec={spec} />}
     </section>
@@ -212,6 +214,21 @@ function Findings({ spec, titles }: { spec: Spec; titles?: boolean }) {
         </div>
       </div>
     })}
+  </>
+}
+
+/** Columns a tooltip can name, and the ones it lists. */
+function Tips({ spec }: { spec: Spec }) {
+  const { tip } = spec, names = [...new Set(spec.table[0].slice(1).map((h) => h.trim()))].filter(Boolean).slice(0, 40)
+  if (tip.show === 'none') return <p className="hint">Marks say nothing. Readers can still open the data</p>
+  return <>
+    {tip.show === 'own' && <>
+      <p className="hint">Add what changes from mark to mark</p>
+      <div className="chips">{['name', 'value', 'series', ...names].map((n) => <button key={n} onClick={() => put(['tip', 'text'], tip.text + (tip.text && !/\s$/.test(tip.text) ? ' ' : '') + `{${n}}`)}>{n}</button>)}</div>
+    </>}
+    <h3>Also list</h3>
+    {names.map((n) => <div key={n} className="setting"><span>{n}</span><Field label={`List ${n} in the tooltip`} control={{ kind: 'switch' }} value={tip.with.includes(n)} onChange={(on) => put(['tip', 'with'], on ? [...tip.with, n] : tip.with.filter((x) => x !== n))} /></div>)}
+    <p className="hint">Rest the pointer on a mark to see it. Columns named here are part of a published page</p>
   </>
 }
 

@@ -182,6 +182,11 @@ textarea.inline-edit { background: transparent; }
 .tip div[data-on] { color: var(--t1); }
 .tip i { width: 8px; height: 8px; border-radius: 50%; flex: none; }
 .tip em { flex: 1; padding-left: 16px; text-align: right; color: var(--t1); font-weight: 500; }
+.tip .spark { display: block; width: 120px; height: 32px; margin-top: 4px; }
+.tip polyline { fill: none; stroke: var(--accent); stroke-width: 1.5; stroke-linejoin: round; }
+.chips { display: flex; flex-wrap: wrap; gap: 4px; }
+.chips button { max-width: 100%; height: 24px; padding: 0 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border-radius: 6px; background: var(--raised); color: var(--t2); font-size: 12px; }
+.chips button:hover { color: var(--t1); }
 .grip { position: absolute; }
 .grip.e { top: 0; bottom: 0; right: -8px; width: 12px; cursor: ew-resize; }
 .grip.s { left: 0; right: 0; bottom: -8px; height: 12px; cursor: ns-resize; }
@@ -421,6 +426,7 @@ textarea.field { resize: vertical; display: block; }
 .web-stage { display: grid; justify-items: center; align-items: center; padding: 24px; border-radius: 12px; background: var(--desk); overflow: auto; max-height: calc(100vh - 280px); }
 .web-stage iframe { display: block; border: 0; width: 100%; background: #fff; }
 .web-top { display: flex; align-items: center; justify-content: space-between; gap: 24px; }
+.web-dark { width: 280px; margin-top: 12px; }
 .web-top .segment { width: 184px; flex: none; }
 .dialog-foot > div { display: flex; gap: 8px; align-items: center; }
 
