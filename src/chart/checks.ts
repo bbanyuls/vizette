@@ -89,6 +89,10 @@ export function runChecks(s: Spec): Check[] {
   if (s.type === 'slope' && dataOf(s).cats.length > 2)
     out.push({ id: 'ends', part: 'marks', text: `Only ${d.cats[0]} and ${d.cats.at(-1)} are shown.`, fix: { label: 'Use lines', apply: as('line') } })
 
+  if (s.type === 'scatter' && total !== 2 && !(total === 3 && s.marks.size))
+    out.push({ id: 'pair', part: 'marks', serious: true, ...(total < 2 ? { text: `A scatter compares two columns of numbers, and the table has one.`, fix: { label: 'Use bars', apply: as('bar') } }
+      : { text: `Only ${d.series[0].name} and ${d.series[1].name}${s.marks.size ? `, with ${s.marks.size} as size,` : ''} are shown. A scatter has room for two columns${s.marks.size ? ' and a size' : ''}.`, ...(!s.marks.size && { fix: { label: `Show ${d.series[2].name} as size`, apply: as('scatter', { size: d.series[2].name }) } }) }) })
+
   const noAnswer = isShare(s.type) ? d.series.find((x) => NO_ANSWER.test(x.name) && !s.series[x.name]?.color) : undefined
   if (noAnswer)
     out.push({ id: 'answer', part: 'series', text: `“${noAnswer.name}” is not a step on the scale. Grey sets it apart.`, fix: { label: 'Make it grey', apply: (c) => ({ ...c, series: { ...c.series, [noAnswer.name]: { ...c.series[noAnswer.name], color: c.style.muted } } }) } })
