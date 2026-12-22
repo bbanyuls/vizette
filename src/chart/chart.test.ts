@@ -215,6 +215,32 @@ describe('charts tell the truth', () => {
     const out = words(chart('donut', 'p,v\n' + Array.from({ length: 40 }, (_, i) => `n${i},${i + 1}`).join('\n')))
     expect(out.some((t) => t.startsWith('29 others'))).toBe(true)
   })
+  it('keeps the largest slices when many small ones are equal', () => {
+    const csv = 'p,v\n' + Array.from({ length: 14 }, (_, i) => `n${i},1`).join('\n') + '\nKenya,11\nStates,126'
+    const out = words(chart('donut', csv)).join(' ')
+    expect(out).toContain('States')
+    expect(out).toContain('Kenya')
+    expect(out).toContain('others')
+  })
+  it('does not count a total from the table twice', () => {
+    const out = words(chart('column-waterfall', 'p,v\nTickets,310\nFood,95\nArtists,-240\nTotal,165'))
+    expect(out.filter((t) => t === 'Total')).toHaveLength(1)
+    expect(out).toContain('165')
+    expect(out).not.toContain('330')
+    expect(words(chart('column-waterfall', 'p,v\na,5\nb,5\nc,10'))).toContain('20')
+  })
+  it('makes bars wider all the way to full thickness', () => {
+    const wide = (thickness: number) => { const x = /M([\d.]+),[\d.]+V[^H]*H([\d.]+)/.exec(render(chart('column-stacked', 'p,x,y\na,1,2\nb,2,3\nc,3,4', { marks: { ...base.marks, thickness, radius: 0 } })))!; return +x[2] - +x[1] }
+    const sizes = [30, 68, 80, 90, 100].map(wide)
+    expect(sizes).toEqual([...sizes].sort((a, b) => a - b))
+    expect(new Set(sizes).size).toBe(5)
+  })
+  it('says what a scatter leaves out', () => {
+    const says = (csv: string, size = '') => runChecks(chart('scatter', csv, { marks: { ...base.marks, size } })).find((c) => c.id === 'pair')?.text
+    expect(says('p,a\nx,1\ny,2')).toContain('the table has one')
+    expect(says('p,a,b,c\nx,1,2,3\ny,2,3,4')).toContain('Only a and b are shown')
+    expect(says('p,a,b,c\nx,1,2,3\ny,2,3,4', 'c')).toBeUndefined()
+  })
   it('says so when only some rows are drawn', () => {
     expect(words(chart('bar', 'p,v\na,1\nb,2\nc,3', { marks: { ...base.marks, limit: 2, sort: 'desc' } }))).toEqual(expect.arrayContaining(['c', 'b', 'Showing 2 of 3']))
   })

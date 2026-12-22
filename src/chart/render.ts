@@ -92,9 +92,19 @@ export const typedNumber = (raw: string) => toNumber(raw, decimalMark([raw]))
 const limited = (s: Spec) => s.marks.limit > 0 && canSort(s.type)
 
 /** The table without hidden series. Scatters and donuts colour rows, so nothing is hidden there. */
-const visible = (s: Spec, d: Data): Data => ({
-  cats: d.cats, series: d.series.filter((x) => s.type === 'scatter' || isParts(s.type) || !s.series[x.name]?.hidden).slice(0, s.type === 'butterfly' ? 2 : isSingle(s.type) && s.type !== 'donut' ? 1 : undefined),
-})
+const visible = (s: Spec, table: Data): Data => {
+  // A waterfall adds up its own total, so one already at the end of the table would count twice.
+  const d = s.type === 'column-waterfall' && hasTotal(table) ? { cats: table.cats.slice(0, -1), series: table.series.map((x) => ({ ...x, values: x.values.slice(0, -1) })) } : table
+  return { cats: d.cats, series: d.series.filter((x) => s.type === 'scatter' || isParts(s.type) || !s.series[x.name]?.hidden).slice(0, s.type === 'butterfly' ? 2 : isSingle(s.type) && s.type !== 'donut' ? 1 : undefined) }
+}
+
+const TOTAL = /\b(total|totale|totaal|sum|summe|gesamt|suma|net|netto|result|resultado|saldo|balance)\b/i
+/** The last row is called a total and is the sum of the rows above it. */
+function hasTotal({ cats, series: [first] }: Data): boolean {
+  if (!first || cats.length < 3 || !TOTAL.test(cats.at(-1)!)) return false
+  const sum = first.values.slice(0, -1).reduce<number>((a, v) => a + (v ?? 0), 0), last = first.values.at(-1)!
+  return last !== null && Math.abs(sum - last) <= Math.abs(sum) * 1e-6
+}
 
 /** Rows in the order they are drawn, without the ones that are left out. */
 function rowOrder(s: Spec, d: Data): number[] {
@@ -220,6 +230,10 @@ export function render(input: Spec, o: Options = {}): string {
   const thumb = !!o.thumb
   const { style: st, marks: mk } = s
   const fs = st.textSize
+  /** Gaps grow with the text, so a slide keeps the proportions of an article. */
+  const unit = thumb ? 1 : Math.max(1, fs / 13)
+  /** How wide one bar may get. The usual thickness stays slim, and the full one fills the band. */
+  const widest = (band: number) => { const slim = 64 * unit, t = s.marks.thickness; return thumb ? 99 : t <= 68 ? (slim * t) / 68 : slim + ((t - 68) / 32) * Math.max(0, band - slim) }
   const all = dataOf(s)
   const d = visible(s, all)
   if (thumb && isBar(s.type)) d.series = d.series.slice(0, 3)
@@ -325,12 +339,12 @@ export function render(input: Spec, o: Options = {}): string {
     }
     if (creditH) {
       out.push(part('source', hit(L, FOOT + fs * 0.2 - creditH, footRoom, creditH) + credits.map((t, i) => text(L, FOOT - (credits.length - 1 - i) * fs * 1.25, t, { size: fs - 1 })).join('')))
-      B -= creditH + 10
+      B -= creditH + 10 * unit
     }
     if (!s.source) prompt('source', 'Add a source', Math.min(H - 5, FOOT + fs * 1.4), some ? L + w('Showing 0000 of 0000') + fs : L)
     if (high) T = Math.max(T, top + logoH)
-    else if (logoH) B = Math.min(B, FOOT - logoH - 10)
-    T += 12
+    else if (logoH) B = Math.min(B, FOOT - logoH - 14 * unit)
+    T += 12 * unit
     B = Math.max(B, T + 40)
   }
 
@@ -398,7 +412,7 @@ export function render(input: Spec, o: Options = {}): string {
       return g
     })
     out.push(part('legend', items.join('')))
-    T = y + 16
+    T = y + 16 * unit
   }
 
   const own = { butterfly, histogram, bump, heatmap, treemap, waffle }[s.type as 'bump']
@@ -543,7 +557,7 @@ export function render(input: Spec, o: Options = {}): string {
     const n = stacked ? 1 : cols.length
     const room = band * (mk.thickness / 100)
     const gap = n > 1 ? Math.min(2, room / n / 4) : 0
-    const th = Math.min((room - gap * (n - 1)) / n, thumb ? 99 : 64)
+    const th = Math.min((room - gap * (n - 1)) / n, widest(band))
     const used = th * n + gap * (n - 1)
     const zero = v(Math.max(dom[0], Math.min(0, dom[1])))
     const across = thumb || !hasLines(s.type) ? [] : s.lines.flatMap((x) => { const n = refValue(x, averaged()); return n === null ? [] : [v(n)] })
@@ -589,8 +603,8 @@ export function render(input: Spec, o: Options = {}): string {
           else if (stacked) {
             if (horizontal ? len > lw + 10 && th > fs : len > fs + 6 && th > lw + 4)
               g += text(horizontal ? mid : q + th / 2, (horizontal ? q + th / 2 : mid) + fs * 0.35, label, { anchor: 'middle', weight: 600, fill: onColor(color) })
-          } else if (horizontal) late.push(part('series:' + name, text(beyond(p1 + sg * (stick ? ball + 6 : 7), sg, lw), q + th / 2 + fs * 0.35, label, { anchor: sg > 0 ? 'start' : 'end', weight: strong(name) ? 700 : 500, fill: st.text, halo: true })))
-          else if (lw <= (n > 1 ? th + gap : band) * 1.02) late.push(part('series:' + name, text(q + th / 2, steps && sg > 0 && p1 - 2 < zero && p1 + fs + 8 > zero ? p0 - 7 : sg < 0 ? p1 - 7 + clear(p1 - 7 - fs * 0.8, p1 - 7, -1) : p1 + fs + 4 + clear(p1 + 4, p1 + fs + 4, 1), label, { anchor: 'middle', weight: strong(name) ? 700 : 500, fill: st.text, halo: true })))
+          } else if (horizontal) late.push(part('series:' + name, text(beyond(p1 + sg * (stick ? ball + 6 : 7 * unit), sg, lw), q + th / 2 + fs * 0.35, label, { anchor: sg > 0 ? 'start' : 'end', weight: strong(name) ? 700 : 500, fill: st.text, halo: true })))
+          else if (lw <= (n > 1 ? th + gap : band) * 1.02) late.push(part('series:' + name, text(q + th / 2, steps && sg > 0 && p1 - 2 < zero && p1 + fs * 1.3 + 4 * unit > zero ? p0 - 7 * unit : sg < 0 ? p1 - 7 * unit + clear(p1 - 7 * unit - fs * 0.8, p1 - 7 * unit, -1) : p1 + fs + 4 * unit + clear(p1 + 4 * unit, p1 + fs + 4 * unit, 1), label, { anchor: 'middle', weight: strong(name) ? 700 : 500, fill: st.text, halo: true })))
         }
         out.push(part('series:' + name, g))
       })
@@ -598,10 +612,10 @@ export function render(input: Spec, o: Options = {}): string {
   }
 
   function labelRoom() {
-    return thumb || !s.labels.show || above ? 0 : Math.min(Math.max(...cats.map((c) => w(c, fs, strong(c) ? 700 : 400))) + 12, (R - L) * 0.38)
+    return thumb || !s.labels.show || above ? 0 : Math.min(Math.max(...cats.map((c) => w(c, fs, strong(c) ? 700 : 400))) + 12 * unit, (R - L) * 0.38)
   }
   function barNumbers() {
-    return showNumbers() && !isStacked(s.type) ? Math.max(...flatVals.map((v) => w(num(v), fs, 700))) + 10 + (s.type === 'bar-lollipop' ? mk.dot : 0) : 0
+    return showNumbers() && !isStacked(s.type) ? Math.max(...flatVals.map((v) => w(num(v), fs, 700))) + 10 * unit + (s.type === 'bar-lollipop' ? mk.dot : 0) : 0
   }
 
   /** One chart per series on a shared scale. The title of each panel replaces the legend. */
@@ -735,7 +749,7 @@ export function render(input: Spec, o: Options = {}): string {
     const beside = named.length ? Math.max(Math.min(Math.max(...named) + 10, (R - L) * 0.2), ...named.filter((_, i) => i % 2).map((n) => n + 10)) : 0
     r -= beside
     if (colsType && !isStacked(s.type))
-      roomy = Math.max(...flatVals.map((x) => w(num(x), fs, 600))) <= (cols.length > 1 ? Math.min(64, (((r - l) / cats.length) * mk.thickness) / 100 / cols.length) : (r - l) / cats.length)
+      roomy = Math.max(...flatVals.map((x) => w(num(x), fs, 600))) <= (cols.length > 1 ? Math.min(widest((r - l) / cats.length), (((r - l) / cats.length) * mk.thickness) / 100 / cols.length) : (r - l) / cats.length)
     const axis = showAxis() && !(slope && s.values.axis === 'auto')
     if (axis) l += Math.max(...ticks.map((t) => w(say(t)))) + 10
     // A series that stops early is named at the edge, but no value is made up for it.
@@ -1026,9 +1040,10 @@ export function render(input: Spec, o: Options = {}): string {
   function donut() {
     const real = cols[0].v.map((v) => Math.max(0, v ?? 0))
     // Slivers cannot be told apart, so the smallest join one slice that says how many it holds.
-    const parts = real.filter(Boolean).length, floor = parts > 12 ? [...real].sort((p, q) => q - p)[10] : 0
-    const kept = real.map((_, k) => k).filter((k) => real[k] >= floor).slice(0, parts > 12 ? 11 : undefined)
-    const rest = parts > 12 ? real.reduce((a, v) => a + v, 0) - kept.reduce((a, k) => a + real[k], 0) : 0
+    const parts = real.filter(Boolean).length, sum = real.reduce((a, v) => a + v, 0)
+    const large = new Set(real.map((_, k) => k).sort((p, q) => real[q] - real[p]).slice(0, 11).filter((k, i) => i < 3 || real[k] >= sum * 0.02))
+    const kept = real.map((_, k) => k).filter((k) => parts <= 12 || large.has(k))
+    const rest = parts > 12 ? sum - kept.reduce((a, k) => a + real[k], 0) : 0
     const names = [...kept.map((k) => cats[k]), ...(rest ? [`${parts - kept.length} others`] : [])]
     const vals = [...kept.map((k) => real[k]), ...(rest ? [rest] : [])]
     const shade = (k: number) => (k < kept.length ? colorOf(s, d, names[k]) : mix(st.muted, st.background, 0.4))

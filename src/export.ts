@@ -56,7 +56,7 @@ function save(blob: Blob, name: string) {
   a.click()
   setTimeout(() => URL.revokeObjectURL(a.href), 10_000)
 }
-export const savePng = async (s: Spec, scale = 2, bare = false) => save(await toPng(s, scale, bare), fileName(s) + '.png')
+export const savePng = async (s: Spec, scale = 2, bare = false) => save(await toPng(s, scale, bare), `${fileName(s)}${bare ? '-no-background' : scale > 2 ? '-print' : ''}.png`)
 export const saveSvg = async (s: Spec) => save(new Blob([await toSvg(s)], { type: 'image/svg+xml' }), fileName(s) + '.svg')
 export const saveCsv = async (s: Spec) => save(new Blob(['\ufeff' + Papa.unparse(s.table)], { type: 'text/csv' }), fileName(s) + '.csv')
 export const toHtml = async (s: Spec) => toPage(s, await fontData(s))

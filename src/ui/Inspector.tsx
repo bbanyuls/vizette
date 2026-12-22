@@ -141,7 +141,7 @@ function Checks({ spec, onData }: { spec: Spec; onData: () => void }) {
   return (
     <section className="settings">
       {checks.length === 0 && <p className="hint">Nothing to fix. The chart has a title, a source, alt text and readable colors.</p>}
-      {checks.map((c) => <div key={c.id} className="check"><p>{c.text}</p><button className="btn" onClick={() => (c.fix ? edit(c.fix.apply) : c.go ? (c.go.cell ? (onData(), requestAnimationFrame(() => document.querySelector<HTMLElement>('.grid [aria-invalid]')?.focus())) : jump(c.part, c.go.setting)) : openPart(c.part))}>{c.fix?.label ?? c.go?.label ?? `Open ${partName(spec, c.part).toLowerCase()}`}</button>{c.dismiss && <button className="btn" onClick={() => edit(c.dismiss!.apply)}>{c.dismiss.label}</button>}</div>)}
+      {checks.map((c) => <div key={c.id} className="check"><p>{c.text}</p><button className="btn" onClick={() => (c.fix ? edit(c.fix.apply) : c.go ? (c.go.cell ? (onData(), requestAnimationFrame(() => { const cell = document.querySelector<HTMLInputElement>('.grid [aria-invalid]'); cell?.focus(); cell?.select() })) : jump(c.part, c.go.setting)) : openPart(c.part))}>{c.fix?.label ?? c.go?.label ?? `Open ${partName(spec, c.part).toLowerCase()}`}</button>{c.dismiss && <button className="btn" onClick={() => edit(c.dismiss!.apply)}>{c.dismiss.label}</button>}</div>)}
     </section>
   )
 }

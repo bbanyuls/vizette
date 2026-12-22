@@ -142,14 +142,15 @@ export function waffle(k: Kit) {
   const total = rows.reduce((a, q) => a + q.v, 0), named = !thumb && s.legend !== 'none'
   const side = Math.min(B - T, named ? (R - L) * 0.6 : R - L), cell = side / 10, x0 = named ? L : (L + R - side) / 2, y0 = T + (B - T - side) / 2
   const share = hundred(rows.map((q) => q.v))
-  const says = (q: (typeof rows)[number]) => (mk.numbers === 'off' ? '' : mk.numbers === 'on' ? k.num(q.v) : percent(s.format.locale, q.v / total))
+  // A part too small for a square is not called a whole percent.
+  const says = (q: (typeof rows)[number], i: number) => (mk.numbers === 'off' ? '' : mk.numbers === 'on' ? k.num(q.v) : percent(s.format.locale, share[i] ? q.v / total : 0.001))
   const lh = Math.min(fs * 2, side / Math.max(1, rows.length)), room = R - x0 - side - 28
   let at = 0
   rows.forEach((q, i) => {
     const tip = k.tip(`${q.name}: ${k.num(q.v)}\n${percent(s.format.locale, q.v / total)} of total`)
     let g = Array.from({ length: share[i] }, () => { const c = at++; return rect(x0 + (c % 10) * cell, y0 + Math.floor(c / 10) * cell, cell * 0.9, cell * 0.9, q.color, ` rx="${thumb ? 0 : Math.min(mk.radius, cell / 2)}"${tip}`) }).join('')
     if (named) {
-      const y = y0 + lh * (i + 0.5), box = fs * 0.85, n = says(q)
+      const y = y0 + lh * (i + 0.5), box = fs * 0.85, n = says(q, i)
       g += rect(x0 + side + 28 - cell * 0.1, y - box / 2, box, box, q.color, ` rx="${box / 4}"`) + k.text(x0 + side + 28 + fs * 1.3, y + fs * 0.35, k.clip(q.name, room - fs * 1.8 - k.w(n, fs, 700), 500), { fill: st.text, weight: s.highlight.includes(q.name) ? 700 : 500, tail: n })
     }
     k.put(k.part('series:' + q.name, g))
