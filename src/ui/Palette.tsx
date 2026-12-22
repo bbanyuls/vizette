@@ -23,7 +23,7 @@ export function rank(value: string, search: string, keywords: string[] = []) {
   return Math.min(...scores)
 }
 
-export function Palette({ open, onOpen, onNew, onWeb, onData, onAll, onExamples, onVersions, onReplace, onSet }: { onExamples: () => void; onVersions: (of: 'chart' | 'deleted') => void; open: boolean; onOpen: (v: boolean) => void; onNew: () => void; onWeb: () => void; onData: () => void; onAll: () => void; onReplace: () => void; onSet: () => void }) {
+export function Palette({ onPlaces, open, onOpen, onNew, onWeb, onData, onAll, onExamples, onVersions, onReplace, onSet }: { onPlaces: () => void; onExamples: () => void; onVersions: (of: 'chart' | 'deleted') => void; open: boolean; onOpen: (v: boolean) => void; onNew: () => void; onWeb: () => void; onData: () => void; onAll: () => void; onReplace: () => void; onSet: () => void }) {
   const spec = useChart()
   const [query, setQuery] = useState('')
   useEffect(() => { if (!open) setQuery('') }, [open])
@@ -45,6 +45,7 @@ export function Palette({ open, onOpen, onNew, onWeb, onData, onAll, onExamples,
     ...(hasFills(spec.type) && dataOf(spec).series.length > 1 ? [['Fill between lines', 'area confidence interval uncertainty band range difference', () => addFill(spec)]] as [string, string, () => unknown][] : []),
     ...(hasBands(spec.type) ? [['Mark an event', 'moment date vertical line annotation', () => addEvent(drawn(spec).cats)], ['Shade a range', 'band period highlight region', () => addBand(drawn(spec).cats)]] as [string, string, () => unknown][] : []),
     ['See as color blind', 'simulate deutan check', () => useStore.setState({ sight: 'blind' })], ['See as grey print', 'simulate black white check', () => useStore.setState({ sight: 'grey' })], ['See normal colors', '', () => useStore.setState({ sight: 'normal' })],
+    ['Sizes for posts and slides', 'linkedin instagram story social media presentation article export download png', onPlaces],
     ['Put on a website', 'embed html publish interactive iframe phone mobile responsive web', onWeb],
     ['Copy style', 'theme', () => copyStyle(spec)], ['Paste style', 'theme', pasteStyle],
     ['Copy as PNG', 'export image clipboard', async () => { await copyPng(spec); toast('Copied as PNG') }], ['Download PNG', 'export image', () => savePng(spec)], ['Download PNG for print', 'export image large 4x', () => savePng(spec, 4)], ['Download PNG, no background', 'export image transparent', () => savePng(spec, 2, true)], ['Download SVG', 'export vector', () => saveSvg(spec)], ['Download CSV', 'export data table', () => saveCsv(spec)],

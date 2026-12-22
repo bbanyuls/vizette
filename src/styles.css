@@ -485,6 +485,24 @@ textarea.field { resize: vertical; display: block; }
 .moments li button > span:last-child { min-width: 0; display: grid; gap: 2px; }
 .moments li b { display: flex; gap: 4px; align-items: center; font-weight: 500; overflow-wrap: anywhere; }
 .moments li small { color: var(--t2); font-size: 12px; line-height: 16px; }
+.places { width: 880px; }
+.places > header { display: flex; align-items: flex-start; justify-content: space-between; }
+.places > header p { color: var(--t2); }
+.spots { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.spots button { display: grid; gap: 12px; padding: 12px; border-radius: 12px; text-align: left; background: var(--desk); }
+.spots button[aria-pressed='true'] { outline: 2px solid var(--accent); outline-offset: -2px; }
+.spots button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.spots button > span:nth-child(2) { display: flex; align-items: center; gap: 8px; }
+.spots small { margin-left: auto; }
+.spots b { font-weight: 500; }
+.spots small { color: var(--t2); font-size: 12px; font-variant-numeric: tabular-nums; }
+.spots i { display: grid; place-items: center; flex: none; width: 16px; height: 16px; border-radius: 50%; background: var(--key); box-shadow: var(--edge); }
+.spots i svg { width: 10px !important; height: 10px !important; opacity: 0; stroke-width: 2.5 !important; }
+.spots [aria-pressed='true'] i { background: var(--accent); color: var(--panel); box-shadow: none; }
+.spots [aria-pressed='true'] i svg { opacity: 1; }
+.spot { display: grid; place-items: center; height: min(200px, calc((100vh - 340px) / 2)); }
+.spot > span { display: flex; flex-direction: column; border-radius: 4px; overflow: hidden; }
+.spot svg { display: block; width: 100%; height: auto; }
 .dialog.replace { max-height: calc(100vh - 32px); overflow: auto; }
 .dialog.replace .data { min-height: min(320px, calc(100vh - 340px)); }
 .feed-changes { display: grid; gap: 6px; padding: 12px; border: 1px solid var(--line); border-radius: 8px; overflow-wrap: anywhere; max-height: 160px; overflow: auto; font-variant-numeric: tabular-nums; }

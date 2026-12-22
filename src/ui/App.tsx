@@ -26,6 +26,7 @@ import type { Spec } from '../chart/types'
 import type { Example } from '../examples'
 import { mapOfWords } from '../chart/maps'
 import { Toast, toast } from './toast'
+import { Destinations } from './Destinations'
 import { WebDialog } from './WebDialog'
 
 const typing = (t: EventTarget | null) => !!(t as Element | null)?.closest?.('input:not([type=radio]), textarea, [contenteditable]')
@@ -46,6 +47,7 @@ export function App() {
   const [gallery, setGallery] = useState<{ Gallery: typeof import('./Gallery').default; list: Example[] } | null>(null)
   const browse = () => { Promise.all([import('./Gallery'), import('../examples')]).then(([g, x]) => { setMaking(null); setGallery({ Gallery: g.default, list: x.examples() }) }, () => toast('The examples could not be loaded, try again')) }
   const [data, setData] = useState(false)
+  const [places, setPlaces] = useState(false)
   const [versions, setVersions] = useState<'chart' | 'deleted' | null>(null)
   // Beside a tall sheet the table goes to the left, so neither has to shrink.
   const tall = useStore((s) => { const c = s.charts.find((x) => x.id === s.current)!; return c.height > c.width })
@@ -116,16 +118,17 @@ export function App() {
       <nav className="skips" aria-label="Skip to">
         {[['Chart', '.paper-svg'], ['Tools', '.tools button'], ['Your charts', '.strip button']].map(([name, to]) => <button key={name} onClick={() => document.querySelector<HTMLElement>(to)?.focus()}>Skip to {name.toLowerCase()}</button>)}
       </nav>
-      <Bar onVersions={setVersions} onAll={() => setAll(true)} data={data} onData={() => setData(!data)} onWeb={() => setWeb(true)} onNew={() => start()} onSearch={openSearch} />
+      <Bar onPlaces={() => setPlaces(true)} onVersions={setVersions} onAll={() => setAll(true)} data={data} onData={() => setData(!data)} onWeb={() => setWeb(true)} onNew={() => start()} onSearch={openSearch} />
       <main className="work" data-tall={tall || undefined}>
         <Canvas onSearch={openSearch} onData={() => setData(true)} />
         {data && <DataDrawer tall={tall} onClose={() => setData(false)} onReuse={setReuse} />}
       </main>
       <Strip onNew={() => start()} onAll={() => setAll(true)} />
       {all && <Library onClose={() => setAll(false)} onNew={start} onExamples={browse} />}
+      {places && <Destinations onClose={() => setPlaces(false)} />}
       {versions && <Versions of={versions} onClose={() => setVersions(null)} />}
       {gallery && <gallery.Gallery list={gallery.list} shelf={shelf ?? here} onClose={() => { setGallery(null); setShelf(null) }} onMade={() => { setGallery(null); setShelf(null); setAll(false) }} />}
-      <Palette open={search} onOpen={setSearch} onNew={() => start()} onWeb={() => setWeb(true)} onData={() => setData(true)} onAll={() => setAll(true)} onExamples={browse} onVersions={setVersions} onReplace={() => setReuse('replace')} onSet={() => setReuse('set')} />
+      <Palette onPlaces={() => setPlaces(true)} open={search} onOpen={setSearch} onNew={() => start()} onWeb={() => setWeb(true)} onData={() => setData(true)} onAll={() => setAll(true)} onExamples={browse} onVersions={setVersions} onReplace={() => setReuse('replace')} onSet={() => setReuse('set')} />
       {reuse === 'replace' && <ReplaceData onClose={() => setReuse(null)} />}
       {reuse === 'set' && <MakeSet onClose={() => setReuse(null)} onMade={() => { setReuse(null); setAll(true) }} />}
       <NewChart data={making} onData={(v) => { setMaking(v); if (!v) setShelf(null) }} shelf={shelf ?? here} onMade={() => setAll(false)} onExamples={browse} />
@@ -135,9 +138,9 @@ export function App() {
   )
 }
 
-interface Actions { onVersions: (of: 'chart' | 'deleted') => void; onNew: () => void; onAll: () => void; onSearch: () => void; onWeb: () => void; data: boolean; onData: () => void }
+interface Actions { onPlaces: () => void; onVersions: (of: 'chart' | 'deleted') => void; onNew: () => void; onAll: () => void; onSearch: () => void; onWeb: () => void; data: boolean; onData: () => void }
 
-function Bar({ onVersions, onNew, onAll, onSearch, onWeb, data, onData }: Actions) {
+function Bar({ onPlaces, onVersions, onNew, onAll, onSearch, onWeb, data, onData }: Actions) {
   const spec = useChart()
   const part = useStore((s) => s.part), past = useStore((s) => s.past.length > 0 || s.aside !== null), future = useStore((s) => s.future.length), failed = useStore((s) => s.saveFailed)
   const run = (fn: () => Promise<unknown>, done?: string) => async () => {
@@ -166,6 +169,7 @@ function Bar({ onVersions, onNew, onAll, onSearch, onWeb, data, onData }: Action
           <Menu.Portal><Menu.Positioner className="layer" sideOffset={8} align="end"><Menu.Popup className="popup menu">
             <Menu.Item className="menu-item" onClick={run(() => copyPng(spec), 'Copied as PNG')}>Copy as PNG</Menu.Item>
             <Menu.Item className="menu-item" onClick={run(() => savePng(spec))}>Download PNG</Menu.Item>
+            <Menu.Item className="menu-item" onClick={onPlaces}>Sizes for posts and slides</Menu.Item>
             <Menu.Item className="menu-item" onClick={run(() => savePng(spec, 4))}>Download PNG for print</Menu.Item>
             <Menu.Item className="menu-item" onClick={run(() => savePng(spec, 2, true))}>Download PNG, no background</Menu.Item>
             <Menu.Item className="menu-item" onClick={run(() => saveSvg(spec))}>Download SVG</Menu.Item>
