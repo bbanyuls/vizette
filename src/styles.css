@@ -82,6 +82,8 @@ li[data-on] > .tile > span { box-shadow: 0 0 0 2px var(--accent); }
 li:hover .more, .more:focus-visible, .more[data-popup-open] { opacity: 1; }
 
 /* Library */
+@property --fade-start { syntax: '<length>'; inherits: false; initial-value: 0px; }
+@keyframes before { 0% { --fade-start: 0px; } 8%, 100% { --fade-start: 32px; } }
 .library { position: fixed; inset: 0; z-index: 19; display: flex; flex-direction: column; min-width: 1080px; background: var(--panel); outline: 0; }
 .library > header { display: flex; align-items: center; gap: 8px; flex: none; padding: 24px 32px 20px; }
 .library > header h2 { flex: 1; font-size: 28px; line-height: 36px; letter-spacing: -.02em; }
@@ -90,14 +92,14 @@ li:hover .more, .more:focus-visible, .more[data-popup-open] { opacity: 1; }
 .shelves { flex: 1; min-height: 0; overflow-y: auto; padding-bottom: 32px; }
 .shelf { display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: 24px; margin-left: 32px; padding: 20px 0; border-top: 1px solid var(--line); transition: background-color .14s var(--ease); }
 .shelf > div:first-child { display: grid; align-content: start; justify-items: start; }
-.shelf-name { width: calc(100% + 16px); height: 32px; margin: -2px -8px 2px; padding: 0 8px; border: 0; border-radius: 8px; background: none; font-size: 18px; font-weight: 500; letter-spacing: -.01em; text-overflow: ellipsis; }
+.shelf-name { field-sizing: content; display: block; resize: none; overflow: hidden; width: calc(100% + 16px); min-height: 32px; margin: -2px -8px 2px; padding: 4px 8px; border: 0; border-radius: 8px; background: none; font-size: 18px; line-height: 24px; font-weight: 500; letter-spacing: -.01em; }
 .shelf-name:hover { background: var(--hover); }
 .shelf-name:focus { background: var(--raised); outline: 0; box-shadow: 0 0 0 1px var(--accent); }
 .shelf-name::placeholder { color: var(--t3); }
 .shelf p { color: var(--t3); }
 .shelf-do { display: flex; gap: 2px; margin: 8px 0 0 -8px; opacity: 0; transition: opacity .14s var(--ease); }
 .shelf:hover .shelf-do, .shelf:focus-within .shelf-do, .shelf-do:has([data-popup-open]) { opacity: 1; }
-.cards { display: flex; gap: 16px; min-height: 100%; padding: 4px 32px 4px 4px; margin: -4px 0 -4px -4px; overflow-x: auto; scrollbar-width: none; mask-image: linear-gradient(to right, #000 calc(100% - var(--fade)), transparent); animation: more linear both; animation-timeline: scroll(self inline); }
+.cards { display: flex; gap: 16px; min-height: 100%; padding: 4px 32px 4px 4px; margin: -4px 0 -4px -4px; overflow-x: auto; scrollbar-width: none; mask-image: linear-gradient(to right, transparent, #000 var(--fade-start), #000 calc(100% - var(--fade)), transparent); animation: more linear both, before linear both; animation-timeline: scroll(self inline); }
 .cards[data-wrap] { flex-wrap: wrap; row-gap: 20px; mask-image: none; }
 .card { position: relative; flex: none; }
 .card[data-dragged] { opacity: .35; }

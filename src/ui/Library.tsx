@@ -63,7 +63,7 @@ export function Library({ onClose, onNew }: { onClose: () => void; onNew: (shelf
     shelve(id, to, before)
   }
   const rename = (from: string, typed: string) => {
-    const to = typed.trim().slice(0, 60)
+    const to = typed.trim().replace(/\s+/g, ' ').slice(0, 60)
     if (!to || to === from) return
     setEmpty((l) => [...new Set(l.map((n) => (n === from ? to : n)))])
     if (charts.some((c) => c.shelf === from)) nameShelf(from, to)
@@ -109,7 +109,7 @@ interface RowProps {
 }
 
 function Row({ shelf: { name, charts }, current, wrap, naming, small, names, place, last, drag, onDrag, onDrop, onMove, onOpen, onNew, onNewShelf, onName, onRemove }: RowProps) {
-  const list = useRef<HTMLUListElement>(null), title = useRef<HTMLInputElement>(null)
+  const list = useRef<HTMLUListElement>(null), title = useRef<HTMLTextAreaElement>(null)
   const [open, setOpen] = useState(false), [long, setLong] = useState(false)
   const label = name || LOOSE
   useEffect(() => { if (naming) { title.current?.select(); title.current?.scrollIntoView({ block: 'nearest' }) } }, [naming])
@@ -139,10 +139,10 @@ function Row({ shelf: { name, charts }, current, wrap, naming, small, names, pla
   return (
     <section className="shelf" aria-label={label} data-over={over ? (drag.before ? 'before' : 'end') : undefined} onDragOver={aim} onDrop={(e) => { if (drag) { e.preventDefault(); e.stopPropagation(); onDrop() } }}>
       <div>
-        <input key={name} ref={title} className="shelf-name" aria-label="Shelf name" title={name} defaultValue={name} placeholder={LOOSE} maxLength={60} spellCheck={false}
+        <textarea key={name} ref={title} rows={1} className="shelf-name" aria-label="Shelf name" title={name} defaultValue={name} placeholder={LOOSE} maxLength={60} spellCheck={false}
           onBlur={(e) => { onName(e.target.value); if (!e.target.value.trim()) e.target.value = name }}
           onKeyDown={(e) => {
-            if (e.key === 'Enter') e.currentTarget.blur()
+            if (e.key === 'Enter') { e.preventDefault(); e.currentTarget.blur() }
             if (e.key === 'Escape') { e.stopPropagation(); e.currentTarget.value = name; e.currentTarget.blur() }
           }} />
         <p>{charts.length ? `${charts.length} ${charts.length === 1 ? 'chart' : 'charts'}` : 'Empty'}</p>
