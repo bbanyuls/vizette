@@ -13,6 +13,7 @@ import { importMap, removeMap, useOwn } from './maps'
 import { toast } from './toast'
 import type { Control } from '../chart/settings'
 import { useChart } from '../store'
+import { scrub } from './scrub'
 
 interface Props { label: string; value: any; onChange: (v: any) => void; disabled?: boolean }
 
@@ -77,7 +78,8 @@ function Range({ label, value, onChange, min, max, step = 1, unit = '', zero }: 
         </Slider.Control>
       </Slider.Root>
       <span className="range-num">
-        <input aria-label={`${label} value`} title={unit} value={draft ?? (value === 0 && zero ? zero : value)} onFocus={(e) => e.target.select()} inputMode="decimal" onChange={(e) => setDraft(e.target.value)} onBlur={done} onKeyDown={(e) => { if (e.key === 'Enter') done(); if (e.key === 'Escape') setDraft(null) }} />
+        <input aria-label={`${label} value`} title={unit} value={draft ?? (value === 0 && zero ? zero : value)} onFocus={(e) => e.target.select()} inputMode="decimal" onChange={(e) => setDraft(e.target.value)} onBlur={done} onKeyDown={(e) => { if (e.key === 'Enter') done(); if (e.key === 'Escape') setDraft(null) }}
+          onPointerDown={scrub(value, { min, max, step }, (n) => { setDraft(null); onChange(n) })} />
       </span>
     </div>
   )

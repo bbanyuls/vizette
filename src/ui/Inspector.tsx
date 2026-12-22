@@ -13,6 +13,7 @@ import { removeBand, removeLine, removeNote, toggleEmphasis } from './Canvas'
 import { Thumb, useMaps } from './Chart'
 import { clearSpot } from './place'
 import { ColorButton, Field, Pick, Segment } from './controls'
+import { trying } from './trying'
 import { Colors, Logo, Themes } from './Looks'
 import { useMine } from './mine'
 import { Words } from './Words'
@@ -152,7 +153,7 @@ function Types({ spec }: { spec: Spec }) {
     <section key={kind}>
       <h3>{kind}</h3>
       <div className="types" role="group" aria-label={kind}>
-        {ids.map((id) => <button key={id} ref={id === spec.type ? now : undefined} aria-label={nameOfType(id)} aria-pressed={id === spec.type} onClick={() => put(['type'], id)}><Thumb spec={spec} type={id} />{nameOfType(id)}</button>)}
+        {ids.map((id) => <button key={id} ref={id === spec.type ? now : undefined} aria-label={nameOfType(id)} aria-pressed={id === spec.type} onClick={() => put(['type'], id)} {...trying(() => ({ ...spec, type: id }))}><Thumb spec={spec} type={id} />{nameOfType(id)}</button>)}
       </div>
     </section>
   ))
@@ -311,7 +312,7 @@ function Notes({ spec }: { spec: Spec }) {
     {spec.notes.map((n, i) => (
       <div className="note" key={n.id}>
         <div>
-          <textarea className="field" rows={2} aria-label={`Note ${i + 1}`} value={n.text} placeholder="New note" autoFocus={n.text === ''} onFocus={() => pick('note:' + n.id)} onChange={(e) => set(n.id, { text: e.target.value })} />
+          <textarea className="field" rows={2} aria-label={`Note ${i + 1}`} value={n.text} placeholder="New note" autoFocus={n.text === ''} onFocus={() => pick('note:' + n.id)} onBlur={() => settleNote(n.id)} onChange={(e) => set(n.id, { text: e.target.value })} />
           <button className="icon" aria-label={`Delete note ${i + 1}`} onClick={() => removeNote(n.id)}><Trash2 /></button>
         </div>
         {picked === 'note:' + n.id && <>
@@ -328,7 +329,7 @@ function Notes({ spec }: { spec: Spec }) {
         </>}
       </div>
     ))}
-    <button className="btn" onClick={addNote}><Plus />Add a note</button>
+    <button className="btn" onClick={() => addNote()}><Plus />Add a note</button>
   </>
 }
 /** A note without its tie, left where it stands. */
@@ -349,14 +350,27 @@ function PointsAt({ spec, note, set }: { spec: Spec; note: Note; set: (patch: Pa
     {note.on && <p className="hint">The note moves along when this value changes</p>}
   </>
 }
-export function addNote() {
+/** A note that was just added. It found its place before it had words, so it looks for one again once they are written. */
+let fresh = ''
+function settleNote(id: string) {
+  if (fresh !== id) return
+  fresh = ''
+  const { charts, current } = useStore.getState(), spec = charts.find((c) => c.id === current)!, note = spec.notes.find((n) => n.id === id), clear = note?.text && clearSpot(spec, note, note.to)
+  if (clear) edit((s) => ({ ...s, notes: s.notes.map((n) => (n.id === id ? { ...n, ...clear } : n)) }), 'note' + id + 'text')
+}
+export const togglePoint = ({ row, col }: { row: string; col: string }) => edit((s) => {
+  const same = (q: { row: string; col: string }) => q.row === row && q.col === col
+  return { ...s, points: s.points.some(same) ? s.points.filter((q) => !same(q)) : [...s.points, { row, col, text: '' }] }
+})
+export function addNote(on?: { row: string; col: string }) {
   // A mark that is picked is what the note is about.
   const { charts, current, picked } = useStore.getState(), spec = charts.find((c) => c.id === current)!, spots = spotsOf(spec)
-  const row = picked?.startsWith('series:') ? picked.slice(7) : null, key = row === null ? undefined : [...spots.keys()].find((q) => q.startsWith(row + '\0'))
-  const at = key ? spots.get(key)! : null, x = at ? at[0] / spec.width : 0, y = at ? at[1] / spec.height : 0
-  const note = newNote(at ? { x: x < 0.55 ? x + 0.12 : x - 0.3, y: y < 0.4 ? y + 0.18 : y - 0.14, wide: 0.28, to: { x, y, bend: true }, on: { row: row!, col: key!.split('\0')[1] } } : {})
+  const name = picked?.startsWith('series:') ? picked.slice(7) : null, key = on ? spotKey(on.row, on.col) : name === null ? undefined : [...spots.keys()].find((q) => q.split('\0').includes(name))
+  const at = key ? spots.get(key) ?? null : null, x = at ? at[0] / spec.width : 0, y = at ? at[1] / spec.height : 0
+  const note = newNote(at ? { x: x < 0.55 ? x + 0.12 : x - 0.3, y: y < 0.4 ? y + 0.18 : y - 0.14, wide: 0.28, to: { x, y, bend: true }, on: { row: key!.split('\0')[0], col: key!.split('\0')[1] } } : {})
   const clear = clearSpot(spec, note, note.to)
   edit((s) => ({ ...s, notes: [...s.notes, { ...note, ...clear }] }))
+  fresh = note.id
   pick('note:' + note.id)
 }
 
