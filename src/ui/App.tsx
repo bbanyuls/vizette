@@ -1,5 +1,5 @@
 import { Menu } from '@base-ui/react/menu'
-import { ChevronDown, LayoutGrid, Redo2, RefreshCw, Search, SquareSplitHorizontal, Undo2, X } from 'lucide-react'
+import { ChevronDown, LayoutGrid, Redo2, RefreshCw, Search, SquareSplitHorizontal, Undo2, X, History } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { isTable, readFile, typed, type Incoming } from '../import'
 import { MAX_ROWS, nameOf, readPaste, readTable } from '../chart/data'
@@ -15,6 +15,8 @@ import { dropFrom, TOOLS } from './Inspector'
 import { addThemes, useMine } from './mine'
 import { toggleMode, useMode } from './mode'
 import { Library } from './Library'
+import { Versions } from './VersionWindow'
+import { addVersions, keepVersion, useVersions } from './kept'
 import { NewChart } from './NewChart'
 import { Palette } from './Palette'
 import { MakeSet, ReplaceData } from './Reuse'
@@ -44,6 +46,7 @@ export function App() {
   const [gallery, setGallery] = useState<{ Gallery: typeof import('./Gallery').default; list: Example[] } | null>(null)
   const browse = () => { Promise.all([import('./Gallery'), import('../examples')]).then(([g, x]) => { setMaking(null); setGallery({ Gallery: g.default, list: x.examples() }) }, () => toast('The examples could not be loaded, try again')) }
   const [data, setData] = useState(false)
+  const [versions, setVersions] = useState<'chart' | 'deleted' | null>(null)
   // Beside a tall sheet the table goes to the left, so neither has to shrink.
   const tall = useStore((s) => { const c = s.charts.find((x) => x.id === s.current)!; return c.height > c.width })
   const [dropping, setDropping] = useState(false)
@@ -52,6 +55,11 @@ export function App() {
     const keys = (e: KeyboardEvent) => {
       const mod = e.metaKey || e.ctrlKey, k = e.key.toLowerCase()
       if (mod && k === 'k') { e.preventDefault(); if (!document.querySelector('[cmdk-root]')) origin.current = document.activeElement; setSearch((v) => !v) }
+      else if (mod && k === 's') {
+        e.preventDefault()
+        const { charts, current } = useStore.getState()
+        void keepVersion(charts.find((c) => c.id === current)!, { kept: true }).then(() => toast(useVersions.getState().full ? 'The browser has no room for more versions' : 'Version kept'))
+      }
       else if (mod && k === 'z') { e.preventDefault(); if (e.shiftKey) redo(); else undo() }
       else if (e.key === 'Escape' && !typing(e.target)) {
         // One step back at a time: let go of the part, then the panel, then close the card.
@@ -108,15 +116,16 @@ export function App() {
       <nav className="skips" aria-label="Skip to">
         {[['Chart', '.paper-svg'], ['Tools', '.tools button'], ['Your charts', '.strip button']].map(([name, to]) => <button key={name} onClick={() => document.querySelector<HTMLElement>(to)?.focus()}>Skip to {name.toLowerCase()}</button>)}
       </nav>
-      <Bar onAll={() => setAll(true)} data={data} onData={() => setData(!data)} onWeb={() => setWeb(true)} onNew={() => start()} onSearch={openSearch} />
+      <Bar onVersions={setVersions} onAll={() => setAll(true)} data={data} onData={() => setData(!data)} onWeb={() => setWeb(true)} onNew={() => start()} onSearch={openSearch} />
       <main className="work" data-tall={tall || undefined}>
         <Canvas onSearch={openSearch} onData={() => setData(true)} />
         {data && <DataDrawer tall={tall} onClose={() => setData(false)} onReuse={setReuse} />}
       </main>
       <Strip onNew={() => start()} onAll={() => setAll(true)} />
       {all && <Library onClose={() => setAll(false)} onNew={start} onExamples={browse} />}
+      {versions && <Versions of={versions} onClose={() => setVersions(null)} />}
       {gallery && <gallery.Gallery list={gallery.list} shelf={shelf ?? here} onClose={() => { setGallery(null); setShelf(null) }} onMade={() => { setGallery(null); setShelf(null); setAll(false) }} />}
-      <Palette open={search} onOpen={setSearch} onNew={() => start()} onWeb={() => setWeb(true)} onData={() => setData(true)} onAll={() => setAll(true)} onExamples={browse} onReplace={() => setReuse('replace')} onSet={() => setReuse('set')} />
+      <Palette open={search} onOpen={setSearch} onNew={() => start()} onWeb={() => setWeb(true)} onData={() => setData(true)} onAll={() => setAll(true)} onExamples={browse} onVersions={setVersions} onReplace={() => setReuse('replace')} onSet={() => setReuse('set')} />
       {reuse === 'replace' && <ReplaceData onClose={() => setReuse(null)} />}
       {reuse === 'set' && <MakeSet onClose={() => setReuse(null)} onMade={() => { setReuse(null); setAll(true) }} />}
       <NewChart data={making} onData={(v) => { setMaking(v); if (!v) setShelf(null) }} shelf={shelf ?? here} onMade={() => setAll(false)} onExamples={browse} />
@@ -126,9 +135,9 @@ export function App() {
   )
 }
 
-interface Actions { onNew: () => void; onAll: () => void; onSearch: () => void; onWeb: () => void; data: boolean; onData: () => void }
+interface Actions { onVersions: (of: 'chart' | 'deleted') => void; onNew: () => void; onAll: () => void; onSearch: () => void; onWeb: () => void; data: boolean; onData: () => void }
 
-function Bar({ onNew, onAll, onSearch, onWeb, data, onData }: Actions) {
+function Bar({ onVersions, onNew, onAll, onSearch, onWeb, data, onData }: Actions) {
   const spec = useChart()
   const part = useStore((s) => s.part), past = useStore((s) => s.past.length > 0 || s.aside !== null), future = useStore((s) => s.future.length), failed = useStore((s) => s.saveFailed)
   const run = (fn: () => Promise<unknown>, done?: string) => async () => {
@@ -137,7 +146,7 @@ function Bar({ onNew, onAll, onSearch, onWeb, data, onData }: Actions) {
   return (
     <header className="bar">
       <div>
-        <Brand onNew={onNew} onAll={onAll} />
+        <Brand onNew={onNew} onAll={onAll} onDeleted={() => onVersions('deleted')} />
         <h1>{nameOf(spec)}</h1>
         {failed && <span className="bad" role="alert">Not saved, browser storage is full</span>}
       </div>
@@ -151,6 +160,7 @@ function Bar({ onNew, onAll, onSearch, onWeb, data, onData }: Actions) {
         <button className="icon" aria-label="Undo" title="Undo ⌘Z" disabled={!past} onClick={undo}><Undo2 /></button>
         <button className="icon" aria-label="Redo" title="Redo ⇧⌘Z" disabled={!future} onClick={redo}><Redo2 /></button>
         <Compare spec={spec} />
+        <button className="icon" aria-label="Versions" title="Versions, ⌘S keeps one" onClick={() => onVersions('chart')}><History /></button>
         <Menu.Root>
           <Menu.Trigger className="btn primary">Export</Menu.Trigger>
           <Menu.Portal><Menu.Positioner className="layer" sideOffset={8} align="end"><Menu.Popup className="popup menu">
@@ -179,13 +189,13 @@ function Compare({ spec }: { spec: Spec }) {
   )
 }
 
-function Brand({ onNew, onAll }: { onNew: () => void; onAll: () => void }) {
+function Brand({ onNew, onAll, onDeleted }: { onDeleted: () => void; onNew: () => void; onAll: () => void }) {
   const file = useRef<HTMLInputElement>(null)
   const mode = useMode((s) => s.mode)
   async function read(f?: File) {
     if (!f) return
-    let n = { read: 0, added: 0, lost: 0 }, looks = 0
-    try { const raw = JSON.parse(await f.text()); looks = addThemes(raw?.themes) + addTemplates(raw?.templates) + (await addMaps(raw?.maps)); n = restore(raw) } catch { /* reported below */ }
+    let n = { read: 0, added: 0, lost: 0, now: new Map<string, string>() }, looks = 0
+    try { const raw = JSON.parse(await f.text()); looks = addThemes(raw?.themes) + addTemplates(raw?.templates) + (await addMaps(raw?.maps)); n = restore(raw); await addVersions(raw?.versions, n.now) } catch { /* reported below */ }
     toast(n.added ? `${n.added} ${n.added === 1 ? 'chart' : 'charts'} restored${n.lost ? `, ${n.lost} could not be read` : ''}` : looks ? `${looks} ${looks === 1 ? 'theme, template or map' : 'themes, templates and maps'} restored` : n.read ? 'Those charts are already here' : 'That file is not a DataHandle backup')
   }
   return <>
@@ -195,6 +205,7 @@ function Brand({ onNew, onAll }: { onNew: () => void; onAll: () => void }) {
       <Menu.Portal><Menu.Positioner className="layer" sideOffset={8} align="start"><Menu.Popup className="popup menu">
         <Menu.Item className="menu-item" onClick={onNew}>New chart</Menu.Item>
         <Menu.Item className="menu-item" onClick={onAll}>Your charts</Menu.Item>
+        <Menu.Item className="menu-item" onClick={onDeleted}>Deleted charts</Menu.Item>
         <Menu.Separator className="menu-line" />
         <Menu.Item className="menu-item" onClick={() => saveBackup(useStore.getState().charts, useMine.getState().themes, useTemplates.getState().list)}>Download a backup</Menu.Item>
         <Menu.Item className="menu-item" onClick={() => file.current?.click()}>Restore a backup</Menu.Item>

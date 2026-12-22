@@ -11,6 +11,7 @@ import { toPage, webHeight } from './chart/page'
 import { render } from './chart/render'
 import type { Theme } from './chart/themes'
 import { allMaps } from './ui/maps'
+import { versionsFor } from './ui/kept'
 import type { Template } from './ui/templates'
 import type { Spec } from './chart/types'
 
@@ -122,5 +123,5 @@ export async function saveAll(charts: Spec[], name: string, step: (done: number)
   // Pictures are compressed already.
   save(new Blob([zipSync(files, { level: 0 }) as BlobPart], { type: 'application/zip' }), fileName({ title: name }) + '.zip')
 }
-export const saveBackup = async (charts: Spec[], themes: Theme[], templates: Template[]) => save(new Blob([JSON.stringify({ app: 'datahandle', charts, themes, templates, maps: await allMaps() })], { type: 'application/json' }), `datahandle-${new Date().toISOString().slice(0, 10)}.json`)
+export const saveBackup = async (charts: Spec[], themes: Theme[], templates: Template[]) => save(new Blob([JSON.stringify({ app: 'datahandle', charts, themes, templates, maps: await allMaps(), versions: await versionsFor(charts) })], { type: 'application/json' }), `datahandle-${new Date().toISOString().slice(0, 10)}.json`)
 export const copyPng = (s: Spec) => navigator.clipboard.write([new ClipboardItem({ 'image/png': toPng(s) })])

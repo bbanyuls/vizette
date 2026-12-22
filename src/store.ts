@@ -137,15 +137,15 @@ export function styleAll(from: Spec) {
 }
 
 /** Add charts from a backup next to the ones already here. Returns how many were readable and how many were new. */
-export function restore(raw: unknown): { read: number; added: number; lost: number } {
+export function restore(raw: unknown): { read: number; added: number; lost: number; now: Map<string, string> } {
   const found = ((raw as Snapshot | null)?.charts ?? [])
   const plain = (c: Spec) => JSON.stringify({ ...c, id: '', shelf: '', edited: 0 })
-  const have = new Set(get().charts.map(plain))
+  const have = new Map(get().charts.map((c) => [plain(c), c.id])), now = new Map<string, string>()
   const read = (Array.isArray(found) ? found : []).flatMap((c) => readSpec(c) ?? [])
   // Charts that are already here, unchanged, are not added a second time.
-  const charts = read.filter((c) => !have.has(plain(c))).map((c) => ({ ...c, id: crypto.randomUUID() }))
+  const charts = read.flatMap((c) => { const id = have.get(plain(c)) ?? crypto.randomUUID(); now.set(c.id, id); return have.has(plain(c)) ? [] : [{ ...c, id }] })
   if (charts.length) { commit({ charts: [...charts, ...get().charts], current: charts[0].id }); set((s) => ({ picked: null, part: s.part && 'all' })) }
-  return { read: read.length, added: charts.length, lost: Array.isArray(found) ? found.length - read.length : 0 }
+  return { read: read.length, added: charts.length, lost: Array.isArray(found) ? found.length - read.length : 0, now }
 }
 export function duplicate(id: string) {
   const c = get().charts.find((x) => x.id === id)

@@ -23,7 +23,7 @@ export function rank(value: string, search: string, keywords: string[] = []) {
   return Math.min(...scores)
 }
 
-export function Palette({ open, onOpen, onNew, onWeb, onData, onAll, onExamples, onReplace, onSet }: { onExamples: () => void; open: boolean; onOpen: (v: boolean) => void; onNew: () => void; onWeb: () => void; onData: () => void; onAll: () => void; onReplace: () => void; onSet: () => void }) {
+export function Palette({ open, onOpen, onNew, onWeb, onData, onAll, onExamples, onVersions, onReplace, onSet }: { onExamples: () => void; onVersions: (of: 'chart' | 'deleted') => void; open: boolean; onOpen: (v: boolean) => void; onNew: () => void; onWeb: () => void; onData: () => void; onAll: () => void; onReplace: () => void; onSet: () => void }) {
   const spec = useChart()
   const [query, setQuery] = useState('')
   useEffect(() => { if (!open) setQuery('') }, [open])
@@ -39,7 +39,7 @@ export function Palette({ open, onOpen, onNew, onWeb, onData, onAll, onExamples,
   const actions: [string, string, () => unknown][] = [
     ['New chart', 'create paste data', onNew], ['Edit data', 'table numbers rows columns spreadsheet rename', onData], ['Replace data', 'update refresh new numbers paste keep design', onReplace], ['Make a set of charts', 'many batch one per column row region small multiples series', onSet], ['Save as template', 'reuse start keep design', () => keepTemplate(spec)], ['Swap rows and columns', 'transpose turn flip table data', () => edit((s) => ({ ...s, table: transpose(s.table), calcs: [] }))], ['Duplicate this chart', 'copy', () => duplicate(spec.id)],
     ...(charts.length > 1 ? [['Delete this chart', 'remove trash', () => { remove(spec.id); toast('Chart deleted, ⌘Z to undo') }]] as [string, string, () => unknown][] : []),
-    ['See all charts', 'browse overview list grid library shelf shelves folder project', onAll], ['Examples', 'gallery start inspiration sample showcase', onExamples], ['Suggestions', 'check problems advice improve', () => openPart('checks')], ['Add a note', 'annotation text', () => addNote()],
+    ['See all charts', 'browse overview list grid library shelf shelves folder project', onAll], ['Examples', 'gallery start inspiration sample showcase', onExamples], ['Versions', 'history snapshot restore earlier before recover save', () => onVersions('chart')], ['Deleted charts', 'trash recover bring back restore', () => onVersions('deleted')], ['Suggestions', 'check problems advice improve', () => openPart('checks')], ['Add a note', 'annotation text', () => addNote()],
     ...(hasLines(spec.type) ? [['Add a target line', 'goal limit reference threshold', () => addLine('')], ['Add an average line', 'mean reference', () => addLine('average')]] as [string, string, () => unknown][] : []),
     ...(hasOverlays(spec.type) && dataOf(spec).series.length > 1 ? [['Mark bars from a column', 'overlay goal target comparison last year error bar confidence interval range', () => addOverlay(spec)]] as [string, string, () => unknown][] : []),
     ...(hasFills(spec.type) && dataOf(spec).series.length > 1 ? [['Fill between lines', 'area confidence interval uncertainty band range difference', () => addFill(spec)]] as [string, string, () => unknown][] : []),
