@@ -3,8 +3,14 @@ import type { Spec } from './types'
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)
 
-/** Reader-side code: show the value under the pointer. */
-const SCRIPT = `const t=document.getElementById('t');addEventListener('pointermove',e=>{const s=e.target.getAttribute&&e.target.getAttribute('data-tip');t.hidden=!s;if(!s)return;t.textContent=s;const w=t.offsetWidth,h=t.offsetHeight;t.style.left=Math.max(4,Math.min(innerWidth-w-4,e.clientX-w/2))+'px';t.style.top=(e.clientY-h-14<0?e.clientY+18:e.clientY-h-14)+'px'});document.addEventListener('pointerleave',()=>{t.hidden=true})`
+/** Reader-side code: show the value under the pointer, or of the closest point on lines and scatters. */
+const SCRIPT = `const t=document.getElementById('t'),r=document.getElementById('r');
+function point(svg,e){const b=svg.getBoundingClientRect(),k=b.width/svg.viewBox.baseVal.width;let best,min=80;
+for(const c of svg.pts??=[...svg.querySelectorAll('circle[fill=transparent][data-tip]')]){const x=b.left+c.cx.baseVal.value*k,y=b.top+c.cy.baseVal.value*k,d=Math.hypot(x-e.clientX,y-e.clientY);if(d<min){min=d;best={x,y,s:c.dataset.tip}}}return best}
+function show(e){const svg=e.target.closest?.('svg'),c=e.target.getAttribute?.('data-tip'),p=svg&&point(svg,e),s=p?p.s:c;t.hidden=!s;r.hidden=!p;if(!s)return;
+if(p){r.style.left=p.x+'px';r.style.top=p.y+'px'}const x=p?p.x:e.clientX,y=p?p.y:e.clientY;t.textContent=s;const w=t.offsetWidth,h=t.offsetHeight;
+t.style.left=Math.max(4,Math.min(innerWidth-w-4,x-w/2))+'px';t.style.top=(y-h-14<0?y+18:y-h-14)+'px'}
+addEventListener('pointermove',show);addEventListener('pointerdown',show);document.addEventListener('pointerleave',()=>{t.hidden=r.hidden=true})`
 
 /**
  * One self-contained page. The chart is drawn at several widths and CSS shows the one that fits,
@@ -18,9 +24,9 @@ export function toPage(s: Spec, font: string): string {
   }).join('')
   // Wide titles need a smaller size on narrow sheets.
   const at = (w: number): Spec => (w >= 560 ? s : { ...s, style: { ...s.style, titleSize: Math.min(s.style.titleSize, w < 420 ? 20 : 24), padding: Math.min(s.style.padding, 16) } })
-  const charts = widths.map((w) => `<div class="w w${w}">${render(at(w), { width: w, height: s.height, tips: true })}</div>`).join('')
+  const charts = widths.map((w) => `<div class="w w${w}">${render(at(w), { width: w, height: s.height, tips: true, listed: w < 560 && w < s.width })}</div>`).join('')
   const [head, ...rows] = s.table
   const table = `<table class="sr"><caption>${esc(s.alt || s.title)}</caption><tr>${head.map((h) => `<th scope="col">${esc(h)}</th>`).join('')}</tr>${rows.map((r) => `<tr>${r.map((c, i) => (i ? `<td>${esc(c)}</td>` : `<th scope="row">${esc(c)}</th>`)).join('')}</tr>`).join('')}</table>`
   const { style: st } = s
-  return `<!doctype html><html lang="${s.format.locale.slice(0, 2)}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(s.title || 'Chart')}</title><style>@font-face{font-family:"${esc(st.font)}";src:url(${font}) format("woff2");font-weight:100 900}body{margin:0;background:${esc(st.background)};overflow-x:hidden}.w{display:none}.w svg{display:block;max-width:100%}${hide}[data-tip]{cursor:default}#t{position:fixed;pointer-events:none;white-space:pre;padding:8px 12px;border-radius:8px;background:${esc(st.text)};color:${esc(st.background)};font:12px/16px "${esc(st.font)}",sans-serif}.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}</style></head><body>${charts}${table}<div id="t" hidden></div><script>${SCRIPT}</script></body></html>`
+  return `<!doctype html><html lang="${s.format.locale.slice(0, 2)}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(s.title || 'Chart')}</title><style>@font-face{font-family:"${esc(st.font)}";src:url(${font}) format("woff2");font-weight:100 900}body{margin:0;background:${esc(st.background)};overflow-x:hidden}.w{display:none}.w svg{display:block;max-width:100%}${hide}[data-tip]{cursor:default}#t{position:fixed;pointer-events:none;white-space:pre;padding:8px 12px;border-radius:8px;background:${esc(st.text)};color:${esc(st.background)};font:12px/16px "${esc(st.font)}",sans-serif}#r{position:fixed;pointer-events:none;box-sizing:border-box;width:14px;height:14px;margin:-7px;border-radius:50%;border:2px solid ${esc(st.text)}}#r[hidden]{display:none}.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}</style></head><body>${charts}${table}<div id="r" hidden></div><div id="t" hidden></div><script>${SCRIPT}</script></body></html>`
 }

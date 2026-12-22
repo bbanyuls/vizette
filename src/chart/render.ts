@@ -1,7 +1,7 @@
-import { scaleLinear } from 'd3-scale'
+import { scaleLinear, scaleLog } from 'd3-scale'
 import { arc, area, curveLinear, curveMonotoneX, curveStep, line } from 'd3-shape'
 import { mix, onColor } from './color'
-import { decimalMark, dataOf, isTime, timesOf, writeDates, toNumber, type Data } from './data'
+import { calendar, decimalMark, dataOf, isTime, timesOf, writeDates, toNumber, type Data } from './data'
 import { canSplit, hasLines, isBar, isFlat, isLine, isShare, isStacked, type Spec, type Style } from './types'
 
 interface Options {
@@ -9,6 +9,8 @@ interface Options {
   thumb?: boolean
   /** Adds invisible hit areas and part markers for the editor. */
   edit?: boolean
+  /** Lists notes under the chart, for sheets too narrow to point with them. */
+  listed?: boolean
   /** Adds the values readers see when they hover, for published pages. */
   tips?: boolean
   width?: number
@@ -40,8 +42,9 @@ export function formatter({ format: f }: Pick<Spec, 'format'>, values: number[])
   const digits = auto ? (cents ? 2 : found) : Number(f.decimals)
   const usual = numbers(f, f.compact ? { notation: 'compact', maximumFractionDigits: auto ? 1 : digits } : { minimumFractionDigits: digits, maximumFractionDigits: digits })
   const tiny = numbers(f, { maximumSignificantDigits: 3 })
-  // A value that is not zero is never written as zero, unless that rounding was asked for.
-  return (v: number) => (auto && v !== 0 && Math.abs(v) < 0.5 * 10 ** -(f.compact ? 1 : digits) ? tiny : usual)(v)
+  // A small value keeps three figures when rounding would change it by more than 3%, unless that rounding was asked for.
+  const off = (v: number) => (f.compact ? (Math.abs(v) < 0.05 ? 1 : 0) : Math.abs(+v.toFixed(Math.min(digits, 20)) - v) / Math.abs(v))
+  return (v: number) => (auto && v !== 0 && off(v) > 0.03 ? tiny : usual)(v)
 }
 
 /** Axis numbers take their decimals from the step, so no two ticks read the same. */
@@ -102,13 +105,40 @@ export function drawn(s: Spec): Data {
   return { cats: order.map((i) => d.cats[i]), series: d.series.map((x) => ({ ...x, values: order.map((i) => x.values[i]) })) }
 }
 
-/** Every number the value axis has to reach: marks, stacks and target lines. */
+/** The average of some series over every row, also the rows that are left out. Stacks average their totals. */
+function average(s: Spec, d: Data, names = d.series.map((x) => x.name)): number {
+  const used = d.series.filter((x) => names.includes(x.name))
+  const nums = isStacked(s.type) ? d.cats.flatMap((_, k) => { const row = used.flatMap((x) => x.values[k] ?? []); return row.length ? row.reduce((a, v) => a + v, 0) : [] })
+    : used.flatMap((x) => x.values.filter((v): v is number => v !== null))
+  return nums.reduce((a, v) => a + v, 0) / (nums.length || 1)
+}
+
+/** Every number the value axis has to reach: marks, stacks and target lines. `d` is what is drawn. */
 export function reach(s: Spec, d: Data): number[] {
-  const targets = (hasLines(s.type) ? s.lines : []).flatMap((x) => typedNumber(x.value) ?? [])
+  const targets = targetsOf(s)
+  // The average counts rows that are not drawn, so it can lie beyond the ones that are.
+  if (limited(s) && hasLines(s.type) && s.lines.some((x) => x.value === 'average')) {
+    const all = visible(s, dataOf(s))
+    targets.push(average(s, all), ...(isStacked(s.type) ? [] : all.series.map((x) => average(s, all, [x.name]))))
+  }
   if (s.type === 'scatter') return [...(d.series[1] ?? d.series[0])?.values ?? [], ...targets].filter((v) => v !== null)
   if (!isStacked(s.type)) return [...d.series.flatMap((x) => x.values), ...targets].filter((v) => v !== null)
   const sums = d.cats.flatMap((_, k) => [1, -1].map((sg) => d.series.reduce((a, x) => a + Math.max(0, (x.values[k] ?? 0) * sg), 0) * sg))
   return [...sums, ...targets]
+}
+
+const targetsOf = (s: Spec) => (hasLines(s.type) ? s.lines : []).flatMap((x) => typedNumber(x.value) ?? [])
+
+/** Whether an axis can and should be drawn in powers of ten. It has no place for zero or less. */
+export const canLog = (t: Spec['type']) => t === 'scatter' || t === 'line'
+const logs = (s: Spec, values: number[]) => canLog(s.type) && s.values.scale === 'log' && values.length > 0 && Math.min(...values) > 0
+/** A scatter's horizontal axis, seen as if it were the vertical one, so both follow the same rules. */
+export const sideways = (s: Spec): Spec => ({ ...s, lines: [], values: { ...s.values, min: s.labels.min, max: s.labels.max, scale: s.labels.scale, ticks: 6 } })
+/** Round numbers for an axis in powers of ten: 1, 2, 5, 10 where there is room, else only every power. */
+function logTicks([lo, hi]: number[], most: number): number[] {
+  const p = (steps: number[], every = 1) => Array.from({ length: Math.ceil(Math.log10(hi)) - Math.floor(Math.log10(lo)) + 1 }, (_, i) => Math.floor(Math.log10(lo)) + i)
+    .filter((e) => e % every === 0).flatMap((e) => steps.map((n) => +(n * 10 ** e).toPrecision(12))).filter((t) => t >= lo * 0.999 && t <= hi * 1.001)
+  return [p([1, 2, 5]), p([1, 3]), p([1]), p([1], 2), p([1], 3)].find((t) => t.length <= Math.max(2, most)) ?? [lo, hi]
 }
 
 /** The typed axis ends that can be used, and why the others cannot. An end may widen the axis but never hides data. */
@@ -119,7 +149,7 @@ export function axisEnds(s: Spec, values: number[]): { min?: number; max?: numbe
     if (!raw.trim()) return {}
     const n = typedNumber(raw)
     if (n === null) return { error: 'Type a number' }
-    const error = bad(n)
+    const error = bad(n) || (logs(s, values) && n <= 0 && 'Not used, this scale has no zero')
     return error ? { error } : { n }
   }
   const a = read(s.values.min, (n) => n > lo && `Not used, it would hide ${say(lo)}`)
@@ -131,13 +161,18 @@ export function domain(s: Spec, values: number[]): [number, number] {
   let lo = Math.min(...values), hi = Math.max(...values)
   if (!Number.isFinite(lo)) return [0, 1]
   const ends = axisEnds(s, values)
+  if (logs(s, values)) {
+    const near = (n: number, way: 1 | -1) => { const p = 10 ** Math.floor(Math.log10(n)), steps = [1, 2, 5, 10].map((k) => +(k * p).toPrecision(12)); return way > 0 ? steps.find((x) => x >= n * 0.999) ?? n : steps.findLast((x) => x <= n * 1.001) ?? n }
+    ;[lo, hi] = [ends.min ?? near(lo, -1), ends.max ?? near(hi, 1)]
+    return hi > lo ? [lo, hi] : [lo, lo * 10]
+  }
   if (isBar(s.type) || s.type.startsWith('area') || (lo > 0 && lo < hi * 0.5)) { lo = Math.min(0, lo); hi = Math.max(0, hi) }
   if (lo === hi) { if (lo > 0) lo = 0; else hi = lo < 0 ? 0 : 1 }
   ;[lo, hi] = scaleLinear().domain([lo, hi]).nice(s.values.ticks).domain()
   // A sliver on the far side of zero gets the room it needs, not a whole step.
-  const low = Math.min(...values), high = Math.max(...values)
-  if (low < 0 && high > 0 && -low < high * 0.1) lo = low
-  if (high > 0 && low < 0 && high < -low * 0.1) hi = high
+  const low = Math.min(...values), high = Math.max(...values), tight = s.type !== 'scatter'
+  if (tight && low < 0 && high > 0 && -low < high * 0.1) lo = low
+  if (tight && high > 0 && low < 0 && high < -low * 0.1) hi = high
   lo = ends.min ?? lo
   hi = ends.max ?? hi
   return hi > lo ? [lo, hi] : [lo, lo + 1]
@@ -177,8 +212,9 @@ export function render(input: Spec, o: Options = {}): string {
 
   // ---- text helpers
   const w = (t: string, size = fs, weight = 400) => measure(t, size, weight, st.font)
-  const text = (x: number, y: number, t: string, a: { turn?: boolean; size?: number; weight?: number; fill?: string; anchor?: string; halo?: boolean } = {}) =>
-    `<text x="${x.toFixed(1)}" y="${y.toFixed(1)}" font-size="${a.size ?? fs}" font-weight="${a.weight ?? 400}" fill="${esc(a.fill ?? st.muted)}" text-anchor="${a.anchor ?? 'start'}"${a.turn ? ` transform="rotate(-90 ${x.toFixed(1)} ${y.toFixed(1)})"` : ''}${a.halo ? ` stroke="${esc(st.background)}" stroke-width="4" stroke-linejoin="round" paint-order="stroke"` : ''}>${esc(t)}</text>`
+  /** `tail` is a number after a name, set apart by weight so the two never read as one. */
+  const text = (x: number, y: number, t: string, a: { turn?: boolean; size?: number; weight?: number; fill?: string; anchor?: string; halo?: boolean; tail?: string } = {}) =>
+    `<text x="${x.toFixed(1)}" y="${y.toFixed(1)}" font-size="${a.size ?? fs}" font-weight="${a.weight ?? 400}" fill="${esc(a.fill ?? st.muted)}" text-anchor="${a.anchor ?? 'start'}"${a.turn ? ` transform="rotate(-90 ${x.toFixed(1)} ${y.toFixed(1)})"` : ''}${a.halo ? ` stroke="${esc(st.background)}" stroke-width="4" stroke-linejoin="round" paint-order="stroke"` : ''}>${esc(t)}${a.tail ? `<tspan${t ? ` dx="${(fs * 0.4).toFixed(1)}"` : ''} font-weight="700">${esc(a.tail)}</tspan>` : ''}</text>`
   const wrap = (t: string, max: number, size = fs, weight = 400) => {
     const lines: string[] = []
     for (const para of t.split('\n')) {
@@ -212,23 +248,41 @@ export function render(input: Spec, o: Options = {}): string {
   // ---- frame
   const pad = thumb ? 3 : st.padding
   let L = pad, R = W - pad, T = pad, B = H - pad
+  const FOOT = B
   if (!thumb) {
     out.push(part('chart', `<rect width="${W}" height="${H}" fill="${esc(st.background)}"/>`))
+    // Prompts for empty texts stand in the margin, so the sheet is laid out exactly like the exported file.
+    let next = L
+    const prompt = (id: string, words: string, y: number, from = next) => {
+      if (!o.edit) return
+      const ww = w(words)
+      out.push(part(id, `<g data-prompt="">` + hit(from - 4, y - fs, ww + 8, fs * 1.4) + text(from, y, words) + '</g>'))
+      if (from === next) next += ww + fs * 1.4
+    }
     const block = (id: string, t: string, size: number, weight: number, fill: string, ghost: string, lh: number) => {
-      if (!t && !o.edit) return
-      const lines = wrap(t || ghost, R - L, size, weight)
-      out.push(part(id, `<g${t ? '' : ' opacity="0.45"'}>` + hit(L, T, R - L, lines.length * size * lh) +
-        lines.map((l, i) => text(L, T + size * 0.86 + i * size * lh, l, { size, weight, fill })).join('') + '</g>'))
+      if (!t) return prompt(id, ghost, Math.max(fs * 1.2, pad - fs * 0.5))
+      const lines = wrap(t, R - L, size, weight)
+      out.push(part(id, hit(L, T, R - L, lines.length * size * lh) + lines.map((l, i) => text(L, T + size * 0.86 + i * size * lh, l, { size, weight, fill })).join('')))
       T += lines.length * size * lh + size * 0.2
     }
     block('title', s.title, st.titleSize, st.titleWeight, st.text, 'Add a title', 1.16)
     block('description', s.description, fs + 1, 400, st.muted, 'Add a description', 1.4)
     const rows = all.cats.length, some = limited(s) && mk.limit < rows
-    if (s.source || some || o.edit) {
-      const t = [s.source && `Source: ${s.source}`, some && `Showing ${mk.limit} of ${rows}`].filter(Boolean).join('. ') || 'Add a source'
-      out.push(part('source', `<g${s.source || some ? '' : ' opacity="0.45"'}>` + hit(L, B - fs * 1.2, R - L, fs * 1.4) + text(L, B, clip(t, R - L), { size: fs - 1 }) + '</g>'))
+    if (o.listed) {
+      const notes = s.notes.filter((n) => n.text.trim()).map((n) => wrap(n.text, R - L)).reverse()
+      const foot = s.source || some ? fs * 1.4 + 6 : 0
+      for (const lines of notes) {
+        out.push(lines.map((l, i) => text(L, B - foot - (lines.length - 1 - i) * fs * 1.3, l, { fill: st.text })).join(''))
+        B -= lines.length * fs * 1.3 + 4
+      }
+      if (notes.length) B -= 6
+    }
+    if (s.source || some) {
+      const t = [s.source && `Source: ${s.source}`, some && `Showing ${mk.limit} of ${rows}`].filter(Boolean).join('. ')
+      out.push(part('source', hit(L, FOOT - fs * 1.2, R - L, fs * 1.4) + text(L, FOOT, clip(t, R - L), { size: fs - 1 })))
       B -= fs * 1.4 + 10
     }
+    if (!s.source) prompt('source', 'Add a source', Math.min(H - 5, FOOT + fs * 1.4), some ? L + w('Showing 0000 of 0000') + fs : L)
     T += 12
     B = Math.max(B, T + 40)
   }
@@ -255,6 +309,7 @@ export function render(input: Spec, o: Options = {}): string {
   // Drawing order and row limit are settled, so the axis only covers what is drawn.
   const dom = isShare(s.type) ? [flatVals.some((v) => v < 0) ? -100 : 0, 100] as [number, number]
     : domain(s, reach(s, { cats, series: cols.map((c) => ({ name: c.name, col: 0, values: c.v })) }))
+  const log = !thumb && logs(s, flatVals.length ? reach(s, { cats, series: cols.map((c) => ({ name: c.name, col: 0, values: c.v })) }) : [])
   const strong = (name: string) => s.highlight.includes(name)
 
   // ---- small multiples
@@ -290,7 +345,7 @@ export function render(input: Spec, o: Options = {}): string {
   else upright()
   out.push(...late)
 
-  if (!thumb) for (const n of s.notes) {
+  if (!thumb && !o.listed) for (const n of s.notes) {
     const lines = wrap(n.text || 'New note', W * 0.4, fs, 500)
     // Notes stay on the sheet, whatever their length or the size of the sheet.
     const x = Math.max(4, Math.min(n.x * W, W - 4 - Math.max(...lines.map((l) => w(l, fs, 500)))))
@@ -307,9 +362,9 @@ export function render(input: Spec, o: Options = {}): string {
 
   // ---- shared pieces
   /** As many ticks as were asked for, or fewer when their labels would touch. */
-  function ticksFor(scale: { ticks: (n: number) => number[]; (v: number): number }, count: number, across: boolean) {
+  function ticksFor(scale: { ticks: (n: number) => number[]; domain: () => number[]; base?: unknown; (v: number): number }, count: number, across: boolean) {
     for (let n = Math.max(1, count); ; n--) {
-      const ticks = scale.ticks(n), say = tickFormatter(format, ticks)
+      const ticks = scale.base ? logTicks(scale.domain(), n + 1) : scale.ticks(n), say = tickFormatter(format, ticks)
       const need = across ? Math.max(0, ...ticks.map((t) => w(say(t)))) + 12 : fs * 1.5
       if (ticks.length < 2 || Math.abs(scale(ticks[1]) - scale(ticks[0])) >= need) return { ticks, say }
       if (n > 1) continue
@@ -318,21 +373,21 @@ export function render(input: Spec, o: Options = {}): string {
     }
   }
 
-  function refValue(x: Spec['lines'][number], base: number[]) {
-    return x.value === 'average' ? base.reduce((p, q) => p + q, 0) / (base.length || 1) : typedNumber(x.value)
+  function refValue(x: Spec['lines'][number], mean: number) {
+    return x.value === 'average' ? mean : typedNumber(x.value)
   }
   function refWords(x: Spec['lines'][number], val: number, fmt: (n: number) => string) {
     const mean = x.value === 'average'
-    return [x.label || (mean ? 'Average' : 'Target'), fmt(mean && Math.abs(val) >= 0.1 ? +val.toFixed(Math.abs(val) < 10 ? 1 : 0) : val)]
+    return [x.label || (mean ? (limited(s) && mk.limit < all.cats.length ? `Average of all ${all.cats.length}` : 'Average') : 'Target'), fmt(mean && Math.abs(val) >= 0.1 ? +val.toFixed(Math.abs(val) < 10 ? 1 : 0) : val)]
   }
   function refLabel(...a: Parameters<typeof refWords>) { return refWords(...a).join(' ') }
 
   /** Targets and averages, drawn over the marks and named at their start. */
-  function refs(v: (n: number) => number, box: [number, number, number, number], across: boolean, base: number[], fmt = num, gutter = 0) {
+  function refs(v: (n: number) => number, box: [number, number, number, number], across: boolean, mean: number, fmt = num, gutter = 0) {
     if (thumb || !hasLines(s.type)) return
     const [l, t, r, b] = box
     let floor = t
-    const found = s.lines.flatMap((x) => { const val = refValue(x, base); return val === null ? [] : [{ x, val }] })
+    const found = s.lines.flatMap((x) => { const val = refValue(x, mean); return val === null ? [] : [{ x, val }] })
     // From the top down, so labels keep the order of their lines when they are pushed apart.
     for (const { x, val } of found.sort((p, q) => v(p.val) - v(q.val))) {
       const at = v(val)
@@ -357,10 +412,9 @@ export function render(input: Spec, o: Options = {}): string {
     }
   }
   /** What an average refers to: totals when stacked, the emphasized series when there is one. */
-  function averaged(): number[] {
-    if (isStacked(s.type)) return cats.map((_, k) => cols.reduce((a, c) => a + (c.v[k] ?? 0), 0))
-    const lead = byRow ? [] : cols.filter((c) => strong(c.name))
-    return (lead.length ? lead : cols).flatMap((c) => c.v.filter((x): x is number => x !== null))
+  function averaged(): number {
+    const lead = byRow || isStacked(s.type) ? [] : cols.filter((c) => strong(c.name))
+    return average(s, d, (lead.length ? lead : cols).map((c) => c.name))
   }
 
   function showNumbers() {
@@ -513,7 +567,7 @@ export function render(input: Spec, o: Options = {}): string {
 
   /** Vertical layouts: columns, lines, areas and slopes. */
   function upright() {
-    const v = scaleLinear().domain(dom).range([Math.max(T + 1, B - fs * 3), T])
+    const v = (log ? scaleLog() : scaleLinear()).domain(dom).range([Math.max(T + 1, B - fs * 3), T])
     const { ticks, say } = ticksFor(v, s.values.ticks, false)
     const slope = s.type === 'slope'
     const colsType = isBar(s.type)
@@ -545,6 +599,19 @@ export function render(input: Spec, o: Options = {}): string {
     const scaled = ts !== null && Math.min(...gaps) < Math.max(...gaps) * 0.85
     const pos = (k: number) => (colsType ? l + step * (k + 0.5) : cats.length === 1 ? (l + r) / 2
       : scaled ? l + ((r - l) * (ts[k] - ts[0])) / (ts[ts.length - 1] - ts[0]) : l + step * k)
+    /** Too many dates for a label each, so months or years are marked where they begin. */
+    const byCalendar = (span: (x: number, wide: number) => [number, number, string]) => {
+      const at = slope ? null : ts ?? (when ? order.map((i) => when[i]) : timesOf(cats))
+      if (!at || at.some((t, i) => i > 0 && t < at[i - 1])) return null
+      const place = (t: number) => {
+        if (scaled) return l + ((r - l) * (t - at[0])) / (at[at.length - 1] - at[0])
+        const k = at.findIndex((q) => q >= t)
+        return colsType || k === 0 || at[k] === t ? pos(k) : pos(k - 1) + ((pos(k) - pos(k - 1)) * (t - at[k - 1])) / (at[k] - at[k - 1])
+      }
+      return calendar(cats, at, s.labels.dates, s.format.locale)
+        .map((list) => list.map((q) => ({ x: place(q.t), text: q.text })).filter((q, i, all) => !i || q.x > all[i - 1].x).map((q) => ({ ...q, span: span(q.x, w(q.text)) })))
+        .find((list) => list.length > 1 && list.every((q, i) => !i || q.span[0] - list[i - 1].span[1] >= fs)) ?? null
+    }
     if (!thumb && s.labels.show) {
       // Edge labels turn inwards when the sheet has no room beside them, which leaves less for the rest.
       const tight = !colsType && [cats[0], cats[cats.length - 1]].some((c) => Math.min(w(c), step - 8) / 2 > pad - 4)
@@ -558,18 +625,16 @@ export function render(input: Spec, o: Options = {}): string {
       const deep = turned ? Math.max(...shown.flat().map((t) => w(t))) + fs * 0.6 : Math.max(...shown.map((x) => x.length)) * fs * 1.25
       b -= deep + 8
       if (s.labels.title && !split) b -= fs * 1.5
-      const span = (k: number): [number, number, string] => {
-        const wide = Math.max(...shown[k].map((t) => w(t, fs, strong(cats[k]) ? 700 : 400))), x = pos(k)
-        if (turned) return [x - fs / 2, x + fs / 2, 'end']
+      const spanAt = (x: number, wide: number): [number, number, string] => {
         if (x - wide / 2 < L - 2) return [x, x + wide, 'start']
         return x + wide / 2 > Math.min(W - 4, R + (split ? 8 : pad)) ? [x - wide, x, 'end'] : [x - wide / 2, x + wide / 2, 'middle']
       }
-      const spans = cats.map((_, k) => span(k))
+      const spans = cats.map((_, k): [number, number, string] => turned ? [pos(k) - fs / 2, pos(k) + fs / 2, 'end'] : spanAt(pos(k), Math.max(...shown[k].map((t) => w(t, fs, strong(cats[k]) ? 700 : 400)))))
       const keep = lines ? cats.map(() => true) : thin(spans.map(([a, z]) => [a, z]), !scaled, turned ? 2 : 10)
-      let prior = ''
-      const g = cats.map((c, k) => {
-        if (!keep[k] || (said && prior === said[k])) return ''
-        prior = said?.[k] ?? ''
+      // A short series names its first and last date instead.
+      const plan = (keep.includes(false) && cats.length > 20) || (said && new Set(said).size < said.length) ? byCalendar(spanAt) : null
+      const g = plan ? plan.map((q) => rule(q.x, b, q.x, b + 4, mix(st.muted, st.background, 0.4)) + text(q.x, b + fs * 1.45, q.text, { anchor: q.span[2] })).join('') : cats.map((c, k) => {
+        if (!keep[k] || (said && k > 0 && said[k - 1] === said[k])) return ''
         const style = { fill: strong(c) ? st.text : st.muted, weight: strong(c) ? 700 : 400, anchor: spans[k][2] }
         if (turned) return shown[k].map((t, i) => text(pos(k) + fs * 0.35 + (i - (shown[k].length - 1) / 2) * fs * 1.15, b + 8, t, { ...style, turn: true })).join('')
         return shown[k].map((t, i) => text(pos(k), b + fs * 1.45 + i * fs * 1.2, t, style)).join('')
@@ -593,7 +658,7 @@ export function render(input: Spec, o: Options = {}): string {
     const curve = { straight: curveLinear, smooth: curveMonotoneX, step: curveStep }[mk.curve]
     const acc = { up: cats.map(() => 0), down: cats.map(() => 0) }
     const ends: { c: (typeof cols)[number]; x: number; y: number }[] = []
-    const front: string[] = []
+    const front: string[] = [], edges: string[] = []
     for (const c of others) out.push(`<path d="${line<number | null>().defined((x) => x !== null).curve(curve).x((_, k) => pos(k)).y((x) => v(x!))(c.v)}" fill="none" stroke="${esc(mix(st.muted, st.background, 0.65))}" stroke-width="1"/>`)
     for (const c of cols) {
       const stacked = s.type === 'area-stacked'
@@ -613,7 +678,14 @@ export function render(input: Spec, o: Options = {}): string {
         // Below zero is stacked on its own side, so layers never cross.
         const sides = !stacked || !c.v.some((x) => x !== null && x < 0) ? [pts]
           : ([[1, 'up'], [-1, 'down']] as const).map(([sg, side]) => pts.map((p) => (p.val === null || p.val * sg >= 0 ? p : { ...p, y0: before[side][p.k], y1: before[side][p.k] })))
-        g += `<path d="${sides.map((x) => a(x)).join('')}" fill="${esc(c.color)}"${stacked ? ` stroke="${esc(st.background)}" stroke-width="${thumb ? 0.5 : 1.5}"` : ` fill-opacity="${mk.fill / 100}"`}/>`
+        g += `<path d="${sides.map((x) => a(x)).join('')}" fill="${esc(c.color)}"${stacked ? '' : ` fill-opacity="${mk.fill / 100}"`}/>`
+        if (stacked) {
+          // Layers are told apart by a line in their own colour. A line in the background colour would eat into narrow peaks.
+          const top = line<(typeof pts)[number]>().defined((p) => ok(p) && [p.k - 1, p.k, p.k + 1].some((i) => !!c.v[i])).curve(curve).x((p) => pos(p.k)).y((p) => v(p.y1!))
+          edges.push(`<path d="${sides.map((x) => top(x) ?? '').join('')}" fill="none" stroke="${esc(mix(c.color, st.text, 0.35))}" stroke-width="${thumb ? 0.5 : 1}" stroke-linejoin="round" pointer-events="none"/>`)
+          // A point with a gap on both sides has no width, so it is drawn as a thin column.
+          for (const p of pts) if (p.val && c.v[p.k - 1] == null && c.v[p.k + 1] == null) g += `<path d="M${pos(p.k)},${v(p.y0)}V${v(p.y1!)}" stroke="${esc(c.color)}" stroke-width="${thumb ? 2 : 6}"/>`
+        }
       }
       if (!stacked) {
         const p = line<(typeof pts)[number]>().defined(ok).curve(curve).x((q) => pos(q.k)).y((q) => v(q.y1!))(pts)
@@ -630,7 +702,8 @@ export function render(input: Spec, o: Options = {}): string {
       if (lastPt) ends.push({ c, x: pos(lastPt.k), y: stacked ? (v(lastPt.y0) + v(lastPt.y1!)) / 2 : v(lastPt.y1!) })
       ;(strong(c.name) ? front : out).push(part('series:' + c.name, g))
     }
-    out.push(...front)
+    // Lower layers last, so an empty layer above does not hide their edge.
+    out.push(...front, ...edges.reverse())
     refs(line0, [l, T, r, b], true, averaged())
 
     /** Push labels apart just enough to read, with a leader when one moves. */
@@ -648,7 +721,7 @@ export function render(input: Spec, o: Options = {}): string {
     /** Shortens the name when it has to, never the number. */
     const tail = (c: (typeof cols)[number], room: number) => {
       const [name, n] = endLabel(c)
-      return [s.legend === 'none' ? '' : clip(name, room - (n ? w(' ' + n, fs, 600) : 0), 600), n].filter(Boolean).join(' ')
+      return [s.legend === 'none' ? '' : clip(name, room - (n ? w(' ' + n, fs, 600) : 0), 600), n]
     }
     if (direct) {
       // More names than fit in the height: emphasized ones first, then the largest.
@@ -660,7 +733,7 @@ export function render(input: Spec, o: Options = {}): string {
         const moved = Math.abs(y - e.y) > 3
         out.push(part('series:' + e.c.name, (moved ? rule(r + 2, e.y, r + 9, y, e.c.color) : '') +
           (e.x < r - 1 ? `<line x1="${e.x + 6}" y1="${e.y}" x2="${r}" y2="${e.y}" stroke="${esc(e.c.color)}" stroke-dasharray="1 4" stroke-linecap="round"/>` : '') +
-          text(r + 12, y + fs * 0.35, tail(e.c, R - r - 10), { fill: strong(e.c.name) || !s.highlight.length ? st.text : st.muted, weight: strong(e.c.name) ? 700 : 500 })))
+          text(r + 12, y + fs * 0.35, tail(e.c, R - r - 10)[0], { tail: tail(e.c, R - r - 10)[1], fill: strong(e.c.name) || !s.highlight.length ? st.text : st.muted, weight: strong(e.c.name) ? 700 : 500 })))
       }
     }
     if (slope && !thumb) {
@@ -675,8 +748,8 @@ export function render(input: Spec, o: Options = {}): string {
     const [cx, cy] = [cols[0], cols[1] ?? cols[0]]
     const cr = mk.size ? cols.find((c) => c.name === mk.size) : undefined
     const nums = (c: typeof cx) => c.v.filter((x): x is number => x !== null)
-    const x = scaleLinear().domain(domain({ ...s, values: { ...s.values, min: '', max: '' } }, nums(cx)))
-    const y = scaleLinear().domain(dom)
+    const x = (logs(sideways(s), nums(cx)) ? scaleLog() : scaleLinear()).domain(domain(sideways(s), nums(cx)))
+    const y = (log ? scaleLog() : scaleLinear()).domain(dom)
     const fx = formatter(s, nums(cx)), fy = formatter(s, nums(cy))
     const big = cr ? Math.max(0, ...nums(cr)) || 1 : 1
     /** Area follows the value. Zero, negative and missing sizes are drawn as a small ring. */
@@ -716,7 +789,7 @@ export function render(input: Spec, o: Options = {}): string {
     if (!thumb && s.labels.show) out.push(part('labels', hit(l, b, R - l, B - b) + xs.ticks.map((t) =>
       (s.values.grid ? rule(x(t), T, x(t), b) : '') + text(Math.min(x(t), W - 4 - w(xs.say(t)) / 2), b + fs * 1.5, xs.say(t), { anchor: 'middle' })).join('') +
       text(R, b + fs * 3, clip(s.labels.title || cx.name, R - L), { anchor: 'end' })))
-    refs(y, [l, T, R, b], true, nums(cy), fy)
+    refs(y, [l, T, R, b], true, average(s, d, [cy.name]), fy)
     const taken: [number, number, number, number][] = []
     const free = (box: [number, number, number, number]) => taken.every((q) => box[2] < q[0] || box[0] > q[2] || box[3] < q[1] || box[1] > q[3])
     const pts = cats.flatMap((cat, k) => {
@@ -731,16 +804,17 @@ export function render(input: Spec, o: Options = {}): string {
     const labels: string[] = []
     // The straight line closest to all points, over the range they cover.
     if (mk.trend && pts.length > 2) {
-      const pairs = cats.flatMap((_, k) => (cx.v[k] === null || cy.v[k] === null ? [] : [[cx.v[k]!, cy.v[k]!]]))
+      // Measured on the sheet, so the line is straight and closest on either kind of scale.
+      const pairs = pts.map((p) => [p.X, p.Y])
       const mean = (i: number) => pairs.reduce((a, q) => a + q[i], 0) / pairs.length, [mx, my] = [mean(0), mean(1)]
       const varies = pairs.reduce((a, q) => a + (q[0] - mx) ** 2, 0)
       const slope = pairs.reduce((a, q) => a + (q[0] - mx) * (q[1] - my), 0) / varies
       if (varies > 0) {
-        const at = (n: number) => my + slope * (n - mx), [lo, hi] = dom
+        const at = (n: number) => my + slope * (n - mx), [lo, hi] = [T, b]
         // Stay inside the axis when the line is steep.
         const reachX = (n: number) => (slope === 0 ? n : at(n) > hi ? mx + (hi - my) / slope : at(n) < lo ? mx + (lo - my) / slope : n)
         const [a, z] = [Math.min(...pairs.map((q) => q[0])), Math.max(...pairs.map((q) => q[0]))].map(reachX)
-        out.push(part('marks', `<line x1="${x(a)}" y1="${y(at(a))}" x2="${x(z)}" y2="${y(at(z))}" stroke="${esc(st.text)}" stroke-width="${thumb ? 0.75 : 2}" stroke-linecap="round"/>`))
+        out.push(part('marks', `<line x1="${a}" y1="${at(a)}" x2="${z}" y2="${at(z)}" stroke="${esc(st.text)}" stroke-width="${thumb ? 0.75 : 2}" stroke-linecap="round"/>`))
       }
     }
     for (const p of pts) {
@@ -749,14 +823,14 @@ export function render(input: Spec, o: Options = {}): string {
       if (live) g += `<circle cx="${p.X}" cy="${p.Y}" r="${Math.max(12, p.rad)}" fill="transparent"${tipAttr(p.tip)}/>`
       out.push(part('series:' + p.cat, g))
       if (thumb || mk.numbers === 'off') continue
-      const ww = w(p.cat, fs, 500), off = p.rad + 5
-      const spots = [[p.X + off, p.Y], [p.X - off - ww, p.Y], [p.X - ww / 2, p.Y - off - fs * 0.4], [p.X - ww / 2, p.Y + off + fs * 0.5]]
-        .map(([lx, ly]) => ({ lx, ly, box: [lx, ly - fs * 0.6, lx + ww, ly + fs * 0.5] as [number, number, number, number] }))
-      const spot = spots.find(({ box }) => box[0] > l && box[2] < R && box[1] > T && box[3] < b && free(box)) ?? (strong(p.cat) ? spots[0] : null)
+      const off = p.rad + 5
+      const spots = [...new Set([p.cat, clip(p.cat, fs * 12, 500)])].flatMap((name) => { const ww = w(name, fs, 500); return [[p.X + off, p.Y], [p.X - off - ww, p.Y], [p.X - ww / 2, p.Y - off - fs * 0.4], [p.X - ww / 2, p.Y + off + fs * 0.5]]
+        .map(([lx, ly]) => ({ lx, ly, name, box: [lx, ly - fs * 0.6, lx + ww, ly + fs * 0.5] as [number, number, number, number] })) })
+      const spot = spots.find(({ box }) => box[0] > l && box[2] < R && box[1] > T - fs * 0.6 && box[3] < b + 3 && free(box)) ?? (strong(p.cat) ? spots[0] : null)
       if (spot && (strong(p.cat) || !s.highlight.length)) {
-        const { lx, ly } = spot
+        const { lx, ly, name } = spot
         taken.push(spot.box)
-        labels.push(part('series:' + p.cat, text(lx, ly + fs * 0.35, p.cat, { fill: st.text, weight: strong(p.cat) ? 700 : 400, halo: true })))
+        labels.push(part('series:' + p.cat, text(lx, ly + fs * 0.35, name, { fill: st.text, weight: strong(p.cat) ? 700 : 400, halo: true })))
       }
     }
     out.push(...labels)
@@ -797,7 +871,8 @@ export function render(input: Spec, o: Options = {}): string {
         const lines = side.length <= 5 ? wrap(`${t.cat} ${t.txt}`.trim(), room, fs, 600) : []
         const full = lines.length >= 1 && lines.length <= 3 ? lines.map((l) => clip(l, room, 600)) : [[clip(t.cat, room - w(' ' + t.txt, fs, 600), 600), t.txt].filter(Boolean).join(' ')]
         // Taller labels start further out, so none sits on the ring.
-        return { ...t, y: t.y + ((t.y - cy) / (rad + 16)) * ((full.length - 1) / 2) * lh, lines: full }
+        const cut = full.at(-1)!, split = !!t.txt && cut.endsWith(t.txt)
+        return { ...t, tail: split ? t.txt : '', y: t.y + ((t.y - cy) / (rad + 16)) * ((full.length - 1) / 2) * lh, lines: split ? [...full.slice(0, -1), cut.slice(0, -t.txt.length).trimEnd()] : full }
       })
       const apart = (i: number) => ((list[i].lines.length + list[i - 1].lines.length) / 2) * lh + 3
       for (let i = 1; i < list.length; i++) list[i].y = Math.max(list[i].y, list[i - 1].y + apart(i))
@@ -807,7 +882,7 @@ export function render(input: Spec, o: Options = {}): string {
         const dy = Math.min(Math.abs(t.y - cy), rad + 14)
         const x = cx + (right ? 1 : -1) * Math.max(Math.sqrt((rad + 16) ** 2 - dy ** 2), 6)
         out.push(part('series:' + t.cat, (Math.hypot(t.ax - x, t.ay - t.y) > 18 ? rule(t.ax, t.ay, x, t.y, st.muted) : '') +
-          t.lines.map((l, i) => text(x + (right ? 4 : -4), t.y + fs * 0.35 + (i - (t.lines.length - 1) / 2) * lh, l, { anchor: right ? 'start' : 'end', fill: st.text, weight: strong(t.cat) ? 700 : 500 })).join('')))
+          t.lines.map((l, i) => text(x + (right ? 4 : -4), t.y + fs * 0.35 + (i - (t.lines.length - 1) / 2) * lh, l, { tail: i === t.lines.length - 1 ? t.tail : '', anchor: right ? 'start' : 'end', fill: st.text, weight: strong(t.cat) ? 700 : 500 })).join('')))
       }
     }
   }

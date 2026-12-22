@@ -79,6 +79,13 @@ export function readTable(table: string[][], told: Mark | 'auto' = 'auto'): Data
 /** The numbers of a chart, read the way its table is written. */
 export const dataOf = (s: { table: string[][]; mark: Mark | 'auto' }) => readTable(s.table, s.mark)
 
+/** What to call a chart in a list. Without a title its columns tell it apart. */
+export const nameOf = (s: { title: string; table: string[][]; mark: Mark | 'auto' }) => {
+  if (s.title) return s.title
+  const names = dataOf(s).series.map((x) => x.name)
+  return names.length ? `Untitled, ${names.slice(0, 2).join(' and ')}${names.length > 2 ? ` and ${names.length - 2} more` : ''}` : 'Untitled chart'
+}
+
 /** Empty, or one of the usual ways to write "no value". */
 export const isBlank = (c: string) => /^([-–—.…]*|n\/?a|null|nan|none|#n\/a)$/i.test(c.trim())
 
@@ -181,6 +188,39 @@ export function writeDates(cats: string[], as: 'year' | 'month' | 'day' | 'full'
   const f = new Intl.DateTimeFormat(locale === 'en-US' ? 'en-GB' : locale, { ...(undated ? rest : { ...rest, ...(year && { year }) }), timeZone: 'UTC' })
   return ts.map((t) => f.format(t))
 }
+const DAY = 864e5
+/** Steps a time axis can take, from daily to a century: `[days, 0]` or `[0, months]`. */
+const STEPS: [number, number][] = [[1, 0], [7, 0], [14, 0], [0, 1], [0, 2], [0, 3], [0, 6], ...[1, 2, 5, 10, 20, 50, 100].map((y): [number, number] => [0, y * 12])]
+
+/**
+ * Ticks at the start of days, weeks, months or years, finest step first. The year is written
+ * where it changes, so it is always known without being repeated.
+ */
+export function calendar(cats: string[], ts: number[], as: 'typed' | 'year' | 'month' | 'day' | 'full', locale: string): { t: number; text: string }[][] {
+  const from = Math.min(...ts), to = Math.max(...ts), undated = !writeDates(cats, 'year', locale), quarters = cats.every((c) => /q[1-4]/i.test(c))
+  const write = (t: number, o: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat(locale === 'en-US' ? 'en-GB' : locale, { ...o, timeZone: 'UTC' }).format(t)
+  // Rows a month apart have no days to show, and rows a year apart no months.
+  const near = Math.min(...[...ts].sort((a, b) => a - b).slice(1).map((t, i, all) => t - (i ? all[i - 1] : from)))
+  return STEPS.filter(([d, m]) => (d ? d * DAY : m * 30.5 * DAY) >= near * 0.99 && !(as === 'month' && d) && !(as === 'year' && m < 12) && !(undated && m >= 12)).map(([d, m]) => {
+    const at: number[] = []
+    // 1 January 1970 was a Thursday, so weeks start four days later, on a Monday.
+    if (d) for (let t = d === 1 ? from : Math.ceil((from - 4 * DAY) / (d * DAY)) * d * DAY + 4 * DAY; t <= to; t += d * DAY) at.push(t)
+    else {
+      const a = new Date(from), start = a.getUTCFullYear() * 12 + a.getUTCMonth() + (a.getUTCDate() > 1 ? 1 : 0)
+      const month = (k: number) => Date.UTC(Math.floor(k / 12), k % 12)
+      for (let k = Math.ceil(start / m) * m; month(k) <= to; k += m) at.push(month(k))
+    }
+    let year = -1
+    return at.map((t) => {
+      const y = new Date(t).getUTCFullYear(), fresh = y !== year && !undated
+      year = y
+      if (as !== 'typed') return { t, text: write(t, { ...(as !== 'year' && { month: 'short' }), ...((as === 'day' || as === 'full') && { day: 'numeric' }), ...(as !== 'day' && !undated && { year: 'numeric' }) }) }
+      if (m >= 12) return { t, text: String(y) }
+      if (quarters && !d) return { t, text: `Q${Math.floor(new Date(t).getUTCMonth() / 3) + 1}${fresh ? ' ' + y : ''}` }
+      return { t, text: write(t, { month: 'short', ...(d && { day: 'numeric' }), ...(fresh && { year: 'numeric' }) }) }
+    })
+  })
+}
 export const isTime = (cats: string[]) => moments(cats) !== null
 
 /** When each label happened, for placing points by date. Null when the dates cannot be put in order. */
@@ -199,6 +239,14 @@ export function timesOf(cats: string[]): number[] | null {
   return new Set(ts).size === ts.length ? ts : null
 }
 
+/** Two columns so far apart in size that one axis cannot show both, such as income and age. */
+export function unlike({ series }: Pick<Data, 'series'>): [string, string] | null {
+  const mid = (x: Data['series'][number]) => { const v = x.values.filter((n) => n !== null && n !== 0).map((n) => Math.abs(n!)).sort((a, b) => a - b); return v[v.length >> 1] ?? 0 }
+  const sized = series.map((x) => ({ name: x.name, mid: mid(x) })).filter((x) => x.mid > 0).sort((a, b) => b.mid - a.mid)
+  const small = sized.at(-1)
+  return small && sized[0].mid > small.mid * 50 ? [sized[0].name, small.name] : null
+}
+
 /** Chart types that suit this data, best first. */
 export function suggestTypes(table: string[][]): ChartType[] {
   const { cats, series } = readTable(table)
@@ -208,6 +256,7 @@ export function suggestTypes(table: string[][]): ChartType[] {
     if (rows === 2) return n > 1 ? ['slope', 'dots', 'column', 'bar'] : ['column', 'bar']
     return n === 1 ? ['line', 'column', 'area', 'bar'] : positive ? ['line', 'area-stacked', 'column-stacked', 'column'] : ['line', 'column', 'bar']
   }
+  if (n > 1 && rows > 2 && unlike({ series })) return ['scatter', 'bar', 'column', 'dots']
   if (n === 1) return positive && rows <= 6 ? ['bar', 'column', 'donut'] : ['bar', 'column']
   if (n === 2) return rows >= 8 ? ['scatter', 'dots', 'bar', 'column'] : ['dots', 'bar', 'column', 'scatter']
   return positive ? ['bar-stacked', 'bar-share', 'column', 'dots'] : ['bar', 'column', 'dots']

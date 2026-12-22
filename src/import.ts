@@ -8,6 +8,13 @@ export const isTable = (t: string[][]) => t.length > 1 && t[0].length > 1
 export interface Incoming { text: string; mark: 'auto' | '.'; sheets: { name: string; text: string }[] }
 export const typed = (text: string): Incoming => ({ text, mark: 'auto', sheets: [] })
 
+/** Excel keeps 12.3% as 0.123 and the sign in the cell's format, so both are put back together. */
+function shown({ value: v, format = '', formatId = 0 }: { value: unknown; format?: string; formatId?: number }) {
+  if (typeof v !== 'number') return cell(v)
+  if (formatId === 9 || formatId === 10 || /%/.test(format)) return cell(v * 100) + '%'
+  const sign = formatId >= 5 && formatId <= 8 ? '$' : /[€$£¥]/.exec(format.replace(/\[\$-[^\]]*\]/g, '').replace('[$', '['))?.[0]
+  return (sign ?? '') + cell(v)
+}
 const cell = (v: unknown) => (v instanceof Date ? v.toISOString().slice(0, 10) : typeof v === 'number' ? String(+v.toPrecision(15)) : v === null || v === undefined ? '' : String(v))
 
 /** Older spreadsheets save CSV in the Windows encoding, which is not valid UTF-8. */
@@ -28,8 +35,8 @@ export async function readFile(file?: File): Promise<Incoming | null> {
       return typed(text)
     }
     const { default: readSheets } = await import('read-excel-file/browser')
-    const sheets = (await readSheets(file)).map(({ sheet, data }) => ({
-      name: sheet, text: Papa.unparse(data.map((r) => r.map(cell)).filter((r) => r.some(Boolean)), { delimiter: '\t' }),
+    const sheets = (await readSheets(file, { detailed: true })).map(({ sheet, cells }) => ({
+      name: sheet, text: Papa.unparse(cells.map((r) => r.map((c) => (c ? shown(c) : ''))).filter((r) => r.some(Boolean)), { delimiter: '\t' }),
     })).filter((s) => s.text.trim())
     if (!sheets.length) { toast('That file is empty'); return null }
     const usable = sheets.find((s) => { const { table } = readPaste(s.text); return isTable(table) && readTable(table, '.').series.length > 0 })

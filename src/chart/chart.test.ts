@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { runChecks } from './checks'
-import { parseText, readPaste, readTable, readUnit, suggestTypes, timesOf } from './data'
+import { nameOf, parseText, readPaste, readTable, readUnit, suggestTypes, timesOf } from './data'
 import { axisEnds, colorOf, formatter, render } from './render'
-import { newSpec, readSpec } from './themes'
+import { newSpec, readSpec, scaled, sheetScale, THEMES, wear } from './themes'
 import { toPage } from './page'
 import { TYPES, type Spec } from './types'
 
@@ -151,13 +151,13 @@ it('published pages escape data inside the script-free table and hold no remote 
 
 describe('charts tell the truth', () => {
   const chart = (type: Spec['type'], csv: string, patch: Partial<Spec> = {}) => newSpec({ type, table: parseText(csv), ...patch })
-  const words = (s: Spec) => [...render(s).matchAll(/<text[^>]*>([^<]*)</g)].map((m) => m[1])
+  const words = (s: Spec) => [...render(s).matchAll(/<t(?:ext|span)[^>]*>([^<]*)(?=<)/g)].map((m) => m[1])
   const base = newSpec()
 
   it('gives a slope no end value when the table has none', () => {
     const out = words(chart('slope', 'y,Madrid,Paris\n2020,10,12\n2024,,18'))
     expect(out).toContain('Madrid')
-    expect(out).toContain('Paris 18')
+    expect(out).toEqual(expect.arrayContaining(['Paris', '18']))
     expect(out).not.toContain('Madrid 10')
   })
   it('never lets an axis end hide data', () => {
@@ -196,7 +196,8 @@ describe('charts tell the truth', () => {
   })
   it('shortens a slope name before its number', () => {
     const out = words(chart('slope', 'y,' + 'One-off professional services and advice '.repeat(3) + ',B\n2020,1,2\n2024,654321,3'))
-    expect(out.some((t) => t.endsWith('… 654,321'))).toBe(true)
+    expect(out.some((t) => t.endsWith('…'))).toBe(true)
+    expect(out).toContain('654,321')
   })
   it('writes dates another way without making up a year', () => {
     const dated = (csv: string, dates: Spec['labels']['dates']) => words(chart('line', csv, { labels: { ...base.labels, dates } }))
@@ -219,5 +220,67 @@ describe('charts tell the truth', () => {
     const out = words(chart('column', 'p,Small,Large\na,1,100\nb,2,90', { panels: true, values: { ...base.values, axis: 'on' } }))
     expect(out).toEqual(expect.arrayContaining(['Small', 'Large']))
     expect(out.filter((t) => t === '100').length).toBeGreaterThanOrEqual(2)
+  })
+
+  const days = (n: number, value: (i: number) => number) => 'd,v\n' + Array.from({ length: n }, (_, i) => `${new Date(Date.UTC(2024, 0, 6 + i)).toISOString().slice(0, 10)},${value(i)}`).join('\n')
+  it('draws a narrow peak in a stacked area as high as it is', () => {
+    const out = render(chart('area-stacked', days(120, (i) => (i === 60 ? 100 : 20))))
+    // Nothing in the background colour may lie over the layers.
+    expect(out).not.toMatch(/<path[^>]*stroke="#ffffff"/)
+  })
+  it('draws a stacked value between two gaps', () => {
+    const s = chart('area-stacked', 'm,A\nJan,3\nFeb,\nMar,5\nApr,\nMay,2')
+    expect(render(s).match(/<path d="M[\d.]+,[\d.]+V[\d.]+" stroke/g)).toHaveLength(3)
+  })
+  it('averages every row and says so when some are left out', () => {
+    const s = chart('column', 'p,v\na,90\nb,60\nc,20\nd,10', { lines: [{ id: 'x', value: 'average', label: '' }], marks: { ...base.marks, limit: 2, sort: 'desc' } })
+    expect(words(s).join(' ')).toMatch(/Average of all 4.* 45/)
+  })
+  it('says how many rows a scatter cannot draw', () => {
+    const found = runChecks(chart('scatter', 'p,x,y\na,1,2\nb,,3\nc,4,\nd,5,6')).find((c) => c.id === 'lost')
+    expect(found).toMatchObject({ serious: true })
+    expect(found?.text).toContain('2 of 4 rows are')
+  })
+  it('marks crowded dates where months and years begin', () => {
+    const crowded = chart('line', days(170, (i) => i))
+    const labels = words(crowded).filter((t) => /^[A-Z][a-z]{2}/.test(t) && t !== 'v')
+    expect(labels).toEqual(['Feb 2024', 'Mar', 'Apr', 'May', 'Jun'])
+    const at = [...render(crowded).matchAll(/<text x="([\d.]+)"[^>]*>(Feb 2024|Mar|Apr)</g)].map((m) => +m[1])
+    // February 2024 has 29 days and March 31, so the gaps differ by exactly that much.
+    expect((at[2] - at[1]) / (at[1] - at[0])).toBeCloseTo(31 / 29, 2)
+    const years = chart('line', 'y,v\n' + Array.from({ length: 60 }, (_, i) => `${1963 + i},${i}`).join('\n'))
+    expect(words(years).filter((t) => /^(19|20)\d\d$/.test(t))).toEqual(expect.arrayContaining(['1970', '1980', '2020']))
+  })
+  it('lays the sheet out like the exported file when texts are empty', () => {
+    const s = chart('bar', 'p,v\na,1\nb,2')
+    const bars = (svg: string) => [...svg.matchAll(/<path d="([^"]+)"/g)].map((m) => m[1])
+    expect(bars(render(s, { edit: true }))).toEqual(bars(render(s)))
+  })
+  it('keeps three figures of a small value beside larger ones', () => {
+    expect(formatter(base, [0.00031, 0.0000043])(0.0000043)).toBe('0.0000043')
+  })
+  it('draws powers of ten evenly, and only when every value is above zero', () => {
+    const log = (csv: string) => chart('line', csv, { values: { ...base.values, scale: 'log' }, legend: 'none' })
+    const y = (s: Spec) => /d="M[\d.]+,([\d.]+)L[\d.]+,([\d.]+)L[\d.]+,([\d.]+)/.exec(render(s))!.slice(1).map(Number)
+    const [a, b, c] = y(log('y,v\n2020,1\n2021,100\n2022,10000'))
+    expect(a - b).toBeCloseTo(b - c, 1)
+    const withZero = log('y,v\n2020,0\n2021,100\n2022,10000')
+    expect(render(withZero)).toBe(render({ ...withZero, values: base.values }))
+    expect(runChecks(withZero).some((x) => x.id === 'log' && x.serious)).toBe(true)
+  })
+  it('suggests a scatter for columns no single axis can hold', () => {
+    const csv = 'p,Income,Life expectancy\nA,52000,81\nB,31000,77\nC,9000,70'
+    expect(suggestTypes(parseText(csv))[0]).toBe('scatter')
+    expect(runChecks(chart('bar', csv)).find((x) => x.id === 'unlike')?.text).toContain('Income is so much larger')
+  })
+  it('keeps the text size of a sheet when its theme or style changes', () => {
+    const square = { ...base, width: 1080, height: 1080 }
+    square.style = scaled(base.style, sheetScale(square) / sheetScale(base))
+    const journal = wear(square, THEMES[1].style)
+    expect(journal.textSize).toBeGreaterThan(square.style.textSize)
+    expect(wear({ ...square, style: journal }, THEMES[0].style)).toEqual(square.style)
+  })
+  it('names a chart without a title after its columns', () => {
+    expect(nameOf(chart('line', 'y,Cases,Deaths\n2020,1,2'))).toBe('Untitled, Cases and Deaths')
   })
 })
