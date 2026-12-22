@@ -837,7 +837,11 @@ export function render(input: Spec, o: Options = {}): string {
     const plot = (k: number) => Math.min((wide - gap * (k - 1)) / k, (tall / Math.ceil(n / k) - fs * 4) * 1.5)
     const across = s.across && !thumb ? Math.min(s.across, n) : horizontal ? most : Array.from({ length: most }, (_, i) => i + 1).reduce((a, k) => (plot(k) > plot(a) ? k : a))
     const down = Math.ceil(n / across), pw = (wide - gap * (across - 1)) / across, ph = (tall - (thumb ? 2 : 12) * (down - 1)) / down
-    const titles = every.map((c) => fitted(c.name, pw, 2)), head = thumb ? 0 : fs * (0.55 + 1.15 * Math.max(...titles.map((t) => t.length)))
+    const titles = every.map(c => {
+      const u = s.free && !thumb ? unitOf(s, c.name) : null
+      const unit = u && (u.prefix + u.suffix).trim()
+      return fitted(unit && !c.name.includes(unit) ? `${c.name} (${unit})` : c.name, pw, 2)
+    }), head = thumb ? 0 : fs * (0.55 + 1.15 * Math.max(...titles.map((t) => t.length)))
     every.forEach((c, i) => {
       const col = i % across, row = Math.floor(i / across)
       const x = box[0] + lab + col * (pw + gap)

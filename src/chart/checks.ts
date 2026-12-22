@@ -3,7 +3,7 @@ import { baseOf } from './maps'
 import { labelOf, mapState, matchPlaces, positions } from './places'
 import { contrast } from './color'
 import { spread } from './long'
-import { bare, dataOf, dayOrder, outlier, plainDates, skipped, unitsOf, wordColumns, inOrder, interval, isRate, isTime, daysOf, unclear, unlike, unread } from './data'
+import { mixedUnit, bare, dataOf, dayOrder, outlier, plainDates, skipped, unitsOf, wordColumns, inOrder, interval, isRate, isTime, daysOf, unclear, unlike, unread } from './data'
 import { axisEnds, colorOf, drawn, entities, reach, render, spotsOf, spotOf, totalColumn, totalRow } from './render'
 import type { Part } from './settings'
 import { canSplit, isMap, isBar, isFlat, isLine, isParts, isShare, isSingle, isStacked, SIZE, type Spec } from './types'
@@ -31,6 +31,10 @@ export function runChecks(s: Spec): Check[] {
   const out: Check[] = []
   const d = drawn(s)
   if (!d.series.length) return out
+  for (const column of d.series) {
+    const mixed = mixedUnit(s.table, column.col)
+    if (mixed) out.push({ id: 'mixed-unit', part: 'format', serious: true, text: `${column.name} mixes ${mixed}. Convert the values to one unit before comparing them.` })
+  }
   if (isMap(s.type) && mapState(baseOf(s, dataOf(s))) === 'here') {
     const spots = s.type === 'symbol-map' && positions(dataOf(s).series)
     const { missing } = matchPlaces(d.cats, s.map.base), label = labelOf(baseOf(s, dataOf(s)))
