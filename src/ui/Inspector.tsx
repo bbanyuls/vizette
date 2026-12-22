@@ -4,10 +4,10 @@ import { runChecks } from '../chart/checks'
 import { baseOf } from '../chart/maps'
 import { labelOf, mapState, matchPlaces, positions } from '../chart/places'
 import { canPlace, dataOf, isTime, sayCats } from '../chart/data'
-import { axisEnds, colorOf, drawn, entities, formatter, reach, settled, sideways, spotKey, spotOf, spotsOf, tinted, tintOf, typedNumber } from '../chart/render'
+import { plotData, axisEnds, colorOf, drawn, entities, formatter, reach, settled, sideways, spotKey, spotOf, spotsOf, tinted, tintOf, typedNumber } from '../chart/render'
 import { activeSettings, getAt, PARTS, partName, settingId, type Part } from '../chart/settings'
 import { FONTS, fitSize, newNote, scaled, sheetScale, themeOf } from '../chart/themes'
-import { hasPoints, isMap, canSplit, hasBands, hasFills, hasLines, hasOverlays, isLine, KINDS, TYPES, type ChartType, type Fill, type Note, type Overlay, type Spec } from '../chart/types'
+import { WINDOWS, hasPoints, isMap, canSplit, hasBands, hasFills, hasLines, hasOverlays, isLine, KINDS, TYPES, type ChartType, type Fill, type Note, type Overlay, type Spec } from '../chart/types'
 import { edit, isTool, jump, openPart, pick, put, styleAll, useChart, useStore, type Tool } from '../store'
 import { removeBand, removeLine, removeNote, toggleEmphasis } from './Canvas'
 import { Thumb, useMaps } from './Chart'
@@ -246,16 +246,18 @@ function Look({ spec }: { spec: Spec }) {
 
 function Series({ spec }: { spec: Spec }) {
   const picked = useStore((s) => s.picked)
-  const d = dataOf(spec)
+  const d = plotData(spec)
   const { names, byRow } = entities(spec, d), tint = byRow ? tinted(spec) : null
   const shown = [...new Set(names)].slice(0, 60)
   const one = picked?.startsWith('series:') ? picked.slice(7) : null
   const color = (n: string) => colorOf({ ...spec, highlight: [] }, d, n)
   const own = one === null ? {} : spec.series[one] ?? {}
   const bright = spec.highlight.filter((h) => names.includes(h)), quiet = (n: string) => bright.length > 0 && !bright.includes(n)
+  const source = d.series.find(x => x.name === one && x.col > 0)
+  const average = source && d.series.find(x => x.col === -1 - source.col)
   const as = own.show ?? (names.length === 1 ? 'bar' : 'number')
   return <>
-    {one === null && spec.type === 'line' && <p className="hint">Select a series below to change its color, adjust its line or draw it as columns.</p>}
+    {one === null && spec.type === 'line' && <p className="hint">Select a series below to change its color, draw columns or add a moving average.</p>}
     {one !== null && names.includes(one) && <div className="one">
       <strong>{one || 'Unnamed'}</strong>
       {!(spec.type === 'table' && as === 'number') && <div className="setting"><span>Color</span><Field label={`Color for ${one}`} control={{ kind: 'color' }} value={color(one)} onChange={(c) => put(['series', one, 'color'], c)} /></div>}
@@ -264,6 +266,10 @@ function Series({ spec }: { spec: Spec }) {
       {spec.type === 'table' && <Segment label={`Show ${one} as`} value={as} options={[{ value: 'number', label: 'Numbers' }, { value: 'bar', label: 'Bars' }, { value: 'shade', label: 'Shades' }]} onChange={(v) => put(['series', one, 'show'], v)} />}
       {spec.type === 'line' && <>
         <Segment label={`Draw ${one} as`} value={own.columns ? 'columns' : 'line'} options={[{ value: 'line', label: 'Line' }, { value: 'columns', label: 'Columns' }]} onChange={(v) => put(['series', one, 'columns'], v === 'columns')} />
+        {!spec.panels && source && <>
+          <div className="setting"><span>Moving average</span><Pick label={`Moving average for ${one}`} value={String(own.moving ?? 0)} options={[{ value: '0', label: 'Off' }, ...WINDOWS.map(n => ({ value: String(n), label: n + ' points' }))]} onChange={v => put(['series', one, 'moving'], Number(v))} /></div>
+          {!!own.moving && <p className="hint">{average?.values.some(v => v !== null) ? `Uses the last ${own.moving} values. Empty cells restart the count.` : `Needs ${own.moving} consecutive values to draw an average.`}</p>}
+        </>}
         {own.columns && <p className="hint">Columns start at zero and use a linear scale.</p>}
       </>}
       {isLine(spec.type) && spec.type !== 'area-stacked' && !(spec.type === 'line' && own.columns) && <>

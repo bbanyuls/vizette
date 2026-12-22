@@ -26,7 +26,12 @@ export function publicTable(s: Spec) {
   const project = (row: string[]) => indices.map(i => row[i] ?? '')
   const rows = s.table.slice(1).filter(row => row.some(c => c.trim()))
   const byName = new Map(data.cats.map((name, i) => [name, rows[i]]))
-  return [project(s.table[0]), ...shown.cats.map(name => project(byName.get(name)!))]
+  const derived = measures.filter(x => x.col < -1)
+  const number = new Intl.NumberFormat(s.format.locale, { maximumFractionDigits: 6, useGrouping: false })
+  return [
+    [...project(s.table[0]), ...derived.map(x => x.name)],
+    ...shown.cats.map((name, i) => [...project(byName.get(name)!), ...derived.map(x => x.values[i] === null ? '' : number.format(x.values[i]))]),
+  ]
 }
 
 /** Reader-side code: show the value under the pointer, or of the closest point on lines and scatters. */

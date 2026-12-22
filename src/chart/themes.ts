@@ -1,6 +1,6 @@
 import { readTable } from './data'
 import { MAPS, type Base } from './places'
-import { SIZE, TYPES, type Note, type Spec, type Style } from './types'
+import { WINDOWS, SIZE, TYPES, type Note, type Spec, type Style } from './types'
 
 export const FONTS = [
   { value: 'Schibsted Grotesk Variable', label: 'Schibsted Grotesk' },
@@ -116,6 +116,7 @@ export function readSpec(raw: unknown): Spec | null {
     style: { ...spec.style, logo: /^data:image\/(png|jpeg|webp);base64,[a-z0-9+/=]+$/i.test(spec.style.logo) ? spec.style.logo : '', logoRatio: Math.min(20, Math.max(0.1, spec.style.logoRatio)), palette: palette.length ? palette : spec.style.palette },
     series: isObj(raw.series) ? Object.fromEntries(Object.entries(raw.series).filter(([, v]) => isObj(v)).map(([k, v]) => [k, {
       ...(HEX.test(v.color) && { color: v.color }), ...(typeof v.width === 'number' && { width: num(v.width, 2.5) }),
+      ...(WINDOWS.includes(v.moving) && { moving: v.moving }),
       ...(v.columns === true && { columns: true }), ...(['solid', 'dashed', 'dotted'].includes(v.dash) && { dash: v.dash }), ...(v.hidden === true && { hidden: true }), ...(['number', 'bar', 'shade'].includes(v.show) && { show: v.show }),
     }])) : {},
     highlight: Array.isArray(raw.highlight) ? raw.highlight.filter((h: unknown) => typeof h === 'string') : [],

@@ -35,7 +35,10 @@ export interface Style {
   logoAt: 'bottom' | 'top'
 }
 
+export const WINDOWS = [3, 7, 14, 30]
+
 export interface SeriesStyle {
+  moving?: number
   color?: string
   width?: number
   columns?: boolean

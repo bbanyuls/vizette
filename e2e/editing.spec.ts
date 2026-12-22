@@ -391,3 +391,13 @@ test('create a map, switch to circles and reopen it', async ({editor, page}) => 
   const [file] = await Promise.all([page.waitForEvent('download'), editor.exportAs('Download SVG')])
   expect(file.suggestedFilename()).toMatch(/\.svg$/)
 })
+
+test('add a moving average to a series and undo', async ({ editor, page }) => {
+  await editor.sheet.locator('text', { hasText: /^Centre$/ }).click()
+  await editor.panel.getByLabel('Moving average for Centre').click()
+  await page.getByRole('option', { name: '7 points' }).click()
+  const average = editor.sheet.locator('[data-part="series:7-point average · Centre"] path')
+  await expect(average.first()).toBeAttached()
+  await page.keyboard.press('ControlOrMeta+z')
+  await expect(average).toHaveCount(0)
+})
