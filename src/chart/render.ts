@@ -145,6 +145,9 @@ function answerColor(st: Style, names: string[], name: string): string | null {
   const mid = (n - 1) / 2, far = Math.abs(i - mid) / mid
   return far ? mix(st.palette[i < mid ? 0 : 1], st.background, 0.6 * (1 - far)) : mix(st.muted, st.background, 0.5)
 }
+export const isMuted = (s: Spec, names: string[], name: string) =>
+  !isMap(s.type) && s.highlight.some(h => names.includes(h)) && !s.highlight.includes(name)
+
 export function colorOf(s: Spec, d: Data, name: string): string {
   // An average has the color of what it is the average of.
   const derived = s.series[name]?.color ? undefined : d.series.find((x) => x.name === name && x.col < -1), source = derived && d.series.find((x) => x.col === -1 - derived.col)
@@ -157,7 +160,7 @@ export function colorOf(s: Spec, d: Data, name: string): string {
     ?? (byRow && !(isParts(s.type) && !(s.type === 'treemap' && names.length > 8)) ? sided(s, d, name) : nth(s.style, s.type === 'table' ? 0 : names.indexOf(name)))
   // Headings already tell the columns of a table apart, so they share one color.
   // Emphasis on names this chart type does not colour is kept, but has no effect.
-  return !isMap(s.type) && s.highlight.some((h) => names.includes(h)) && !s.highlight.includes(name) ? mix(s.style.muted, s.style.background, 0.55) : base
+  return isMuted(s, names, name) ? mix(s.style.muted, s.style.background, 0.55) : base
 }
 
 export const typedNumber = (raw: string) => toNumber(raw, decimalMark([raw]))

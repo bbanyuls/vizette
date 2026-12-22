@@ -5,12 +5,12 @@ import { findings } from '../chart/findings'
 import { baseOf, markerOf, siteOf, siteState } from '../chart/maps'
 import { labelOf, positions } from '../chart/places'
 import { canPlace, dataOf, isTime, sayCats } from '../chart/data'
-import { plotData, axisEnds, colorOf, drawn, entities, formatter, reach, settled, sideways, spotKey, spotOf, spotsOf, tinted, tintOf, typedNumber } from '../chart/render'
+import { isMuted, plotData, axisEnds, colorOf, drawn, entities, formatter, reach, settled, sideways, spotKey, spotOf, spotsOf, tinted, tintOf, typedNumber } from '../chart/render'
 import { activeSettings, getAt, MARKER, PARTS, partName, settingId, type Part } from '../chart/settings'
 import { FONTS, newNote, scaled, sheetScale, sized, themeOf } from '../chart/themes'
 import { WINDOWS, hasPoints, isMap, canSplit, hasBands, hasFills, hasLines, hasOverlays, isLine, isStacked, KINDS, MARKERS, TYPES, type ChartType, type Fill, type Note, type Overlay, type Spec } from '../chart/types'
 import { edit, isTool, jump, openPart, pick, put, styleAll, useChart, useStore, type Tool } from '../store'
-import { removeBand, removeLine, removeNote, toggleEmphasis } from './Canvas'
+import { colorSeries, removeBand, removeLine, removeNote, toggleEmphasis } from './Canvas'
 import { Thumb, useMaps } from './Chart'
 import { clearSpot } from './place'
 import { ColorButton, Field, Pick, Segment } from './controls'
@@ -284,7 +284,7 @@ function Series({ spec }: { spec: Spec }) {
   const one = picked?.startsWith('series:') ? picked.slice(7) : null
   const color = (n: string) => colorOf({ ...spec, highlight: [] }, d, n)
   const own = one === null ? {} : spec.series[one] ?? {}
-  const bright = spec.highlight.filter((h) => names.includes(h)), quiet = (n: string) => bright.length > 0 && !bright.includes(n)
+  const bright = spec.highlight.filter((h) => names.includes(h)), quiet = (n: string) => isMuted(spec, names, n)
   const source = d.series.find(x => x.name === one && x.col > 0)
   const average = source && d.series.find(x => x.col === -1 - source.col)
   const as = own.show ?? (names.length === 1 ? 'bar' : 'number')
@@ -292,8 +292,8 @@ function Series({ spec }: { spec: Spec }) {
     {one === null && spec.type === 'line' && <p className="hint">Select a series below to change its color, draw columns or add a moving average.</p>}
     {one !== null && names.includes(one) && <div className="one">
       <strong>{one || 'Unnamed'}</strong>
-      {!(spec.type === 'table' && as === 'number') && <div className="setting"><span>Color</span><Field label={`Color for ${one}`} control={{ kind: 'color' }} value={color(one)} onChange={(c) => put(['series', one, 'color'], c)} /></div>}
-      {quiet(one) && <p className="hint">Drawn grey while {bright.length > 1 ? `${bright.length} others are` : `${bright[0]} is`} emphasized</p>}
+      {!(spec.type === 'table' && as === 'number') && <div className="setting"><span>Color</span><Field label={`Color for ${one}`} control={{ kind: 'color' }} value={color(one)} onChange={(c) => colorSeries(one, c)} /></div>}
+      {quiet(one) && <p className="hint">Drawn grey while {bright.length > 1 ? `${bright.length} others are` : `${bright[0]} is`} emphasized. Choosing a color will emphasize {one} too.</p>}
       <div className="setting"><span>Emphasize</span><Field label={`Emphasize ${one}`} control={{ kind: 'switch' }} value={spec.highlight.includes(one)} onChange={() => toggleEmphasis(one)} /></div>
       {spec.type === 'locator-map' && <div className="setting"><span>Marker</span><Pick label={`Marker for ${one}`} value={markerOf(spec, one, tint?.of.get(one))} options={MARKERS.map((m) => ({ value: m, label: MARKER[m] }))} onChange={(v) => put(['series', one, 'marker'], v)} /></div>}
       {spec.type === 'table' && <Segment label={`Show ${one} as`} value={as} options={[{ value: 'number', label: 'Numbers' }, { value: 'bar', label: 'Bars' }, { value: 'shade', label: 'Shades' }]} onChange={(v) => put(['series', one, 'show'], v)} />}
@@ -323,7 +323,7 @@ function Series({ spec }: { spec: Spec }) {
         return (
           <li key={n} data-on={one === n || undefined} data-off={off || undefined} >
             <div>
-              <ColorButton label={`Color for ${n}`} value={color(n)} shown={quiet(n) ? colorOf(spec, d, n) : undefined} onChange={(c) => put(['series', n, 'color'], c)} />
+              <ColorButton label={`Color for ${n}`} value={color(n)} shown={quiet(n) ? colorOf(spec, d, n) : undefined} onChange={(c) => colorSeries(n, c)} />
               <button className="name" onClick={() => pick('series:' + n)}>{n || 'Unnamed'}</button>
               <button className="icon" aria-pressed={spec.highlight.includes(n)} aria-label={`Emphasize ${n}`} title="Emphasize" onClick={() => toggleEmphasis(n)}><Highlighter /></button>
               {!byRow && <button className="icon" aria-label={off ? `Show ${n}` : `Hide ${n}`} title={off ? 'Show' : 'Hide'} onClick={() => put(['series', n, 'hidden'], !off)}>{off ? <EyeOff /> : <Eye />}</button>}

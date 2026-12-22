@@ -2,13 +2,13 @@ import { TriangleAlert } from 'lucide-react'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useMaps } from './Chart'
 import { runChecks } from '../chart/checks'
-import { render, settled, type Spots } from '../chart/render'
+import { entities, isMuted, plotData, render, settled, type Spots } from '../chart/render'
 import { together } from '../chart/tip'
 import { sparkline } from '../chart/told'
 import { runs } from '../chart/words'
 import { onColor } from '../chart/color'
 import { hasPoints, isLine, SIZE, type Note, type Spec } from '../chart/types'
-import { partName, type Part } from '../chart/settings'
+import { setAt, partName, type Part } from '../chart/settings'
 import { guided } from '../chart/guides'
 import { asOpened, edit, mark, openPart, pick, put, rewind, settle, useChart, useStore } from '../store'
 import { Inspector, togglePoint } from './Inspector'
@@ -20,6 +20,13 @@ import { toast } from './toast'
 type Box = { x: number; y: number; w: number; h: number; point?: boolean }
 const EDITABLE = ['title', 'description', 'source', 'note']
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v))
+
+// A deliberate color choice should be visible immediately and undo in one step.
+export const colorSeries = (name: string, color: string) => edit(s => {
+  const next = setAt(s, ['series', name, 'color'], color)
+  if (s.highlight.length && isMuted(s, entities(s, plotData(s)).names, name)) next.highlight = [...s.highlight, name]
+  return next
+}, 'series.' + name + '.color')
 
 export const toggleEmphasis = (name: string) => edit((s) => ({
   ...s, highlight: s.highlight.includes(name) ? s.highlight.filter((n) => n !== name) : [...s.highlight, name],
