@@ -90,7 +90,8 @@ function fit<T>(base: T, raw: unknown): T {
     const v = raw[k]
     if (isObj(d)) return [k, fit(d, v)]
     const ok = !Array.isArray(d) && typeof v === typeof d && (typeof v !== 'number' || Number.isFinite(v))
-      && (!CHOICES[k] || CHOICES[k].includes(v)) && !(typeof d === 'string' && HEX.test(d) && !HEX.test(v))
+      // Several settings share a name, such as the look of an axis line and the width of a line in a chart.
+      && (typeof v !== 'string' || !CHOICES[k] || CHOICES[k].includes(v)) && !(typeof d === 'string' && HEX.test(d) && !HEX.test(v))
     return [k, ok ? v : d]
   })) as T
 }

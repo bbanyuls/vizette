@@ -19,7 +19,7 @@ import { toast } from './toast'
 const MAP = 'State\tSample visits\nCA\t940\nTX\t620\nNY\t590\nWA\t480\nOR\t280\nAZ\t320\nFL\t520\nCO\t360\nIL\t490\nNV\t180\nUT\t260\nMA\t410\nGA\t290\nNC\t340\nVA\t430'
 const EXAMPLE = 'Month\tMadrid\tBarcelona\tValencia\nJan\t10\t14\t16\nFeb\t12\t15\t17\nMar\t16\t17\t19\nApr\t18\t19\t21\nMay\t23\t22\t24\nJun\t29\t26\t28\nJul\t33\t29\t30\nAug\t32\t29\t31\nSep\t27\t26\t28\nOct\t20\t22\t24\nNov\t14\t17\t20\nDec\t10\t14\t17'
 
-export function NewChart({ data, onData, shelf, onMade }: { data: Incoming | null; onData: (v: Incoming | null) => void; shelf: string; onMade: () => void }) {
+export function NewChart({ data, onData, shelf, onMade, onExamples }: { onExamples: () => void; data: Incoming | null; onData: (v: Incoming | null) => void; shelf: string; onMade: () => void }) {
   const text = data?.text ?? null, mark = data?.mark ?? 'auto'
   const onText = (v: string) => onData({ text: v, mark, sheets: [] })
   const file = useRef<HTMLInputElement>(null), maps = useMaps()
@@ -111,7 +111,7 @@ export function NewChart({ data, onData, shelf, onMade }: { data: Incoming | nul
                   <button className="icon" aria-label={`Delete template ${o.name}`} title="Delete template" onClick={() => { const t = templates[i]; if (removeTemplate(t.id)) { useStore.setState({ aside: () => returnTemplate(t, i) }); toast('Template deleted, ⌘Z to undo') } }}><Trash2 /></button>
                 </div>
               ))}
-              {!options.length && <div className="waiting"><ClipboardPaste /><p>Charts that suit your data appear here</p><button className="btn" onClick={() => onData(typed(EXAMPLE))}>Try an example</button><button className="btn" onClick={() => { setChoice('region-map'); onData(typed(MAP)) }}>Try a map</button></div>}
+              {!options.length && <div className="waiting"><ClipboardPaste /><p>Charts that suit your data appear here</p><button className="btn" onClick={onExamples}>Start from an example</button><button className="btn" onClick={() => onData(typed(EXAMPLE))}>Try some data</button><button className="btn" onClick={() => { setChoice('region-map'); onData(typed(MAP)) }}>Try a map</button></div>}
             </div>
           </div>
           <input ref={file} type="file" accept=".csv,.tsv,.txt,.xlsx" hidden aria-label="Data file" onChange={async (e) => { const f = e.target.files?.[0]; e.target.value = ''; const t = await readFile(f); if (t) onData(t) }} />

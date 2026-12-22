@@ -21,6 +21,7 @@ import { MakeSet, ReplaceData } from './Reuse'
 import { addMaps } from './maps'
 import { addTemplates, useTemplates } from './templates'
 import type { Spec } from '../chart/types'
+import type { Example } from '../examples'
 import { mapOfWords } from '../chart/maps'
 import { Toast, toast } from './toast'
 import { WebDialog } from './WebDialog'
@@ -39,6 +40,9 @@ export function App() {
   const [web, setWeb] = useState(false)
   const [reuse, setReuse] = useState<'replace' | 'set' | null>(null)
   const [all, setAll] = useState(false)
+  /** The examples and their window come in a file of their own. */
+  const [gallery, setGallery] = useState<{ Gallery: typeof import('./Gallery').default; list: Example[] } | null>(null)
+  const browse = () => { Promise.all([import('./Gallery'), import('../examples')]).then(([g, x]) => { setMaking(null); setGallery({ Gallery: g.default, list: x.examples() }) }, () => toast('The examples could not be loaded, try again')) }
   const [data, setData] = useState(false)
   // Beside a tall sheet the table goes to the left, so neither has to shrink.
   const tall = useStore((s) => { const c = s.charts.find((x) => x.id === s.current)!; return c.height > c.width })
@@ -110,11 +114,12 @@ export function App() {
         {data && <DataDrawer tall={tall} onClose={() => setData(false)} onReuse={setReuse} />}
       </main>
       <Strip onNew={() => start()} onAll={() => setAll(true)} />
-      {all && <Library onClose={() => setAll(false)} onNew={start} />}
-      <Palette open={search} onOpen={setSearch} onNew={() => start()} onWeb={() => setWeb(true)} onData={() => setData(true)} onAll={() => setAll(true)} onReplace={() => setReuse('replace')} onSet={() => setReuse('set')} />
+      {all && <Library onClose={() => setAll(false)} onNew={start} onExamples={browse} />}
+      {gallery && <gallery.Gallery list={gallery.list} shelf={shelf ?? here} onClose={() => { setGallery(null); setShelf(null) }} onMade={() => { setGallery(null); setShelf(null); setAll(false) }} />}
+      <Palette open={search} onOpen={setSearch} onNew={() => start()} onWeb={() => setWeb(true)} onData={() => setData(true)} onAll={() => setAll(true)} onExamples={browse} onReplace={() => setReuse('replace')} onSet={() => setReuse('set')} />
       {reuse === 'replace' && <ReplaceData onClose={() => setReuse(null)} />}
       {reuse === 'set' && <MakeSet onClose={() => setReuse(null)} onMade={() => { setReuse(null); setAll(true) }} />}
-      <NewChart data={making} onData={(v) => { setMaking(v); if (!v) setShelf(null) }} shelf={shelf ?? here} onMade={() => setAll(false)} />
+      <NewChart data={making} onData={(v) => { setMaking(v); if (!v) setShelf(null) }} shelf={shelf ?? here} onMade={() => setAll(false)} onExamples={browse} />
       <WebDialog open={web} onOpen={setWeb} />
       <Toast />
     </div>

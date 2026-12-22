@@ -4,6 +4,7 @@ import { draft } from './draft'
 import { runChecks } from './checks'
 import { render } from './render'
 import { toPage } from './page'
+import { newSpec, readSpec } from './themes'
 
 test.each([
   ['1.2 million', '850,000', 1200000, 850000, ''],
@@ -51,4 +52,11 @@ test('a different unit gets its own panel even when the measure dwarfs the other
   const s = draft([['Year', 'Visits', 'Orders', 'Growth (%)'], ['2024', '90000', '11', '10'], ['2025', '82000', '12', '9']], 'line')
   expect(s.panels).toBe(true)
   expect(s.series.Visits?.hidden).toBeFalsy()
+})
+
+test('switches and widths that share a name with a choice survive a reload', () => {
+  const base = newSpec(), s = { ...base, marks: { ...base.marks, line: 6 }, labels: { ...base.labels, line: false, show: false } }
+  const again = readSpec(JSON.parse(JSON.stringify(s)))!
+  expect([again.marks.line, again.labels.line, again.labels.show]).toEqual([6, false, false])
+  expect(readSpec({ ...s, values: { ...s.values, line: 'wavy' } })!.values.line).toBe('solid')
 })
