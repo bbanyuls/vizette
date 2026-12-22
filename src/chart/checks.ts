@@ -64,6 +64,10 @@ export function runChecks(s: Spec): Check[] {
   if (slices || s.type === 'butterfly' ? (slices ? d.series[0].values : values).some((v) => (v ?? 0) < 0) : isShare(s.type) && values.some((v) => (v ?? 0) < 0))
     out.push({ id: 'negative', part: 'marks', serious: true, text: slices || s.type === 'butterfly' ? 'Negative values are left out, this chart cannot show them.' : 'Negative values do not add up in a parts-of-a-whole chart.', fix: { label: 'Use columns', apply: as('column') } })
 
+  const turns = s.type === 'area-stacked' ? d.series.find((x) => x.values.some((v) => (v ?? 0) > 0) && x.values.some((v) => (v ?? 0) < 0)) : undefined
+  if (turns)
+    out.push({ id: 'turns', part: 'marks', serious: true, text: `${turns.name} goes above and below zero, so its layer is wrong between the dates.`, fix: { label: 'Use stacked columns', apply: as('column-stacked') } })
+
   if ((isStacked(s.type) && values.includes(null)) || (slices && d.series[0].values.includes(null)))
     out.push({ id: 'missing', part: 'marks', serious: true, text: 'Some values are missing, so the total looks smaller than it is.' })
 

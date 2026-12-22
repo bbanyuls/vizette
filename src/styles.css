@@ -73,7 +73,7 @@ kbd + kbd { margin-left: -4px; }
 .tile:hover, li[data-on] > .tile { color: var(--t1); }
 li[data-on] > .tile > span { box-shadow: 0 0 0 2px var(--accent); }
 .tile.new { flex: none; }
-.dialog.all { width: 1160px; height: calc(100vh - 96px); grid-template-rows: auto 1fr; gap: 20px; }
+.dialog.all { width: 1160px; min-height: min(560px, 100vh - 96px); max-height: calc(100vh - 96px); grid-template-rows: auto 1fr; gap: 20px; }
 .dialog.all header { display: flex; align-items: center; gap: 12px; }
 .dialog.all h2 { flex: 1; }
 .dialog.all .field { width: 240px; }
@@ -162,7 +162,8 @@ th:hover .del, tr:hover td .del, .del:focus-visible { opacity: 1; }
 .inspector > header { display: flex; align-items: center; gap: 4px; height: 48px; padding: 0 8px; flex: none; }
 .inspector h2 { flex: 1; }
 .inspector h2:first-child { padding-left: 8px; }
-.panel { flex: 1; overflow-y: auto; min-height: 0; animation: enter .2s var(--ease); scrollbar-width: thin; scrollbar-color: var(--raised) transparent; }
+/* A shadow at the lower edge while there is more to scroll to. */
+.panel { background: linear-gradient(transparent, var(--panel) 60%) 0 100% / 100% 28px no-repeat local, linear-gradient(transparent, var(--raised)) 0 100% / 100% 16px no-repeat scroll; flex: 1; overflow-y: auto; min-height: 0; animation: enter .2s var(--ease); scrollbar-width: thin; scrollbar-color: var(--raised) transparent; }
 @keyframes enter { from { opacity: 0; transform: translateY(4px); } }
 .panel > section { padding: 4px 16px 16px; }
 .panel > section + section { border-top: 1px solid var(--line); }
@@ -253,7 +254,9 @@ textarea.field { resize: vertical; display: block; }
 .one { display: grid; gap: 4px; padding-bottom: 12px; }
 .one strong { font-weight: 500; font-size: 15px; line-height: 24px; overflow-wrap: anywhere; }
 .one + h3 { padding-top: 16px; border-top: 1px solid var(--line); margin: 0 -16px !important; padding-inline: 16px; }
-.note { display: flex; gap: 4px; align-items: start; }
+.note { display: grid; gap: 8px; }
+.note > div:first-child { display: flex; gap: 4px; align-items: start; }
+.note + .note { padding-top: 12px; }
 .check { display: grid; justify-items: start; gap: 8px; padding-bottom: 16px; }
 .check p { color: var(--t2); }
 
@@ -336,6 +339,9 @@ textarea.field { resize: vertical; display: block; }
 .sizes i { border: 1px solid currentColor; border-radius: 2px; }
 .sizes [aria-pressed=true] { background: var(--raised); color: var(--t1); }
 .menu-note { padding: 8px; font-size: 12px; line-height: 16px; color: var(--t3); }
+
+/* What the arrow of a note points at. */
+.aim { position: absolute; width: 24px; height: 24px; margin: -12px; padding: 0; border: 0; background: radial-gradient(circle, #fff 2px, #2f7bf6 2.5px 6px, #fff 6.5px 7.5px, transparent 8px); border-radius: 50%; cursor: move; touch-action: none; }
 
 /* In a short window the table takes the place of the strip, so the sheet stays readable. */
 @media (max-height: 800px) { .work:not([data-tall]):has(.dock) ~ .strip { display: none; } }

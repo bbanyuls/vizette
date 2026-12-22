@@ -240,3 +240,29 @@ test('every chart type can be chosen and exported', async ({ editor, page }) => 
     expect(await editor.sheet.locator('svg').innerHTML()).not.toMatch(/NaN|undefined|Infinity/)
   }
 })
+
+test('point a note at something with an arrow', async ({ editor, page }) => {
+  await editor.openPart('Notes')
+  await page.getByRole('button', { name: 'Add a note' }).click()
+  await page.getByLabel('Note 1', { exact: true }).fill('A new lane opened')
+  await page.getByRole('switch', { name: 'Arrow', exact: true }).click()
+  const tip = page.getByRole('button', { name: /^Arrow tip/ }), from = (await tip.boundingBox())!
+  await page.mouse.move(from.x + 12, from.y + 12)
+  await page.mouse.down()
+  await page.mouse.move(from.x + 72, from.y - 28, { steps: 4 })
+  await page.mouse.up()
+  const to = (await tip.boundingBox())!
+  expect(Math.abs(to.x - from.x - 60) + Math.abs(to.y - from.y + 40)).toBeLessThan(4)
+  await expect.poll(async () => (await editor.saved())!.charts[0].notes[0].to?.bend).toBe(true)
+})
+
+test('the sheet holds still while its corner is dragged', async ({ editor, page }) => {
+  const before = (await editor.sheet.boundingBox())!, grip = (await page.locator('.grip.se').boundingBox())!
+  await page.mouse.move(grip.x + 10, grip.y + 10)
+  await page.mouse.down()
+  await page.mouse.move(grip.x - 70, grip.y - 90, { steps: 5 })
+  const held = (await editor.sheet.boundingBox())!
+  expect(Math.abs(held.y - before.y)).toBeLessThan(1)
+  expect(Math.abs(before.y + before.height - held.y - held.height - 100)).toBeLessThan(2)
+  await page.mouse.up()
+})

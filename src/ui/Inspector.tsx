@@ -4,8 +4,8 @@ import { runChecks } from '../chart/checks'
 import { dataOf } from '../chart/data'
 import { axisEnds, colorOf, drawn, entities, formatter, reach, sideways, typedNumber } from '../chart/render'
 import { activeSettings, getAt, PARTS, partName, settingId, type Part } from '../chart/settings'
-import { fitSize, scaled, sheetScale, themeOf } from '../chart/themes'
-import { hasBands, hasLines, isLine, TYPES, type Spec } from '../chart/types'
+import { fitSize, newNote, scaled, sheetScale, themeOf } from '../chart/themes'
+import { hasBands, hasLines, isLine, TYPES, type Note, type Spec } from '../chart/types'
 import { edit, jump, openPart, pick, put, styleAll, useChart, useStore } from '../store'
 import { removeBand, removeLine, removeNote, toggleEmphasis } from './Canvas'
 import { Thumb } from './Chart'
@@ -227,22 +227,36 @@ function Series({ spec }: { spec: Spec }) {
 }
 
 function Notes({ spec }: { spec: Spec }) {
+  const picked = useStore((s) => s.picked)
+  const set = (id: string, patch: Partial<Note>) => edit((s) => ({ ...s, notes: s.notes.map((x) => (x.id === id ? { ...x, ...patch } : x)) }), 'note' + id + Object.keys(patch))
   return <>
     {spec.notes.length === 0 && <p className="hint">Point out what matters, then drag the note into place</p>}
     {spec.notes.map((n, i) => (
       <div className="note" key={n.id}>
-        <textarea className="field" rows={2} aria-label={`Note ${i + 1}`} value={n.text} placeholder="New note" autoFocus={n.text === ''} onFocus={() => pick('note:' + n.id)}
-          onChange={(e) => edit((s) => ({ ...s, notes: s.notes.map((x) => (x.id === n.id ? { ...x, text: e.target.value } : x)) }), 'note' + n.id)} />
-        <button className="icon" aria-label={`Delete note ${i + 1}`} onClick={() => removeNote(n.id)}><Trash2 /></button>
+        <div>
+          <textarea className="field" rows={2} aria-label={`Note ${i + 1}`} value={n.text} placeholder="New note" autoFocus={n.text === ''} onFocus={() => pick('note:' + n.id)} onChange={(e) => set(n.id, { text: e.target.value })} />
+          <button className="icon" aria-label={`Delete note ${i + 1}`} onClick={() => removeNote(n.id)}><Trash2 /></button>
+        </div>
+        {picked === 'note:' + n.id && <>
+          <div className="setting"><span>Arrow</span><Field label="Arrow" control={{ kind: 'switch' }} value={!!n.to} onChange={(on) => set(n.id, { to: on ? { x: n.x < 0.5 ? n.x + 0.2 : n.x - 0.1, y: n.y < 0.6 ? n.y + 0.2 : n.y - 0.2, bend: true } : null })} /></div>
+          {n.to && <>
+            <p className="hint">Drag the blue dot to what the note is about</p>
+            <div className="setting"><span>Curved</span><Field label="Curved arrow" control={{ kind: 'switch' }} value={n.to.bend} onChange={(bend) => set(n.id, { to: { ...n.to!, bend } })} /></div>
+          </>}
+          <Segment label="Align note" value={n.align} options={[{ value: 'left', label: 'Left' }, { value: 'center', label: 'Center' }, { value: 'right', label: 'Right' }]} onChange={(align) => set(n.id, { align })} />
+          <div className="setting"><span>Widest line</span><Field label="Widest line" control={{ kind: 'slider', min: 10, max: 100, unit: '%' }} value={Math.round(n.wide * 100)} onChange={(v) => set(n.id, { wide: v / 100 })} /></div>
+          <div className="setting"><span>Bold</span><Field label="Bold note" control={{ kind: 'switch' }} value={n.bold} onChange={(bold) => set(n.id, { bold })} /></div>
+          <div className="setting"><span>Color</span><Field label="Note color" control={{ kind: 'color' }} value={n.color || spec.style.text} onChange={(color) => set(n.id, { color })} /></div>
+        </>}
       </div>
     ))}
     <button className="btn" onClick={addNote}><Plus />Add a note</button>
   </>
 }
 export function addNote() {
-  const id = crypto.randomUUID()
-  edit((s) => ({ ...s, notes: [...s.notes, { id, text: '', x: 0.4, y: 0.45 }] }))
-  pick('note:' + id)
+  const note = newNote()
+  edit((s) => ({ ...s, notes: [...s.notes, note] }))
+  pick('note:' + note.id)
 }
 
 function Lines({ spec }: { spec: Spec }) {

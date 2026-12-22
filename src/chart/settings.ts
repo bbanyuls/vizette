@@ -72,6 +72,7 @@ export const SETTINGS: Setting[] = [
   { part: 'marks', label: 'Size by', path: ['marks', 'size'], control: { kind: 'column' }, when: (s) => s.type === 'scatter', words: 'bubble radius' },
   { part: 'marks', label: 'Trend line', path: ['marks', 'trend'], control: { kind: 'switch' }, when: (s) => s.type === 'scatter', words: 'regression fit correlation' },
   { part: 'marks', label: 'Value labels', path: ['marks', 'numbers'], control: { kind: 'segment', options: tri }, when: (s) => s.type !== 'slope', words: 'numbers data labels' },
+  { part: 'marks', label: 'At every point', path: ['marks', 'all'], control: { kind: 'switch' }, when: (s) => (s.type === 'line' || s.type === 'area') && s.marks.numbers === 'on' && dataOf(s).series.length > 1, words: 'value labels numbers all' },
   { part: 'marks', label: 'Numbers go', path: ['marks', 'place'], control: { kind: 'segment', options: opts(['outside', 'Beside bars'], ['inside', 'Inside bars']) }, when: (s) => solid(s) && !isStacked(s.type), words: 'value labels position' },
   { part: 'marks', label: 'Color below zero apart', path: ['marks', 'split'], control: { kind: 'switch' }, when: (s) => isBar(s.type) && !isStacked(s.type) && s.type !== 'column-waterfall' && dataOf(s).series.length === 1, words: 'negative loss red positive' },
   { part: 'marks', label: 'Thickness', path: ['marks', 'thickness'], control: slider(10, 100, '%'), when: (s) => solid(s) || s.type === 'butterfly', words: 'bar width gap' },

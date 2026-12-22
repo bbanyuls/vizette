@@ -18,7 +18,7 @@ export function Themes({ spec }: { spec: Spec }) {
   const tile = (t: Theme, own = false) => (
     <div key={t.id} className="theme">
       <button onClick={() => applyTheme(t, own)} aria-pressed={now === t}>
-        <span aria-hidden style={{ background: t.style.background, color: t.style.text, fontFamily: t.style.font }}>Aa<i>{t.style.palette.slice(0, 5).map((c, i) => <b key={i} style={{ background: c }} />)}</i></span>{t.name}
+        <span aria-hidden style={{ background: t.style.background, color: t.style.text, fontFamily: `'${t.style.font}'` }}>Aa<i>{t.style.palette.slice(0, 5).map((c, i) => <b key={i} style={{ background: c }} />)}</i></span>{t.name}
       </button>
       {own && <button className="more" aria-label={`Delete theme ${t.name}`} onClick={() => removeTheme(t.id)}><Trash2 /></button>}
     </div>

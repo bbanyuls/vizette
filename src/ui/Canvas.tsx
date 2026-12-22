@@ -145,6 +145,8 @@ export function Canvas({ onData }: { onData: () => void }) {
   const first = boxes.length ? boxes.reduce((a, b) => (b.y < a.y ? b : a)) : null
   const edBox = editing && first
   const size = spec.style
+  const aimed = kind === 'note' ? spec.notes.find((n) => n.id === name) : undefined
+  const aim = (x: number, y: number, key: string) => edit((s) => ({ ...s, notes: s.notes.map((n) => (n.id === name && n.to ? { ...n, to: { ...n.to, x: clamp(x, 0, 1), y: clamp(y, 0, 1) } } : n)) }), key + name)
 
   return (
     <div className="desk" ref={area} onPointerDown={(e) => e.target === e.currentTarget && pick(null)}>
@@ -161,11 +163,17 @@ export function Canvas({ onData }: { onData: () => void }) {
             onKeyDown={(e) => { if (e.key === 'Escape' || (e.key === 'Enter' && !e.shiftKey)) { e.preventDefault(); e.stopPropagation(); if (e.key === 'Escape') rewind(undoText.current!); setEditing(null); paper.current?.focus() } }}
             style={{
               left: edBox.x - 7, top: edBox.y - 7, width: kind === 'note' ? Math.max(200, edBox.w + 40) : (spec.width - size.padding * 2) * scale + 14, height: Math.max(edBox.h, 20) + 16,
-              fontFamily: size.font, fontSize: (kind === 'title' ? size.titleSize : size.textSize + 1) * scale, fontWeight: kind === 'title' ? size.titleWeight : 400,
+              fontFamily: `'${size.font}'`, fontSize: (kind === 'title' ? size.titleSize : size.textSize + 1) * scale, fontWeight: kind === 'title' ? size.titleWeight : 400,
               lineHeight: kind === 'title' ? 1.16 : 1.4, color: size.text, background: size.background,
             }} />
         )}
         {tip && <div className="tip" style={{ left: tip.x, top: tip.y - 14 }}>{tip.text}</div>}
+        {aimed?.to && !editing && <button className="aim" aria-label="Arrow tip. Arrow keys move it" style={{ left: aimed.to.x * spec.width * scale, top: aimed.to.y * spec.height * scale }}
+          onPointerDown={(e) => { const from = aimed.to!; drag(e, (dx, dy) => aim(from.x + dx / spec.width, from.y + dy / spec.height, 'aim'), () => {}) }}
+          onKeyDown={(e) => {
+            const dir = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key], far = e.shiftKey ? 10 : 1
+            if (dir) { e.preventDefault(); aim(aimed.to!.x + (dir[0] * far) / spec.width, aimed.to!.y + (dir[1] * far) / spec.height, 'aim-key') }
+          }} />}
         <i className="grip e" onPointerDown={(e) => resize(e, 1, 0)} />
         <i className="grip s" onPointerDown={(e) => resize(e, 0, 1)} />
         <i className="grip se" onPointerDown={(e) => resize(e, 1, 1)} />
@@ -174,7 +182,7 @@ export function Canvas({ onData }: { onData: () => void }) {
         <Dimension side="height" />
       </div>}
       <span className="unseen" role="status">{picked && kind !== 'chart' ? [partName(spec, ({ note: 'notes', ref: 'refs', band: 'refs' }[kind] ?? kind) as Part), ['note', 'title', 'description', 'source'].includes(kind) ? textOf(spec, picked) || 'empty' : kind === 'series' ? name : ''].filter(Boolean).join(', ') : ''}</span>
-      <svg width="0" height="0" aria-hidden><filter id="see-blind"><feColorMatrix values="0.367 0.861 -0.228 0 0  0.280 0.673 0.047 0 0  -0.012 0.043 0.969 0 0  0 0 0 1 0" /></filter></svg>
+      <svg className="unseen" aria-hidden><filter id="see-blind"><feColorMatrix values="0.367 0.861 -0.228 0 0  0.280 0.673 0.047 0 0  -0.012 0.043 0.969 0 0  0 0 0 1 0" /></filter></svg>
       {sight !== 'normal' && <button className="btn sight" style={{ left: side - shift + (spec.width * scale) / 2 }} onClick={() => useStore.setState({ sight: 'normal' })}>{sight === 'blind' ? 'Seen as color blind' : 'Seen as grey print'}, back to normal</button>}
       {warning && sight === 'normal' && <button className="btn sight" style={{ left: side - shift + (spec.width * scale) / 2 }} onClick={() => openPart('checks')}><TriangleAlert />{warning.text}</button>}
       {room.w > 0 && <Inspector left={card} level={first && picked ? above + first.y : 16} onData={onData} />}

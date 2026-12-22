@@ -15,6 +15,7 @@ import { toast } from './toast'
 /** Names that start with what was typed come first, then other words in the name, then related words. */
 export function rank(value: string, search: string, keywords: string[] = []) {
   const typed = search.toLowerCase().replace(/colour/g, 'color').replace(/\bgray/g, 'grey').trim().split(/\s+/), name = value.toLowerCase(), words = name.split(/\s+/)
+  if (typed.length > 1 && name.startsWith(typed.join(' '))) return 1.2
   const scores = typed.map((t) => name.startsWith(t) ? 1 : words.some((w) => w.startsWith(t)) ? 0.9
     : keywords.some((k) => k.toLowerCase() === t) ? 0.8 : keywords.some((k) => k.toLowerCase().startsWith(t)) ? 0.7 : t.length > 2 && name.includes(t) ? 0.4 : 0)
   return Math.min(...scores)
@@ -70,7 +71,7 @@ export function Palette({ open, onOpen, onNew, onWeb, onData, onAll }: { open: b
           {actions.map(([label, words, fn]) => <Command.Item key={label} value={label} keywords={words.split(' ')} onSelect={run(fn)}>{label}</Command.Item>)}
         </Command.Group>
         {elsewhere.length > 0 && <Command.Group heading="In other chart types">
-          {elsewhere.map(({ x, types }) => <Command.Item key={x.label} disabled value={`${x.label} elsewhere`} keywords={wordsOf(x)}>{x.label}<small>{types.slice(0, 3).join(', ')}{types.length > 3 ? ` and ${types.length - 3} more` : ''}</small></Command.Item>)}
+          {elsewhere.map(({ x, types }) => <Command.Item key={x.label} value={`${x.label} elsewhere`} keywords={wordsOf(x)} onSelect={run(() => toast(`${x.label} is for ${types.slice(0, 3).join(', ')}${types.length > 3 ? ' and others' : ''}`))}>{x.label}<small>{types.slice(0, 3).join(', ')}{types.length > 3 ? ` and ${types.length - 3} more` : ''}</small></Command.Item>)}
         </Command.Group>}
         <Command.Group heading="Charts">
           {charts.map((c) => <Command.Item key={c.id} value={`${nameOf(c)} ${c.id}`} onSelect={run(() => openChart(c.id))}>{nameOf(c)}</Command.Item>)}

@@ -149,9 +149,9 @@ function Brand({ onNew }: { onNew: () => void }) {
   const mode = useMode((s) => s.mode)
   async function read(f?: File) {
     if (!f) return
-    let n = { read: 0, added: 0 }, looks = 0
+    let n = { read: 0, added: 0, lost: 0 }, looks = 0
     try { const raw = JSON.parse(await f.text()); looks = addThemes(raw?.themes); n = restore(raw) } catch { /* reported below */ }
-    toast(n.added ? `${n.added} ${n.added === 1 ? 'chart' : 'charts'} restored` : looks ? `${looks} ${looks === 1 ? 'theme' : 'themes'} restored` : n.read ? 'Those charts are already here' : 'That file is not a DataHandle backup')
+    toast(n.added ? `${n.added} ${n.added === 1 ? 'chart' : 'charts'} restored${n.lost ? `, ${n.lost} could not be read` : ''}` : looks ? `${looks} ${looks === 1 ? 'theme' : 'themes'} restored` : n.read ? 'Those charts are already here' : 'That file is not a DataHandle backup')
   }
   return <>
     <input ref={file} type="file" accept=".json" hidden aria-label="Backup file" onChange={(e) => { void read(e.target.files?.[0]); e.target.value = '' }} />

@@ -58,7 +58,9 @@ export function heatmap(k: Kit) {
   const lab = thumb || !s.labels.show ? 0 : Math.min(Math.max(...cats.map((c) => k.w(c))) + 12, (R - L) * 0.32)
   const cw = (R - L - lab) / cols.length, gap = cw > 14 ? 2 : 0
   if (!thumb) {
-    const heads = cols.map((c) => k.fitted(c.name, cw - 6, 3)), deep = Math.max(...heads.map((h) => h.length)), skip = Math.ceil((fs * 2.2) / cw)
+    const cut = cols.map((c) => k.fitted(c.name, cw - 6, 3)), same = new Set(cut.map(String)).size < new Set(cols.map((c) => c.name)).size
+    // Names that only differ at the end keep their end.
+    const heads = same ? cols.map((c) => { let t = c.name; while (t.length > 1 && k.w('…' + t, fs, 500) > cw - 6) t = t.slice(1); return [t === c.name ? t : '…' + t.trimStart()] }) : cut, deep = Math.max(...heads.map((h) => h.length)), skip = Math.ceil((fs * 2.2) / cw)
     cols.forEach((c, i) => { if (i % skip === 0) k.put(k.part('series:' + c.name, heads[i].map((t, j) => k.text(L + lab + cw * (i + 0.5), T + fs + (deep - heads[i].length + j) * fs * 1.15, t, { anchor: 'middle', fill: st.text, weight: s.highlight.includes(c.name) ? 700 : 500 })).join(''))) })
     T += deep * fs * 1.15 + 8
   }
@@ -108,7 +110,7 @@ export function treemap(k: Kit) {
   const total = rows.reduce((a, q) => a + q.v, 0), gap = thumb ? 0.5 : 1
   squarify(rows.map((q) => q.v), k.box).forEach(([l, t, r, b], i) => {
     const { cat, v } = rows[i], fill = k.paint(cat), ww = r - l - gap * 2, h = b - t - gap * 2
-    let g = rect(l + gap, t + gap, ww, h, fill, ` rx="${thumb ? 0 : Math.min(mk.radius, ww / 4, h / 4)}"${k.tip(`${cat}: ${k.num(v)}\n${percent(s.format.locale, v / total)} of total`)}`)
+    let g = rect(l + gap, t + gap, ww, h, fill, ` rx="${thumb ? 0 : Math.max(0, Math.min(mk.radius, ww / 4, h / 4))}"${k.tip(`${cat}: ${k.num(v)}\n${percent(s.format.locale, v / total)} of total`)}`)
     const n = mk.numbers === 'off' ? '' : mk.numbers === 'on' ? k.num(v) : percent(s.format.locale, v / total), pad = Math.min(10, ww * 0.1)
     if (!thumb && s.legend !== 'none' && ww > fs * 3 && h > fs * 1.7) {
       const most = Math.floor((h - pad) / (fs * 1.2)), lines = k.fitted(cat, ww - pad * 2, Math.max(1, Math.min(3, most - (n ? 1 : 0)))), look = { fill: onColor(fill), weight: 600 }
@@ -262,7 +264,7 @@ export function histogram(k: Kit) {
     if (s.labels.show) B -= fs * 3.1
   }
   v.range([B, T])
-  const { ticks, say } = k.ticksFor(v, s.values.ticks, false, true), whole = ticks.filter(Number.isInteger)
+  const whole = k.ticksFor(v, s.values.ticks, false, true).ticks.filter(Number.isInteger), say = (n: number) => n.toLocaleString(s.format.locale)
   const axis = !thumb && s.values.axis !== 'off'
   if (axis) L += Math.max(...whole.map((t) => k.w(say(t)))) + 10
   if (axis) k.put(k.part('values', whole.map((t) => (s.values.grid ? k.gridline(L, v(t), R, v(t)) : '') + k.text(L - 10, v(t) + fs * 0.35, say(t), { anchor: 'end' })).join('')))

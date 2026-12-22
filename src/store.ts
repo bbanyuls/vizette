@@ -108,14 +108,14 @@ export function styleAll(from: Spec) {
 }
 
 /** Add charts from a backup next to the ones already here. Returns how many were readable and how many were new. */
-export function restore(raw: unknown): { read: number; added: number } {
+export function restore(raw: unknown): { read: number; added: number; lost: number } {
   const found = ((raw as Snapshot | null)?.charts ?? [])
   const have = new Set(get().charts.map((c) => JSON.stringify({ ...c, id: '' })))
   const read = (Array.isArray(found) ? found : []).flatMap((c) => readSpec(c) ?? [])
   // Charts that are already here, unchanged, are not added a second time.
   const charts = read.filter((c) => !have.has(JSON.stringify({ ...c, id: '' }))).map((c) => ({ ...c, id: crypto.randomUUID() }))
   if (charts.length) { commit({ charts: [...charts, ...get().charts], current: charts[0].id }); set((s) => ({ picked: null, part: s.part && 'all' })) }
-  return { read: read.length, added: charts.length }
+  return { read: read.length, added: charts.length, lost: Array.isArray(found) ? found.length - read.length : 0 }
 }
 export function duplicate(id: string) {
   const c = get().charts.find((x) => x.id === id)

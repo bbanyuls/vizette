@@ -44,7 +44,18 @@ export interface RefLine { id: string; value: string; label: string }
 /** A stretch of the label axis with a shade behind it, from one label to another. */
 export interface Band { id: string; from: string; to: string; label: string }
 
-export interface Note { id: string; text: string; x: number; y: number }
+/** Words on the sheet. Places are shares of its width and height. */
+export interface Note {
+  id: string; text: string; x: number; y: number
+  /** Widest a line may be, as a share of the sheet. */
+  wide: number
+  align: 'left' | 'center' | 'right'
+  /** Empty follows the text color of the theme. */
+  color: string
+  bold: boolean
+  /** What an arrow from the note points at. */
+  to: { x: number; y: number; bend: boolean } | null
+}
 
 /** A chart is a plain JSON document. Everything drawn comes from here. */
 export interface Spec {
@@ -90,6 +101,8 @@ export interface Spec {
     split: boolean
     /** A dot where each line ends. */
     ends: boolean
+    /** Write the value at every point of a line, not only the last. */
+    all: boolean
     /** Name of the last bar of a waterfall. Empty leaves it out. */
     total: string
     /** Steps of a histogram. Zero chooses. */

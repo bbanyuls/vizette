@@ -4,7 +4,7 @@ import { facing, isWeek, nameOf, parseText, readPaste, readTable, readUnit, sugg
 import { axisEnds, colorOf, formatter, render } from './render'
 import { bins, hundred, places, squarify } from './more'
 import { contrast, onColor } from './color'
-import { newSpec, readSpec, scaled, sheetScale, THEMES, wear } from './themes'
+import { newNote, newSpec, readSpec, scaled, sheetScale, THEMES, wear } from './themes'
 import { toPage } from './page'
 import { TYPES, type Spec } from './types'
 
@@ -359,5 +359,50 @@ describe('charts tell the truth', () => {
 describe('ink on a fill', () => {
   it('reads at 4.2:1 or more on every colour of every theme', () => {
     for (const t of Object.values(THEMES)) for (const c of t.style.palette!) expect(contrast(onColor(c), c)).toBeGreaterThan(4.2)
+  })
+})
+
+describe('what the fifth review found', () => {
+  const chart = (type: Spec['type'], csv: string, patch: Partial<Spec> = {}) => newSpec({ type, table: parseText(csv), ...patch })
+  const texts = (svg: string) => [...svg.matchAll(/<text x="([\d.-]+)" y="([\d.-]+)"[^>]*>([^<]*)/g)].map((m) => ({ x: +m[1], y: +m[2], t: m[3] }))
+  it('quotes the font, because a name with a number is not valid without', () => {
+    expect(render(chart('bar', 'a,b\nx,1'))).toContain(`font-family="'Schibsted Grotesk Variable', sans-serif"`)
+  })
+  it('warns when a layer of a stacked area crosses zero', () => {
+    const found = (csv: string) => runChecks(chart('area-stacked', csv)).find((c) => c.id === 'turns')
+    expect(found('q,A,B\n2021,12,4\n2022,-8,6\n2023,9,5')?.serious).toBe(true)
+    expect(found('q,A,B\n2021,12,-4\n2022,8,-6\n2023,9,-5')).toBeUndefined()
+  })
+  it('wraps a long source instead of cutting it', () => {
+    const source = 'Ministry of Housing and Urban Affairs, National Statistics Institute, Regional Observatory of Mobility, City Council open data portal and a great many other institutions'
+    const svg = render(chart('bar', 'a,b\nx,1', { source }))
+    expect(svg).toContain('institutions')
+    expect(texts(svg).filter((t) => /Source:|institutions/.test(t.t)).length).toBe(2)
+  })
+  it('keeps column numbers off a target line', () => {
+    const svg = render(chart('column', 'a,b\nx,12.4\ny,20.1', { lines: [{ id: 'l', value: '13', label: 'Goal' }] }))
+    const line = +svg.match(/y1="([\d.]+)" x2="[\d.]+" y2="\1"[^>]*stroke-dasharray="6 4"/)![1]
+    const label = texts(svg).find((t) => t.t === '12.4')!
+    expect(line > label.y || line < label.y - 13 * 0.8).toBe(true)
+  })
+  it('says why there is nothing to draw', () => {
+    for (const t of ['donut', 'treemap', 'waffle'] as const) expect(render(chart(t, 'a,b\nx,0\ny,0'))).toContain('Nothing above zero in b')
+  })
+  it('counts rows in whole numbers', () => {
+    const svg = render(chart('histogram', 'a,b\n' + [1.5, 2.5, 2.6, 4.1].map((v, i) => `r${i},${v}`).join('\n')))
+    expect([...svg.matchAll(/text-anchor="end">([\d.]+)</g)].map((m) => m[1])).toEqual(['0', '1', '2'])
+  })
+  it('writes every point of a line when asked', () => {
+    const s = chart('line', 'y,A,B\n2020,11,50\n2021,22,60\n2022,33,70')
+    const on = render({ ...s, marks: { ...s.marks, numbers: 'on', all: true } })
+    for (const n of [11, 22, 50, 60]) expect(on).toContain(`>${n}</text>`)
+    expect(render({ ...s, marks: { ...s.marks, numbers: 'on' } })).not.toContain('>22</text>')
+  })
+  it('draws an arrow from a note, and reads notes saved before there were arrows', () => {
+    const s = chart('line', 'y,A\n2020,1\n2021,2')
+    const plain = render({ ...s, notes: [newNote({ text: 'Here' })] }), pointed = render({ ...s, notes: [newNote({ text: 'Here', to: { x: 0.8, y: 0.2, bend: true } })] })
+    expect(pointed.length).toBeGreaterThan(plain.length)
+    expect(pointed).not.toContain('NaN')
+    expect(readSpec({ ...s, notes: [{ id: 'n', text: 'Old', x: 0.1, y: 0.2 }] })!.notes[0]).toEqual({ id: 'n', text: 'Old', x: 0.1, y: 0.2, wide: 0.4, align: 'left', color: '', bold: false, to: null })
   })
 })

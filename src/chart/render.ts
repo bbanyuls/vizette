@@ -40,7 +40,8 @@ export function formatter({ format: f }: Pick<Spec, 'format'>, values: number[])
   const cap = top > 0 && top < 1 ? Math.min(12, 2 - Math.floor(Math.log10(top))) : 2
   const found = Math.max(0, ...values.map((v) => (v.toFixed(cap).replace(/\.?0+$/, '').split('.')[1] ?? '').length))
   const auto = f.decimals === 'auto', cents = found === 1 && /[€$£¥]/.test(f.prefix + f.suffix)
-  const digits = auto ? (cents ? 2 : found) : Number(f.decimals)
+  // Beside millions a decimal is noise.
+  const digits = auto ? (top >= 1e6 ? 0 : cents ? 2 : found) : Number(f.decimals)
   const usual = numbers(f, f.compact ? { notation: 'compact', maximumFractionDigits: auto ? 1 : digits } : { minimumFractionDigits: digits, maximumFractionDigits: digits })
   const tiny = numbers(f, { maximumSignificantDigits: 3 })
   // A small value keeps three figures when rounding would change it by more than 3%, unless that rounding was asked for.
@@ -295,19 +296,20 @@ export function render(input: Spec, o: Options = {}): string {
     block('title', s.title, st.titleSize, st.titleWeight, st.text, 'Add a title', 1.16)
     block('description', s.description, fs + 1, 400, st.muted, 'Add a description', 1.4)
     const rows = all.cats.length, some = limited(s) && mk.limit < rows
+    const credit = [s.source && `Source: ${s.source}`, some && `Showing ${mk.limit} of ${rows}`].filter(Boolean).join('. ')
+    const credits = credit ? wrap(credit, footRoom, fs - 1, 400, false) : [], creditH = credits.length ? fs * (1.4 + (credits.length - 1) * 1.25) : 0
     if (o.listed) {
       const notes = s.notes.filter((n) => n.text.trim()).map((n) => wrap(n.text, R - L)).reverse()
-      const foot = s.source || some ? fs * 1.4 + 6 : 0
+      const foot = creditH ? creditH + 6 : 0
       for (const lines of notes) {
         out.push(lines.map((l, i) => text(L, B - foot - (lines.length - 1 - i) * fs * 1.3, l, { fill: st.text })).join(''))
         B -= lines.length * fs * 1.3 + 4
       }
       if (notes.length) B -= 6
     }
-    if (s.source || some) {
-      const t = [s.source && `Source: ${s.source}`, some && `Showing ${mk.limit} of ${rows}`].filter(Boolean).join('. ')
-      out.push(part('source', hit(L, FOOT - fs * 1.2, R - L, fs * 1.4) + text(L, FOOT, clip(t, footRoom), { size: fs - 1 })))
-      B -= fs * 1.4 + 10
+    if (creditH) {
+      out.push(part('source', hit(L, FOOT + fs * 0.2 - creditH, footRoom, creditH) + credits.map((t, i) => text(L, FOOT - (credits.length - 1 - i) * fs * 1.25, t, { size: fs - 1 })).join('')))
+      B -= creditH + 10
     }
     if (!s.source) prompt('source', 'Add a source', Math.min(H - 5, FOOT + fs * 1.4), some ? L + w('Showing 0000 of 0000') + fs : L)
     if (high) T = Math.max(T, top + logoH)
@@ -349,6 +351,10 @@ export function render(input: Spec, o: Options = {}): string {
     cats.push(mk.total.trim()); cols[0].v.push(sum); steps.push([0, sum])
   }
   const strong = (name: string) => s.highlight.includes(name)
+  if (isParts(s.type) && !cols[0].v.some((v) => v !== null && v > 0)) {
+    if (!thumb) out.push(text((L + R) / 2, (T + B) / 2, `Nothing above zero in ${cols[0].name || 'this column'}`, { anchor: 'middle' }))
+    return close()
+  }
 
   // ---- small multiples
   const split = s.panels && canSplit(s.type) && cols.length > 1
@@ -391,21 +397,34 @@ export function render(input: Spec, o: Options = {}): string {
   out.push(...late)
 
   if (!thumb && !o.listed) for (const n of s.notes) {
-    const lines = wrap(n.text || 'New note', W * 0.4, fs, 500, false)
+    const weight = n.bold ? 700 : 500, fill = n.color || st.text
+    const lines = wrap(n.text || 'New note', W * n.wide, fs, weight, false), wide = Math.max(...lines.map((l) => w(l, fs, weight)))
     // Notes stay on the sheet, whatever their length or the size of the sheet.
-    const x = Math.max(4, Math.min(n.x * W, W - 4 - Math.max(...lines.map((l) => w(l, fs, 500)))))
+    const x = Math.max(4, Math.min(n.x * W, W - 4 - wide))
     const y = Math.max(fs, Math.min(n.y * H, H - 6 - (lines.length - 1) * fs * 1.3))
-    out.push(part('note:' + n.id, lines.map((l, i) =>
-      text(x, y + i * fs * 1.3, l, { fill: st.text, weight: 500, halo: true })).join('')))
+    if (n.to) out.push(arrow([x - 6, y - fs, x + wide + 6, y + (lines.length - 1) * fs * 1.3 + fs * 0.4], [n.to.x * W, n.to.y * H], n.to.bend, fill))
+    const at = { left: x, center: x + wide / 2, right: x + wide }[n.align], anchor = { left: 'start', center: 'middle', right: 'end' }[n.align]
+    out.push(part('note:' + n.id, lines.map((l, i) => text(at, y + i * fs * 1.3, l, { fill, weight, anchor, halo: true })).join('')))
   }
   return close()
 
   function close() {
     const label = s.alt || [s.title, s.description].filter(Boolean).join('. ') || 'Chart'
-    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" font-family="${esc(st.font)}, sans-serif" role="img" aria-label="${esc(label)}">${out.join('')}</svg>`
+    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" font-family="'${esc(st.font)}', sans-serif" role="img" aria-label="${esc(label)}">${out.join('')}</svg>`
   }
 
   // ---- shared pieces
+  /** From the side of the words that faces the point, to the point. */
+  function arrow([l, t, r, b]: number[], [x, y]: number[], bend: boolean, color: string) {
+    if (x > l && x < r && y > t && y < b) return ''
+    const mx = (l + r) / 2, my = (t + b) / 2, side = x > r ? x - r : x < l ? l - x : 0, over = y > b ? y - b : y < t ? t - y : 0
+    const [x0, y0] = side >= over ? [x > r ? r : l, my] : [mx, y > b ? b : t]
+    const len = Math.hypot(x - x0, y - y0) || 1, k = bend ? 0.22 * (x < x0 === y < y0 ? 1 : -1) : 0
+    const cx = (x0 + x) / 2 - (y - y0) * k, cy = (y0 + y) / 2 + (x - x0) * k, turn = Math.atan2(y - cy, x - cx), tip = Math.min(fs * 0.6, len / 2)
+    const wing = (d: number) => `${(x - tip * Math.cos(turn + d)).toFixed(1)},${(y - tip * Math.sin(turn + d)).toFixed(1)}`
+    const d = `M${x0.toFixed(1)},${y0.toFixed(1)}Q${cx.toFixed(1)},${cy.toFixed(1)} ${x.toFixed(1)},${y.toFixed(1)}M${wing(0.5)}L${x.toFixed(1)},${y.toFixed(1)}L${wing(-0.5)}`
+    return `<path d="${d}" fill="none" stroke="${esc(color)}" stroke-width="${(fs * 0.12).toFixed(1)}" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>`
+  }
   /** As many ticks as were asked for, or fewer when their labels would touch. */
   function ticksFor(scale: { ticks: (n: number) => number[]; domain: () => number[]; base?: unknown; (v: number): number }, count: number, across: boolean, fmt: Spec['format'] = format) {
     for (let n = Math.max(1, count); ; n--) {
@@ -478,6 +497,14 @@ export function render(input: Spec, o: Options = {}): string {
     const th = Math.min((room - gap * (n - 1)) / n, thumb ? 99 : 64)
     const used = th * n + gap * (n - 1)
     const zero = v(Math.max(dom[0], Math.min(0, dom[1])))
+    const across = thumb || !hasLines(s.type) ? [] : s.lines.flatMap((x) => { const n = refValue(x, averaged()); return n === null ? [] : [v(n)] })
+    /** Moves a stretch of text past every target line that would run through it. */
+    const clear = (lo: number, hi: number, way: number) => {
+      let by = 0
+      for (const m of [...across].sort((p, q) => (p - q) * way)) if (m > lo + by - 3 && m < hi + by + 3) by = way > 0 ? m + 5 - lo : m - 5 - hi
+      return by
+    }
+    const beyond = (x: number, sg: number, lw: number) => { const by = sg > 0 ? clear(x, x + lw, 1) : clear(x - lw, x, -1), to = x + by; return to + lw > W - 4 && sg > 0 ? x : to - lw < 4 && sg < 0 ? x : to }
     cats.forEach((cat, k) => {
       const acc = { up: 0, down: 0 }
       cols.forEach((c, j) => {
@@ -502,16 +529,19 @@ export function render(input: Spec, o: Options = {}): string {
         const tip = tipAttr(`${cat}\n${c.name}: ${num(val)}`), ball = Math.min(thumb ? 2 : mk.dot, th / 2 + 2)
         let g = stick ? `<line x1="${p0}" y1="${q + th / 2}" x2="${p1}" y2="${q + th / 2}" stroke="${esc(color)}" stroke-width="${thumb ? 1 : mk.line}"/><circle cx="${p1}" cy="${q + th / 2}" r="${ball}" fill="${esc(color)}"${tip}/>` + (thumb ? '' : hit(Math.min(p0, p1), q, Math.abs(p1 - p0), th))
           : `<path d="${path}" fill="${esc(color)}"${tip}/>`
-        if (steps && k < cats.length - 1 && !thumb) g += rule(q + th, p1, q + band, p1, mix(st.muted, st.background, 0.4))
+        if (steps && k < cats.length - 1 && !thumb) g += rule(val ? q + th : q, p1, q + band, p1, mix(st.muted, st.background, 0.4))
         if (showNumbers()) {
           const label = (steps && val > 0 && k < steps.length - (mk.total.trim() ? 1 : 0) ? '+' : '') + num(val), lw = w(label, fs, 600), mid = (p0 + p1) / 2, len = Math.abs(p1 - p0)
           const within = mk.place === 'inside' && !stacked && !stick && (horizontal ? len > lw + 16 && th > fs * 1.05 : len > fs + 10 && th > lw + 4)
-          if (within) late.push(part('series:' + name, text(horizontal ? p1 - sg * 8 : q + th / 2, horizontal ? q + th / 2 + fs * 0.35 : sg < 0 ? p1 + fs + 4 : p1 - 8, label, { anchor: !horizontal ? 'middle' : sg > 0 ? 'end' : 'start', weight: 600, fill: onColor(color) })))
+          // Where the number would start and end along the values, and how far a target line pushes it.
+          const inner = horizontal ? (sg > 0 ? [p1 - 8 - lw, p1 - 8] : [p1 + 8, p1 + 8 + lw]) : sg < 0 ? [p1 + 4, p1 + fs + 4] : [p1 - fs - 8, p1 - 8]
+          const back = within ? clear(inner[0], inner[1], -sg) : 0, dodge = Math.abs(back) + inner[1] - inner[0] + 12 < len ? back : 0
+          if (within) late.push(part('series:' + name, text(horizontal ? p1 - sg * 8 + dodge : q + th / 2, horizontal ? q + th / 2 + fs * 0.35 : (sg < 0 ? p1 + fs + 4 : p1 - 8) + dodge, label, { anchor: !horizontal ? 'middle' : sg > 0 ? 'end' : 'start', weight: 600, fill: onColor(color) })))
           else if (stacked) {
             if (horizontal ? len > lw + 10 && th > fs : len > fs + 6 && th > lw + 4)
               g += text(horizontal ? mid : q + th / 2, (horizontal ? q + th / 2 : mid) + fs * 0.35, label, { anchor: 'middle', weight: 600, fill: onColor(color) })
-          } else if (horizontal) late.push(part('series:' + name, text(p1 + sg * (stick ? ball + 6 : 7), q + th / 2 + fs * 0.35, label, { anchor: sg > 0 ? 'start' : 'end', weight: strong(name) ? 700 : 500, fill: st.text, halo: true })))
-          else if (lw <= (n > 1 ? th + gap : band) * 1.02) late.push(part('series:' + name, text(q + th / 2, sg < 0 ? p1 - 7 : p1 + fs + 4, label, { anchor: 'middle', weight: strong(name) ? 700 : 500, fill: st.text, halo: true })))
+          } else if (horizontal) late.push(part('series:' + name, text(beyond(p1 + sg * (stick ? ball + 6 : 7), sg, lw), q + th / 2 + fs * 0.35, label, { anchor: sg > 0 ? 'start' : 'end', weight: strong(name) ? 700 : 500, fill: st.text, halo: true })))
+          else if (lw <= (n > 1 ? th + gap : band) * 1.02) late.push(part('series:' + name, text(q + th / 2, steps && sg > 0 && p1 - 2 < zero && p1 + fs + 8 > zero ? p0 - 7 : sg < 0 ? p1 - 7 + clear(p1 - 7 - fs * 0.8, p1 - 7, -1) : p1 + fs + 4 + clear(p1 + 4, p1 + fs + 4, 1), label, { anchor: 'middle', weight: strong(name) ? 700 : 500, fill: st.text, halo: true })))
         }
         out.push(part('series:' + name, g))
       })
@@ -641,6 +671,7 @@ export function render(input: Spec, o: Options = {}): string {
     if (direct) r -= Math.min(Math.max(...cols.map((c) => w(endLabel(c).join(' '), fs, 700))) + 18, (R - L) * 0.35)
     if (slope && !thumb) l += Math.max(0, ...cols.map((c) => (c.v[0] === null ? 0 : w(num(c.v[0]))))) + 14
     if (colsType && showNumbers() && !isStacked(s.type)) T += fs + 6
+    else if (!thumb && mk.numbers === 'on' && (s.type === 'line' || s.type === 'area')) T += fs * 1.6
     else if (axis) T += fs * 0.5
 
     // Label axis: wrap, then turn or thin out, so labels never collide or get cut without a sign.
@@ -775,6 +806,21 @@ export function render(input: Spec, o: Options = {}): string {
     // Lower layers last, so an empty layer above does not hide their edge.
     out.push(...front, ...edges.reverse())
     refs(line0, [l, T, r, b], true, averaged())
+    if (!thumb && mk.numbers === 'on' && (s.type === 'line' || s.type === 'area') && (mk.all || !direct)) {
+      const taken: number[][] = []
+      // Emphasized series first, so theirs are kept where there is no room for all.
+      for (const c of [...cols].sort((p, q) => +strong(q.name) - +strong(p.name))) out.push(part('series:' + c.name, c.v.map((n, k) => {
+        if (n === null || (direct && k === c.v.length - 1)) return ''
+        const label = num(n), half = w(label, fs - 1, 600) / 2, x = Math.max(l + half - 4, Math.min(pos(k), W - 4 - half)), y = v(n)
+        // Under a dip, over everything else, and on the other side when that is taken.
+        const dip = (c.v[k - 1] ?? -Infinity) > n && (c.v[k + 1] ?? -Infinity) > n, over = y - fs * 0.7, under = y + fs * 1.45
+        const near = cols.flatMap((o) => (o === c || o.v[k] === null ? [] : [v(o.v[k]!)]))
+        const spot = (dip ? [under, over] : [over, under]).find((q) => q < b - 2 && !near.some((m) => m > q - fs - 1 && m < q + 3) && !taken.some((t) => x + half + 3 > t[0] && x - half - 3 < t[1] && q > t[2] - 1 && q - fs * 0.8 < t[3] + 1))
+        if (spot === undefined) return ''
+        taken.push([x - half, x + half, spot - fs * 0.8, spot])
+        return text(x, spot, label, { size: fs - 1, anchor: 'middle', weight: strong(c.name) ? 700 : 600, fill: cols.length > 1 ? mix(c.color, st.text, 0.35) : st.text, halo: true })
+      }).join('')))
+    }
 
     /** Push labels apart just enough to read, with a leader when one moves. */
     const spread = (items: { y: number }[]) => {
@@ -936,6 +982,12 @@ export function render(input: Spec, o: Options = {}): string {
     })
     if (!labelled) return
     const room = (R - L) / 2 - rad - 24, lh = fs * 1.15
+    /** To the start of the words, or to their nearest edge when the slice is above or below them. */
+    const leader = (t: { ax: number; ay: number; y: number; lines: string[] }, x: number, right: boolean) => {
+      if (right ? t.ax < x - 4 : t.ax > x + 4) return rule(t.ax, t.ay, x, t.y, st.muted)
+      const up = t.ay < t.y, edge = t.y + (up ? -1 : 1) * ((t.lines.length * lh) / 2 + 3)
+      return up ? (edge - t.ay > 6 ? rule(t.ax, t.ay, x + (right ? 8 : -8), edge, st.muted) : '') : t.ay - edge > 6 ? rule(t.ax, t.ay, x + (right ? 8 : -8), edge, st.muted) : ''
+    }
     for (const right of [true, false]) {
       const list = tags.filter((t) => t.right === right).sort((p, q) => p.y - q.y).map((t, _, side) => {
         const lines = side.length <= 5 ? wrap(`${t.cat} ${t.txt}`.trim(), room, fs, 600) : []
@@ -951,7 +1003,7 @@ export function render(input: Spec, o: Options = {}): string {
         // Follow the circle at the label's height so text hugs the ring.
         const dy = Math.min(Math.abs(t.y - cy), rad + 14)
         const x = cx + (right ? 1 : -1) * Math.max(Math.sqrt((rad + 16) ** 2 - dy ** 2), 6)
-        out.push(part('series:' + t.cat, (Math.hypot(t.ax - x, t.ay - t.y) > 18 ? rule(t.ax, t.ay, x, t.y, st.muted) : '') +
+        out.push(part('series:' + t.cat, (Math.hypot(t.ax - x, t.ay - t.y) > 18 ? leader(t, x, right) : '') +
           t.lines.map((l, i) => text(x + (right ? 4 : -4), t.y + fs * 0.35 + (i - (t.lines.length - 1) / 2) * lh, l, { tail: i === t.lines.length - 1 ? t.tail : '', anchor: right ? 'start' : 'end', fill: st.text, weight: strong(t.cat) ? 700 : 500 })).join('')))
       }
     }
