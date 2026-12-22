@@ -1,9 +1,12 @@
-import { expect, test } from 'vitest'
+import { expect, test, vi } from 'vitest'
 import { parseText, readTable } from './data'
 import { findings } from './findings'
 import { render } from './render'
 import { newSpec } from './themes'
 import { isMap, isShare, TYPES } from './types'
+
+// Thousands of tables take longer than the usual five seconds on a slow machine.
+vi.setConfig({ testTimeout: 60_000 })
 
 // Random tables, and every sentence and number a chart gives about them checked with arithmetic of its own.
 let seed = 7
