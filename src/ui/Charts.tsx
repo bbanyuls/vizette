@@ -58,7 +58,7 @@ export function AllCharts({ open: shown, onOpen }: { open: boolean; onOpen: (v: 
         <Dialog.Popup className="popup dialog all" finalFocus={focusSheet}>
           <header>
             <Dialog.Title>Your charts</Dialog.Title>
-            <input className="field" aria-label="Filter charts" placeholder="Filter by name or type" value={query} onChange={(e) => setQuery(e.target.value)} />
+            <input className="field" aria-label="Filter charts" placeholder="Filter by name or type" value={query} onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && query && found[0]) { open(found[0].id); close() } }} />
             <Dialog.Close className="icon" aria-label="Close"><X /></Dialog.Close>
           </header>
           <ul>{found.map((c) => <Tile key={c.id} spec={c} side="bottom" onOpen={close} />)}</ul>

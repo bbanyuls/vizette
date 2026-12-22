@@ -3,7 +3,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { runChecks } from '../chart/checks'
 import { render } from '../chart/render'
 import { SIZE, type Spec } from '../chart/types'
-import { PARTS, type Part } from '../chart/settings'
+import { partName, type Part } from '../chart/settings'
 import { edit, mark, openPart, pick, put, rewind, settle, useChart, useStore } from '../store'
 import { Inspector } from './Inspector'
 import { toast } from './toast'
@@ -17,6 +17,7 @@ export const toggleEmphasis = (name: string) => edit((s) => ({
 }))
 export const removeNote = (id: string) => { edit((s) => ({ ...s, notes: s.notes.filter((n) => n.id !== id) })); pick(null) }
 
+export const removeBand = (id: string) => { edit((s) => ({ ...s, bands: s.bands.filter((n) => n.id !== id) })); pick(null) }
 export const removeLine = (id: string) => { edit((s) => ({ ...s, lines: s.lines.filter((n) => n.id !== id) })); pick(null) }
 
 const textOf = (s: Spec, id: string) =>
@@ -149,6 +150,7 @@ export function Canvas({ onData }: { onData: () => void }) {
     <div className="desk" ref={area} onPointerDown={(e) => e.target === e.currentTarget && pick(null)}>
       {room.w > 0 && <div className="paper" style={{ width: spec.width * scale, height: spec.height * scale, translate: `${-shift}px ${held ? held.y - above : 0}px`, transition: held ? 'none' : undefined }}>
         <div ref={paper} className="paper-svg" data-sight={sight} tabIndex={0} role="group" aria-roledescription="chart editor" aria-label="Chart. Arrow keys pick a part, Enter changes it" onKeyDown={key} onPointerDown={down} onPointerMove={over} onPointerLeave={() => { setHover([]); setTip(null) }}
+          onClick={(e) => { const id = partAt(e.target); if (id && (e.target as Element).closest('[data-prompt]')) setEditing(id) }}
           onDoubleClick={() => EDITABLE.includes(kind) && setEditing(picked)} dangerouslySetInnerHTML={html} />
         {hover.map((b, i) => <Mark key={i} box={b} />)}
         {!editing && boxes.map((b, i) => <Mark key={i} box={b} picked />)}
@@ -171,7 +173,7 @@ export function Canvas({ onData }: { onData: () => void }) {
         <Dimension side="width" />
         <Dimension side="height" />
       </div>}
-      <span className="unseen" role="status">{picked && kind !== 'chart' ? [PARTS[({ note: 'notes', ref: 'refs' }[kind] ?? kind) as Part], ['note', 'title', 'description', 'source'].includes(kind) ? textOf(spec, picked) || 'empty' : kind === 'series' ? name : ''].filter(Boolean).join(', ') : ''}</span>
+      <span className="unseen" role="status">{picked && kind !== 'chart' ? [partName(spec, ({ note: 'notes', ref: 'refs', band: 'refs' }[kind] ?? kind) as Part), ['note', 'title', 'description', 'source'].includes(kind) ? textOf(spec, picked) || 'empty' : kind === 'series' ? name : ''].filter(Boolean).join(', ') : ''}</span>
       <svg width="0" height="0" aria-hidden><filter id="see-blind"><feColorMatrix values="0.367 0.861 -0.228 0 0  0.280 0.673 0.047 0 0  -0.012 0.043 0.969 0 0  0 0 0 1 0" /></filter></svg>
       {sight !== 'normal' && <button className="btn sight" style={{ left: side - shift + (spec.width * scale) / 2 }} onClick={() => useStore.setState({ sight: 'normal' })}>{sight === 'blind' ? 'Seen as color blind' : 'Seen as grey print'}, back to normal</button>}
       {warning && sight === 'normal' && <button className="btn sight" style={{ left: side - shift + (spec.width * scale) / 2 }} onClick={() => openPart('checks')}><TriangleAlert />{warning.text}</button>}

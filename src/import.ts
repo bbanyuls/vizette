@@ -15,7 +15,7 @@ function shown({ value: v, format = '', formatId = 0 }: { value: unknown; format
   const sign = formatId >= 5 && formatId <= 8 ? '$' : /[€$£¥]/.exec(format.replace(/\[\$-[^\]]*\]/g, '').replace('[$', '['))?.[0]
   return (sign ?? '') + cell(v)
 }
-const cell = (v: unknown) => (v instanceof Date ? v.toISOString().slice(0, 10) : typeof v === 'number' ? String(+v.toPrecision(15)) : v === null || v === undefined ? '' : String(v))
+const cell = (v: unknown) => (v instanceof Date ? v.toISOString().slice(0, 16).replace('T', ' ').replace(' 00:00', '') : typeof v === 'number' ? String(+v.toPrecision(15)) : v === null || v === undefined ? '' : String(v))
 
 /** Older spreadsheets save CSV in the Windows encoding, which is not valid UTF-8. */
 function decode(bytes: ArrayBuffer) {

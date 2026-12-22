@@ -3,13 +3,15 @@ import { Popover } from '@base-ui/react/popover'
 import { ChevronDown, Redo2, Search, Undo2, X } from 'lucide-react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { isTable, readFile, typed, type Incoming } from '../import'
-import { MAX_ROWS, nameOf, readPaste, readTable } from '../chart/data'
+import { facing, MAX_ROWS, nameOf, readPaste, readTable } from '../chart/data'
 import { copyPng, saveBackup, saveCsv, savePng, saveSvg } from '../export'
 import { add, draft, openPart, pick, redo, restore, undo, useChart, useStore } from '../store'
-import { Canvas, removeLine, removeNote } from './Canvas'
+import { Canvas, removeBand, removeLine, removeNote } from './Canvas'
 import { AllCharts, Strip } from './Charts'
 import { DataGrid, MarkPicker, SwapButton } from './DataGrid'
-import { Sizes, Themes, Types } from './Inspector'
+import { Sizes, Types } from './Inspector'
+import { Themes } from './Looks'
+import { addThemes, useMine } from './mine'
 import { toggleMode, useMode } from './mode'
 import { NewChart } from './NewChart'
 import { Palette } from './Palette'
@@ -44,15 +46,17 @@ export function App() {
         const p = useStore.getState().picked
         if (p?.startsWith('note:')) removeNote(p.slice(5))
         if (p?.startsWith('ref:')) removeLine(p.slice(4))
+        if (p?.startsWith('band:')) removeBand(p.slice(5))
       }
     }
     const paste = (e: ClipboardEvent) => {
       if (typing(e.target)) return
-      const { table, total } = readPaste(e.clipboardData?.getData('text/plain') ?? '')
-      if (!isTable(table)) return
+      const text = e.clipboardData?.getData('text/plain') ?? '', { table, total } = readPaste(text)
+      if (!isTable(table)) return text.trim() ? toast('To paste a chart, copy a table with a column of labels and one of numbers') : undefined
       if (!readTable(table).series.length) return toast('No column of numbers in what you pasted')
-      add(draft(table))
-      toast(total > MAX_ROWS ? `New chart from the first ${MAX_ROWS.toLocaleString('en-US')} of ${total.toLocaleString('en-US')} rows` : 'New chart from your clipboard')
+      const { table: ready, turned } = facing(table)
+      add(draft(ready))
+      toast(turned ? 'New chart, with the dates across the top turned to run down' : total > MAX_ROWS ? `New chart from the first ${MAX_ROWS.toLocaleString('en-US')} of ${total.toLocaleString('en-US')} rows` : 'New chart from your clipboard')
     }
     window.addEventListener('keydown', keys)
     window.addEventListener('paste', paste)
@@ -145,9 +149,9 @@ function Brand({ onNew }: { onNew: () => void }) {
   const mode = useMode((s) => s.mode)
   async function read(f?: File) {
     if (!f) return
-    let n = { read: 0, added: 0 }
-    try { n = restore(JSON.parse(await f.text())) } catch { /* reported below */ }
-    toast(n.added ? `${n.added} ${n.added === 1 ? 'chart' : 'charts'} restored` : n.read ? 'Those charts are already here' : 'That file is not a DataHandle backup')
+    let n = { read: 0, added: 0 }, looks = 0
+    try { const raw = JSON.parse(await f.text()); looks = addThemes(raw?.themes); n = restore(raw) } catch { /* reported below */ }
+    toast(n.added ? `${n.added} ${n.added === 1 ? 'chart' : 'charts'} restored` : looks ? `${looks} ${looks === 1 ? 'theme' : 'themes'} restored` : n.read ? 'Those charts are already here' : 'That file is not a DataHandle backup')
   }
   return <>
     <input ref={file} type="file" accept=".json" hidden aria-label="Backup file" onChange={(e) => { void read(e.target.files?.[0]); e.target.value = '' }} />
@@ -156,7 +160,7 @@ function Brand({ onNew }: { onNew: () => void }) {
       <Menu.Portal><Menu.Positioner className="layer" sideOffset={8} align="start"><Menu.Popup className="popup menu">
         <Menu.Item className="menu-item" onClick={onNew}>New chart</Menu.Item>
         <Menu.Separator className="menu-line" />
-        <Menu.Item className="menu-item" onClick={() => saveBackup(useStore.getState().charts)}>Download a backup</Menu.Item>
+        <Menu.Item className="menu-item" onClick={() => saveBackup(useStore.getState().charts, useMine.getState().themes)}>Download a backup</Menu.Item>
         <Menu.Item className="menu-item" onClick={() => file.current?.click()}>Restore a backup</Menu.Item>
         <Menu.Separator className="menu-line" />
         <Menu.Item className="menu-item" onClick={toggleMode}>{mode === 'dark' ? 'Light interface' : 'Dark interface'}</Menu.Item>

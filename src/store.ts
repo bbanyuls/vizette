@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import { decimalMark, readUnit, suggestTypes } from './chart/data'
+import { decimalMark, isWeek, readTable, readUnit, suggestTypes } from './chart/data'
 import { setAt, type Part } from './chart/settings'
 import { newSpec, readSpec, scaled, sheetScale } from './chart/themes'
 import type { ChartType, Spec, Style } from './chart/types'
@@ -96,7 +96,7 @@ export function add(spec: Spec) {
 /** A new chart ready to look at, before it is added to the list. */
 export function draft(table: string[][], type: ChartType = suggestTypes(table)[0], mark: Spec['mark'] = 'auto'): Spec {
   const spec = newSpec({ table, type, mark })
-  if (type === 'bar') spec.marks.sort = 'desc'
+  if ((type === 'bar' || type === 'bar-lollipop') && !isWeek(readTable(table).cats)) spec.marks.sort = 'desc'
   Object.assign(spec.format, readUnit(table))
   // Show numbers the way the pasted data writes them.
   if (mark === 'auto' && decimalMark(table.slice(1).flatMap((r) => r.slice(1))) === ',') spec.format.locale = 'es-ES'
@@ -136,7 +136,7 @@ export function remove(id: string) {
 export function pick(id: string | null) {
   if (!id || id === 'chart') return set((s) => ({ picked: null, part: s.part && 'all' }))
   const kind = id.split(':')[0]
-  set({ picked: id, part: ({ note: 'notes', ref: 'refs' }[kind] ?? kind) as Part })
+  set({ picked: id, part: ({ note: 'notes', ref: 'refs', band: 'refs' }[kind] ?? kind) as Part })
 }
 export const openPart = (part: View) => set({ part, picked: null })
 export function jump(part: Part, settingId: string) {

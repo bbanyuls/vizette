@@ -1,7 +1,7 @@
 import { Dialog } from '@base-ui/react/dialog'
 import { ClipboardPaste } from 'lucide-react'
 import { useDeferredValue, useMemo, useRef, useState } from 'react'
-import { MAX_ROWS, readPaste, readTable, suggestTypes } from '../chart/data'
+import { facing, MAX_ROWS, readPaste, readTable, suggestTypes } from '../chart/data'
 import { render } from '../chart/render'
 import { TYPES, type ChartType } from '../chart/types'
 import { isTable, readFile, typed, type Incoming } from '../import'
@@ -16,9 +16,9 @@ export function NewChart({ data, onData }: { data: Incoming | null; onData: (v: 
   const file = useRef<HTMLInputElement>(null)
   const [choice, setChoice] = useState<ChartType | null>(null)
   const settled = useDeferredValue(text ?? '')
-  const { table, total, named, ready } = useMemo(() => {
-    const read = readPaste(settled)
-    return { ...read, ready: isTable(read.table) && readTable(read.table, mark).series.length > 0 }
+  const { table, total, named, ready, turned } = useMemo(() => {
+    const read = readPaste(settled), ready = isTable(read.table) && readTable(read.table, mark).series.length > 0
+    return { ...read, ready, turned: false, ...(ready && facing(read.table)) }
   }, [settled, mark])
   const options = useMemo(() => (ready ? suggestTypes(table).map((type) => {
     const spec = draft(table, type, mark)
@@ -41,7 +41,7 @@ export function NewChart({ data, onData }: { data: Incoming | null; onData: (v: 
                 onChange={(n) => onData({ ...data, text: data.sheets.find((x) => x.name === n)!.text })} />}
               <textarea className="field data" aria-label="Your data" value={text ?? ''} spellCheck={false} placeholder="Paste cells from Excel or Google Sheets" onChange={(e) => onText(e.target.value)} />
               <p className="hint" role="status">{!settled.trim() ? 'Or drop a CSV or Excel file here' : !ready ? 'Needs a column of labels and a column of numbers'
-                : total > MAX_ROWS ? `Using the first ${MAX_ROWS.toLocaleString('en-US')} of ${total.toLocaleString('en-US')} rows` : `${total} ${total === 1 ? 'row' : 'rows'}, ${table[0].length - 1} ${table[0].length === 2 ? 'column' : 'columns'}${named ? '. No names in the first row, so some were added' : ''}`}</p>
+                : total > MAX_ROWS ? `Using the first ${MAX_ROWS.toLocaleString('en-US')} of ${total.toLocaleString('en-US')} rows` : `${total} ${total === 1 ? 'row' : 'rows'}, ${table[0].length - 1} ${table[0].length === 2 ? 'column' : 'columns'}${turned ? '. The dates across the top now run down' : ''}${named ? '. No names in the first row, so some were added' : ''}`}</p>
             </div>
             <div className="options" role="group" aria-label="Charts that suit your data">
               {options.map((o) => (

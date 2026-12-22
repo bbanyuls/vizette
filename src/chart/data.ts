@@ -151,7 +151,13 @@ const NO_YEAR = 2001
 
 /** A label as a moment, or null when it is not a date. `dayFirst` settles 3/4/2025. */
 function moment(label: string, dayFirst: boolean): number | null {
-  const c = label.trim().toLowerCase()
+  const whole = label.trim().toLowerCase()
+  const time = /^(.*\d)(?:t|,?\s+)([01]?\d|2[0-3]):([0-5]\d)(?::([0-5]\d)(?:\.\d+)?)?(?:z|\s*utc)?$/.exec(whole)
+  if (time) {
+    const day = moment(time[1], dayFirst)
+    return day === null ? null : day + (+time[2] * 3600 + +time[3] * 60 + +(time[4] ?? 0)) * 1000
+  }
+  const c = whole
   const year = (y?: string) => (!y ? NO_YEAR : y.length === 2 ? 2000 + +y - (+y > 60 ? 100 : 0) : +y)
   const at = (y: number, m: number, d = 1) => {
     const t = new Date(Date.UTC(y, m, d))
@@ -189,8 +195,8 @@ export function writeDates(cats: string[], as: 'year' | 'month' | 'day' | 'full'
   return ts.map((t) => f.format(t))
 }
 const DAY = 864e5
-/** Steps a time axis can take, from daily to a century: `[days, 0]` or `[0, months]`. */
-const STEPS: [number, number][] = [[1, 0], [7, 0], [14, 0], [0, 1], [0, 2], [0, 3], [0, 6], ...[1, 2, 5, 10, 20, 50, 100].map((y): [number, number] => [0, y * 12])]
+/** Steps a time axis can take, from a quarter of an hour to a century: `[days, 0]` or `[0, months]`. */
+const STEPS: [number, number][] = [...[1 / 96, 1 / 24, 1 / 8, 1 / 4, 1 / 2].map((d): [number, number] => [d, 0]), [1, 0], [7, 0], [14, 0], [0, 1], [0, 2], [0, 3], [0, 6], ...[1, 2, 5, 10, 20, 50, 100].map((y): [number, number] => [0, y * 12])]
 
 /**
  * Ticks at the start of days, weeks, months or years, finest step first. The year is written
@@ -204,16 +210,22 @@ export function calendar(cats: string[], ts: number[], as: 'typed' | 'year' | 'm
   return STEPS.filter(([d, m]) => (d ? d * DAY : m * 30.5 * DAY) >= near * 0.99 && !(as === 'month' && d) && !(as === 'year' && m < 12) && !(undated && m >= 12)).map(([d, m]) => {
     const at: number[] = []
     // 1 January 1970 was a Thursday, so weeks start four days later, on a Monday.
-    if (d) for (let t = d === 1 ? from : Math.ceil((from - 4 * DAY) / (d * DAY)) * d * DAY + 4 * DAY; t <= to; t += d * DAY) at.push(t)
+    if (d) { const step = Math.round(d * DAY); for (let t = Math.ceil((from - 4 * DAY) / step) * step + 4 * DAY; t <= to && at.length < 400; t += step) at.push(t) }
     else {
       const a = new Date(from), start = a.getUTCFullYear() * 12 + a.getUTCMonth() + (a.getUTCDate() > 1 ? 1 : 0)
       const month = (k: number) => Date.UTC(Math.floor(k / 12), k % 12)
       for (let k = Math.ceil(start / m) * m; month(k) <= to; k += m) at.push(month(k))
     }
-    let year = -1
+    let year = -1, day = -1
     return at.map((t) => {
-      const y = new Date(t).getUTCFullYear(), fresh = y !== year && !undated
+      const y = new Date(t).getUTCFullYear(), fresh = y !== year && !undated, today = Math.floor(t / DAY)
       year = y
+      if (d && d < 1) {
+        // Hours carry the date where a new day starts.
+        const turned = today !== day
+        day = today
+        return { t, text: turned ? write(t, { day: 'numeric', month: 'short', ...(t % DAY && { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }) }) : write(t, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }) }
+      }
       if (as !== 'typed') return { t, text: write(t, { ...(as !== 'year' && { month: 'short' }), ...((as === 'day' || as === 'full') && { day: 'numeric' }), ...(as !== 'day' && !undated && { year: 'numeric' }) }) }
       if (m >= 12) return { t, text: String(y) }
       if (quarters && !d) return { t, text: `Q${Math.floor(new Date(t).getUTCMonth() / 3) + 1}${fresh ? ' ' + y : ''}` }
@@ -247,17 +259,31 @@ export function unlike({ series }: Pick<Data, 'series'>): [string, string] | nul
   return small && sized[0].mid > small.mid * 50 ? [sized[0].name, small.name] : null
 }
 
+const WEEK = ['monday lunes', 'tuesday martes', 'wednesday miércoles miercoles', 'thursday jueves', 'friday viernes', 'saturday sábado sabado', 'sunday domingo'].map((d) => d.split(' '))
+/** Labels with an order of their own that is not a date, so they are never sorted by size. */
+export const isWeek = (cats: string[]) => cats.length > 2 && cats.every((c) => { const x = c.trim().toLowerCase().replace('.', ''); return x.length > 1 && WEEK.some((d) => d.some((n) => n.startsWith(x))) })
+
+/** Tables often have years across the top. Charts read time down the side, so such a table is turned. */
+export function facing(table: string[][]): { table: string[][]; turned: boolean } {
+  const { cats, series } = readTable(table), names = series.map((x) => x.name)
+  if (series.length < 3 || cats.length > 40 || isTime(cats) || !isTime(names)) return { table, turned: false }
+  // Other columns, such as country codes, hold no numbers and would only be in the way.
+  return { table: transpose(table.map((r) => [r[0], ...series.map((x) => r[x.col] ?? '')])), turned: true }
+}
+
 /** Chart types that suit this data, best first. */
 export function suggestTypes(table: string[][]): ChartType[] {
   const { cats, series } = readTable(table)
   const n = series.length, rows = cats.length
   const positive = series.every((x) => x.values.every((v) => v === null || v >= 0))
+  if (isWeek(cats)) return n === 1 ? ['column', 'line', 'bar'] : ['line', 'column', 'heatmap', 'column-stacked']
   if (isTime(cats)) {
     if (rows === 2) return n > 1 ? ['slope', 'dots', 'column', 'bar'] : ['column', 'bar']
-    return n === 1 ? ['line', 'column', 'area', 'bar'] : positive ? ['line', 'area-stacked', 'column-stacked', 'column'] : ['line', 'column', 'bar']
+    return n === 1 ? ['line', 'column', 'area', 'bar'] : positive ? rows > 3 && n > 3 ? ['line', 'bump', 'area-stacked', 'heatmap'] : ['line', 'area-stacked', 'column-stacked', 'column'] : ['line', 'column', 'bar']
   }
   if (n > 1 && rows > 2 && unlike({ series })) return ['scatter', 'bar', 'column', 'dots']
-  if (n === 1) return positive && rows <= 6 ? ['bar', 'column', 'donut'] : ['bar', 'column']
-  if (n === 2) return rows >= 8 ? ['scatter', 'dots', 'bar', 'column'] : ['dots', 'bar', 'column', 'scatter']
+  if (n === 1) return rows > 40 ? ['histogram', 'bar', 'treemap'] : positive ? rows <= 6 ? ['bar', 'column', 'donut', 'waffle'] : ['bar', 'bar-lollipop', 'treemap', 'column'] : ['bar', 'column', 'column-waterfall']
+  if (n === 2) return rows >= 8 ? ['scatter', 'dots', 'butterfly', 'bar'] : ['dots', 'bar', 'column', 'scatter']
+  if (n > 3 && rows > 3) return positive ? ['heatmap', 'bar-stacked', 'bar-share', 'dots'] : ['heatmap', 'bar', 'column', 'dots']
   return positive ? ['bar-stacked', 'bar-share', 'column', 'dots'] : ['bar', 'column', 'dots']
 }

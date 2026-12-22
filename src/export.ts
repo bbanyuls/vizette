@@ -1,13 +1,19 @@
 import schibsted from '@fontsource-variable/schibsted-grotesk/files/schibsted-grotesk-latin-wght-normal.woff2?url'
 import serif from '@fontsource-variable/source-serif-4/files/source-serif-4-latin-wght-normal.woff2?url'
 import sofia from '@fontsource-variable/sofia-sans-condensed/files/sofia-sans-condensed-latin-wght-normal.woff2?url'
+import figtree from '@fontsource-variable/figtree/files/figtree-latin-wght-normal.woff2?url'
+import plex from '@fontsource-variable/ibm-plex-sans/files/ibm-plex-sans-latin-wght-normal.woff2?url'
+import newsreader from '@fontsource-variable/newsreader/files/newsreader-latin-wght-normal.woff2?url'
+import bricolage from '@fontsource-variable/bricolage-grotesque/files/bricolage-grotesque-latin-wght-normal.woff2?url'
 import Papa from 'papaparse'
 import { toPage } from './chart/page'
 import { render } from './chart/render'
+import type { Theme } from './chart/themes'
 import type { Spec } from './chart/types'
 
 const FILES: Record<string, string> = {
   'Schibsted Grotesk Variable': schibsted, 'Source Serif 4 Variable': serif, 'Sofia Sans Condensed Variable': sofia,
+  'Figtree Variable': figtree, 'IBM Plex Sans Variable': plex, 'Newsreader Variable': newsreader, 'Bricolage Grotesque Variable': bricolage,
 }
 
 async function fontData(s: Spec) {
@@ -57,5 +63,5 @@ export const toHtml = async (s: Spec) => toPage(s, await fontData(s))
 export const saveHtml = async (s: Spec) => save(new Blob([await toHtml(s)], { type: 'text/html' }), fileName(s) + '.html')
 export const embedCode = (s: Spec, html: string) =>
   `<iframe title="${(s.title || 'Chart').replace(/[&"<>]/g, (c) => `&#${c.charCodeAt(0)};`)}" sandbox="allow-scripts" loading="lazy" style="width:100%;max-width:${s.width}px;height:${s.height}px;border:0" srcdoc="${html.replace(/&/g, '&amp;').replace(/"/g, '&quot;')}"></iframe>`
-export const saveBackup = (charts: Spec[]) => save(new Blob([JSON.stringify({ app: 'datahandle', charts })], { type: 'application/json' }), `datahandle-${new Date().toISOString().slice(0, 10)}.json`)
+export const saveBackup = (charts: Spec[], themes: Theme[]) => save(new Blob([JSON.stringify({ app: 'datahandle', charts, themes })], { type: 'application/json' }), `datahandle-${new Date().toISOString().slice(0, 10)}.json`)
 export const copyPng = (s: Spec) => navigator.clipboard.write([new ClipboardItem({ 'image/png': toPng(s) })])

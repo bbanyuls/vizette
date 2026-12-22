@@ -8,13 +8,13 @@ test('two open tabs keep each other\'s work, also through undo', async ({ editor
   await other.expectChart({ type: 'bar', table: [['Place', 'Value'], ['Madrid', '5'], ['Paris', '3']] })
   await second.close()
 
-  await expect(editor.charts).toHaveCount(7)
+  await expect(editor.charts).toHaveCount(10)
   await editor.tool('Data')
   await page.locator('[data-cell="0-1"]').fill('Port')
   await page.keyboard.press('ControlOrMeta+z')
-  await expect(editor.charts).toHaveCount(7)
+  await expect(editor.charts).toHaveCount(10)
   await page.reload()
-  await expect(editor.charts).toHaveCount(7)
+  await expect(editor.charts).toHaveCount(10)
 })
 
 test('a tab that was left alone does not write over another', async ({ editor, page, context }) => {
@@ -22,14 +22,14 @@ test('a tab that was left alone does not write over another', async ({ editor, p
   await editor.expectChart({ type: 'bar', highlight: [] })
   const second = await context.newPage()
   await second.goto('/')
-  await expect(new Editor(second).charts).toHaveCount(7)
+  await expect(new Editor(second).charts).toHaveCount(10)
   await page.locator('.strip .more').first().click({ force: true })
   await page.getByRole('menuitem', { name: 'Delete' }).click()
-  await expect(new Editor(second).charts).toHaveCount(6)
+  await expect(new Editor(second).charts).toHaveCount(9)
   await second.reload()
   await second.close()
   await page.reload()
-  await expect(editor.charts).toHaveCount(6)
+  await expect(editor.charts).toHaveCount(9)
 })
 
 test('undo does not erase what another tab changed since', async ({ editor, page, context }) => {

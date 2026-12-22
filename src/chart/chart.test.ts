@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { runChecks } from './checks'
-import { nameOf, parseText, readPaste, readTable, readUnit, suggestTypes, timesOf } from './data'
+import { facing, isWeek, nameOf, parseText, readPaste, readTable, readUnit, suggestTypes, timesOf } from './data'
 import { axisEnds, colorOf, formatter, render } from './render'
+import { bins, hundred, places, squarify } from './more'
+import { contrast, onColor } from './color'
 import { newSpec, readSpec, scaled, sheetScale, THEMES, wear } from './themes'
 import { toPage } from './page'
 import { TYPES, type Spec } from './types'
@@ -119,8 +121,8 @@ describe('target lines', () => {
   const table = parseText('a,b\nx,2\ny,4')
   it('names the average and stretches the axis to fit a target', () => {
     const svg = render(newSpec({ table, lines: [{ id: '1', value: 'average', label: '' }, { id: '2', value: '90', label: 'Goal' }] }))
-    expect(svg).toContain('Average 3')
-    expect(svg).toContain('Goal 90')
+    expect(svg).toMatch(/Average<tspan[^>]*>3</)
+    expect(svg).toMatch(/Goal<tspan[^>]*>90</)
   })
   it('skips values that are not numbers', () => {
     expect(render(newSpec({ table, lines: [{ id: '1', value: 'soon', label: 'Goal' }] }))).not.toContain('Goal')
@@ -282,5 +284,80 @@ describe('charts tell the truth', () => {
   })
   it('names a chart without a title after its columns', () => {
     expect(nameOf(chart('line', 'y,Cases,Deaths\n2020,1,2'))).toBe('Untitled, Cases and Deaths')
+  })
+
+  it('writes the number of a zero column above its base', () => {
+    const svg = render(chart('column', 'p,v\nAlpha,900\nBeta,0'))
+    const y = (t: string) => +new RegExp(`<text x="[\\d.]+" y="([\\d.]+)"[^>]*>${t}<`).exec(svg)![1]
+    expect(y('Beta') - y('0')).toBeGreaterThan(15)
+  })
+  it('starts each waterfall bar where the last one stopped and ends on the sum', () => {
+    const s = chart('column-waterfall', 'p,v\nIn,100\nOut,-30\nMore,5')
+    expect(words(s)).toEqual(expect.arrayContaining(['+100', '−30', '+5', '75', 'Total']))
+    const bars = [...render(s).matchAll(/<path d="M[\d.]+,([\d.]+)V[\d.]+Q[\d.]+,([\d.]+) /g)].map((m) => [+m[1], +m[2]])
+    expect(bars[1][0]).toBeCloseTo(bars[0][1])
+    expect(bars[2][0]).toBeCloseTo(bars[1][1])
+    expect(bars[3][1]).toBeCloseTo(bars[2][1])
+  })
+  it('counts every value once in a histogram, also at the edges', () => {
+    for (const list of [[1, 2, 2, 3, 10], [5, 5, 5], [0.1, 0.2, 0.3, 0.35], [-4, 0, 4]]) {
+      const out = bins(list, 0)
+      expect(out.reduce((a, b) => a + b.count, 0)).toBe(list.length)
+      expect(out[0].from).toBeLessThanOrEqual(Math.min(...list))
+    }
+  })
+  it('shares out exactly a hundred squares', () => {
+    for (const list of [[1, 1, 1], [34, 27, 22, 11, 6], [0.4, 999]]) expect(hundred(list).reduce((a, v) => a + v, 0)).toBe(100)
+  })
+  it('gives treemap areas the size of their values', () => {
+    const list = [50, 20, 15, 10, 5], area = ([l, t, r, b]: number[]) => (r - l) * (b - t)
+    const boxes = squarify(list, [0, 0, 300, 200])
+    boxes.forEach((q, i) => expect(area(q)).toBeCloseTo(list[i] * 600))
+  })
+  it('gives equal values the same place', () => {
+    expect(places([{ v: [5] }, { v: [9] }, { v: [5] }, { v: [null] }], 1).map((p) => p[0]?.place)).toEqual([2, 1, 2, undefined])
+  })
+  it('turns a table with years across the top, and leaves others alone', () => {
+    const wide = parseText('Country,Code,2019,2020,2021\nSpain,ES,1,2,3\nItaly,IT,4,5,6')
+    expect(facing(wide)).toEqual({ turned: true, table: [['Country', 'Spain', 'Italy'], ['2019', '1', '4'], ['2020', '2', '5'], ['2021', '3', '6']] })
+    expect(facing(parseText('City,2015,2025\nMadrid,3,4')).turned).toBe(false)
+  })
+  it('reads times of day, and keeps weekdays in order', () => {
+    expect(timesOf(['2024-05-01 08:00', '2024-05-01T18:30'])).toEqual([Date.UTC(2024, 4, 1, 8), Date.UTC(2024, 4, 1, 18, 30)])
+    expect(suggestTypes(parseText('t,v\n2024-05-01 08:00,1\n2024-05-01 12:00,4\n2024-05-01 18:00,2'))[0]).toBe('line')
+    expect(isWeek(['Mon', 'Tue', 'Wed'])).toBe(true)
+    expect(isWeek(['Monaco', 'Tuesday', 'Wednesday'])).toBe(false)
+  })
+  it('marks hours when a crowded axis covers a day or two', () => {
+    const csv = 't,v\n' + Array.from({ length: 48 }, (_, i) => `2024-05-0${1 + Math.floor(i / 24)} ${String(i % 24).padStart(2, '0')}:00,${i}`).join('\n')
+    expect(words(chart('line', csv))).toEqual(expect.arrayContaining(['1 May', '06:00', '2 May']))
+  })
+  it('gives panels their own scale only when asked', () => {
+    const s = chart('column', 'p,Small,Large\na,1,100\nb,2,90', { panels: true, values: { ...base.values, axis: 'on' }, marks: { ...base.marks, numbers: 'off' } })
+    expect(words(s).filter((t) => t === '100')).toHaveLength(2)
+    expect(words({ ...s, free: true }).filter((t) => t === '100')).toHaveLength(1)
+  })
+  it('shades a range behind the columns it names', () => {
+    const s = chart('column', 'p,v\na,1\nb,2\nc,3\nd,4', { bands: [{ id: 'x', from: 'b', to: 'c', label: 'Break' }] })
+    expect(words(s)).toContain('Break')
+    expect(render(s)).toMatch(/fill-opacity="0.35"/)
+    expect(render({ ...s, bands: [{ ...s.bands[0], from: 'gone' }] })).not.toMatch(/fill-opacity="0.35"/)
+  })
+  it('writes the name of a narrow range in full where there is space beside it', () => {
+    const years = Array.from({ length: 12 }, (_, i) => `${2010 + i},${i}`).join('\n')
+    const at = (from: string, to: string) => render(chart('line', 'y,v\n' + years, { bands: [{ id: 'x', from, to, label: 'Lockdowns' }] }))
+    expect(at('2013', '2014')).toContain('>Lockdowns<')
+    expect(at('2020', '2021')).toContain('>Lockdowns<')
+  })
+  it('only takes a logo that is carried inside the chart', () => {
+    const logo = (v: string) => readSpec({ ...base, style: { ...base.style, logo: v } })!.style.logo
+    expect(logo('https://example.com/a.png')).toBe('')
+    expect(logo('data:image/png;base64,iVBORw0KGgo=')).toContain('data:image/png')
+  })
+})
+
+describe('ink on a fill', () => {
+  it('reads at 4.2:1 or more on every colour of every theme', () => {
+    for (const t of Object.values(THEMES)) for (const c of t.style.palette!) expect(contrast(onColor(c), c)).toBeGreaterThan(4.2)
   })
 })

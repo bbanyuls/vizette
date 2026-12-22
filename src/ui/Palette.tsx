@@ -1,12 +1,14 @@
 import { Command } from 'cmdk'
 import { dataOf, nameOf } from '../chart/data'
-import { entities } from '../chart/render'
-import { hasLines, isLine, TYPES } from '../chart/types'
-import { activeSettings, PARTS, settingId, wordsOf } from '../chart/settings'
+import { drawn, entities } from '../chart/render'
+import { hasBands, hasLines, isLine, TYPES } from '../chart/types'
+import { activeSettings, partName, settingId, SETTINGS, wordsOf, worksWith } from '../chart/settings'
 import { THEMES } from '../chart/themes'
 import { copyPng, saveBackup, saveCsv, savePng, saveSvg } from '../export'
 import { duplicate, jump, open as openChart, openPart, pick, put, redo, remove, undo, useChart, useStore } from '../store'
-import { addLine, addNote, applyTheme, copyStyle, pasteStyle, resize, SIZES } from './Inspector'
+import { addLine, addBand, addNote, copyStyle, pasteStyle, resize, SIZES } from './Inspector'
+import { applyTheme } from './Looks'
+import { useMine } from './mine'
 import { toggleMode } from './mode'
 import { toast } from './toast'
 
@@ -20,7 +22,9 @@ export function rank(value: string, search: string, keywords: string[] = []) {
 
 export function Palette({ open, onOpen, onNew, onWeb, onData, onAll }: { open: boolean; onOpen: (v: boolean) => void; onNew: () => void; onWeb: () => void; onData: () => void; onAll: () => void }) {
   const spec = useChart()
-  const charts = useStore((s) => s.charts)
+  const charts = useStore((s) => s.charts), mine = useMine((s) => s.themes)
+  const active = activeSettings(spec), has = new Set(active.map((x) => x.label))
+  const elsewhere = open ? SETTINGS.filter((x, i, all) => !has.has(x.label) && all.findIndex((q) => q.label === x.label) === i).map((x) => ({ x, types: worksWith(x, spec) })).filter((q) => q.types.length) : []
   const run = (fn: () => unknown) => () => {
     onOpen(false)
     // Let the dialog hand focus back before the action moves it.
@@ -28,14 +32,16 @@ export function Palette({ open, onOpen, onNew, onWeb, onData, onAll }: { open: b
   }
   const names = [...new Set(entities(spec, dataOf(spec)).names)].filter(Boolean).slice(0, 30)
   const actions: [string, string, () => unknown][] = [
-    ['New chart', 'create paste data', onNew], ['Edit data', 'table numbers rows columns spreadsheet', onData], ['Duplicate this chart', 'copy', () => duplicate(spec.id)],
+    ['New chart', 'create paste data', onNew], ['Edit data', 'table numbers rows columns spreadsheet rename', onData], ['Duplicate this chart', 'copy', () => duplicate(spec.id)],
     ...(charts.length > 1 ? [['Delete this chart', 'remove trash', () => { remove(spec.id); toast('Chart deleted, ⌘Z to undo') }]] as [string, string, () => unknown][] : []),
     ['See all charts', 'browse overview list grid', onAll], ['Suggestions', 'check problems advice improve', () => openPart('checks')], ['Add a note', 'annotation text', addNote],
     ...(hasLines(spec.type) ? [['Add a target line', 'goal limit reference threshold', () => addLine('')], ['Add an average line', 'mean reference', () => addLine('average')]] as [string, string, () => unknown][] : []),
+    ...(hasBands(spec.type) ? [['Shade a range', 'band period highlight region', () => addBand(drawn(spec).cats)]] as [string, string, () => unknown][] : []),
+    ['See as color blind', 'simulate deutan check', () => useStore.setState({ sight: 'blind' })], ['See as grey print', 'simulate black white check', () => useStore.setState({ sight: 'grey' })], ['See normal colors', '', () => useStore.setState({ sight: 'normal' })],
     ['Put on a website', 'embed html publish interactive iframe phone mobile responsive web', onWeb],
     ['Copy style', 'theme', () => copyStyle(spec)], ['Paste style', 'theme', pasteStyle],
     ['Copy as PNG', 'export image clipboard', async () => { await copyPng(spec); toast('Copied as PNG') }], ['Download PNG', 'export image', () => savePng(spec)], ['Download SVG', 'export vector', () => saveSvg(spec)], ['Download CSV', 'export data table', () => saveCsv(spec)],
-    ['Download a backup', 'save export all charts json', () => saveBackup(charts)],
+    ['Download a backup', 'save export all charts json', () => saveBackup(charts, mine)],
     ['Use light or dark interface', 'mode theme night', toggleMode], ['Undo', '', undo], ['Redo', '', redo],
   ]
   return (
@@ -44,8 +50,8 @@ export function Palette({ open, onOpen, onNew, onWeb, onData, onAll }: { open: b
       <Command.List>
         <Command.Empty>No matches. Try gridlines, decimals or donut</Command.Empty>
         <Command.Group heading="Settings">
-          {activeSettings(spec).map((x) => (
-            <Command.Item key={settingId(x)} value={`${x.label} ${PARTS[x.part]}`} keywords={wordsOf(x)} onSelect={run(() => jump(x.part, settingId(x)))}>{x.label}<small>{PARTS[x.part]}</small></Command.Item>
+          {active.map((x) => (
+            <Command.Item key={settingId(x)} value={`${x.label} ${partName(spec, x.part)}`} keywords={wordsOf(x)} onSelect={run(() => jump(x.part, settingId(x)))}>{x.label}<small>{partName(spec, x.part)}</small></Command.Item>
           ))}
         </Command.Group>
         <Command.Group heading="Series">
@@ -55,7 +61,7 @@ export function Palette({ open, onOpen, onNew, onWeb, onData, onAll }: { open: b
           {TYPES.map((t) => <Command.Item key={t.id} value={`${t.name} chart`} keywords={t.words.split(' ')} onSelect={run(() => put(['type'], t.id))}>{t.name}</Command.Item>)}
         </Command.Group>
         <Command.Group heading="Theme">
-          {THEMES.map((t) => <Command.Item key={t.id} value={`${t.name} theme`} onSelect={run(() => applyTheme(t.id))}>{t.name}</Command.Item>)}
+          {[...THEMES, ...mine].map((t, i) => <Command.Item key={t.id} value={`${t.name} theme`} onSelect={run(() => applyTheme(t, i >= THEMES.length))}>{t.name}</Command.Item>)}
         </Command.Group>
         <Command.Group heading="Sheet size">
           {SIZES.map(([name, w, h]) => <Command.Item key={name} value={`${name} size`} keywords={['sheet', 'format', 'width', 'height', ...(h > w ? ['phone', 'mobile'] : [])]} onSelect={run(() => resize(w, h))}>{name}<small>{w} × {h}</small></Command.Item>)}
@@ -63,6 +69,9 @@ export function Palette({ open, onOpen, onNew, onWeb, onData, onAll }: { open: b
         <Command.Group heading="Actions">
           {actions.map(([label, words, fn]) => <Command.Item key={label} value={label} keywords={words.split(' ')} onSelect={run(fn)}>{label}</Command.Item>)}
         </Command.Group>
+        {elsewhere.length > 0 && <Command.Group heading="In other chart types">
+          {elsewhere.map(({ x, types }) => <Command.Item key={x.label} disabled value={`${x.label} elsewhere`} keywords={wordsOf(x)}>{x.label}<small>{types.slice(0, 3).join(', ')}{types.length > 3 ? ` and ${types.length - 3} more` : ''}</small></Command.Item>)}
+        </Command.Group>}
         <Command.Group heading="Charts">
           {charts.map((c) => <Command.Item key={c.id} value={`${nameOf(c)} ${c.id}`} onSelect={run(() => openChart(c.id))}>{nameOf(c)}</Command.Item>)}
         </Command.Group>
