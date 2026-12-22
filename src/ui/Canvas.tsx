@@ -34,7 +34,7 @@ export function Canvas({ onData }: { onData: () => void }) {
   const picked = useStore((s) => s.picked)
   const area = useRef<HTMLDivElement>(null)
   const paper = useRef<HTMLDivElement>(null)
-  const [room, setRoom] = useState({ w: 800, h: 500 })
+  const [room, setRoom] = useState({ w: 0, h: 0 })
   const [boxes, setBoxes] = useState<Box[]>([])
   const [hover, setHover] = useState<Box[]>([])
   const [tip, setTip] = useState<{ x: number; y: number; text: string } | null>(null)
@@ -46,12 +46,19 @@ export function Canvas({ onData }: { onData: () => void }) {
   const html = useMemo(() => ({ __html: render(spec, { edit: true }) }), [spec])
   const carded = useStore((s) => s.part !== null)
   // The zoom always leaves room for the card, so the chart keeps its size when the card opens.
-  const scale = Math.min(1.6, (room.w - CARD - GAP - 48) / spec.width, (room.h - 104) / spec.height)
-  const side = (room.w - spec.width * scale) / 2
-  const shift = carded ? Math.max(0, CARD + GAP + 16 - side) : 0
+  const fit = Math.min(1.6, (room.w - CARD - GAP - 48) / spec.width, (room.h - 104) / spec.height)
+  /** While an edge is dragged the sheet stays where it is, so the edge follows the pointer. */
+  const [held, setHeld] = useState<{ scale: number; x: number; y: number; card: number } | null>(null)
+  const scale = held?.scale ?? fit
+  const side = (room.w - spec.width * scale) / 2, above = (room.h - spec.height * scale) / 2
+  const shift = held ? side - held.x : carded ? Math.max(0, CARD + GAP + 16 - side) : 0
+  const card = held?.card ?? room.w - side - shift + GAP
 
-  useEffect(() => {
-    const ro = new ResizeObserver(([e]) => setRoom({ w: e.contentRect.width, h: e.contentRect.height }))
+  // Measured before the first paint, so the sheet appears in its place instead of sliding there.
+  useLayoutEffect(() => {
+    const measure = () => setRoom({ w: area.current!.clientWidth, h: area.current!.clientHeight })
+    measure()
+    const ro = new ResizeObserver(measure)
     ro.observe(area.current!)
     return () => ro.disconnect()
   }, [])
@@ -76,12 +83,13 @@ export function Canvas({ onData }: { onData: () => void }) {
   function down(e: React.PointerEvent) {
     if (e.button !== 0) return
     const id = partAt(e.target)
-    pick(id)
-    if (!id?.startsWith('note:')) return
+    if (!id?.startsWith('note:')) return pick(id)
+    // Opening the card moves the sheet, so a closed card waits until the note is dropped.
+    if (carded) pick(id); else useStore.setState({ picked: id })
     const note = spec.notes.find((n) => 'note:' + n.id === id)!
     drag(e, (dx, dy) => edit((s) => ({
       ...s, notes: s.notes.map((n) => (n.id === note.id ? { ...n, x: clamp(note.x + dx / spec.width, 0, 0.98), y: clamp(note.y + dy / spec.height, 0.03, 0.99) } : n)),
-    }), 'drag' + id))
+    }), 'drag' + id), () => { if (!carded) pick(id) })
   }
   /** Arrow keys walk through the parts of the chart, and move a note once it is picked. */
   function key(e: React.KeyboardEvent) {
@@ -105,11 +113,11 @@ export function Canvas({ onData }: { onData: () => void }) {
       else document.querySelector<HTMLElement>('.inspector .panel :is(input, textarea, button)')?.focus()
     }
   }
-  function drag(e: React.PointerEvent, move: (dx: number, dy: number) => void) {
+  function drag(e: React.PointerEvent, move: (dx: number, dy: number) => void, done: () => void) {
     const [x, y] = [e.clientX, e.clientY]
     const on = (m: PointerEvent) => move((m.clientX - x) / scale, (m.clientY - y) / scale)
     settle()
-    const off = () => { settle();  window.removeEventListener('pointermove', on); window.removeEventListener('pointerup', off); window.removeEventListener('pointercancel', off) }
+    const off = () => { settle(); done(); window.removeEventListener('pointermove', on); window.removeEventListener('pointerup', off); window.removeEventListener('pointercancel', off) }
     window.addEventListener('pointermove', on)
     window.addEventListener('pointerup', off)
     window.addEventListener('pointercancel', off)
@@ -117,10 +125,10 @@ export function Canvas({ onData }: { onData: () => void }) {
   function resize(e: React.PointerEvent, ax: number, ay: number) {
     e.preventDefault()
     const { width, height } = spec
-    // The paper stays centred, so an edge moves half as far as the size changes.
+    setHeld({ scale, x: side - shift, y: above, card })
     drag(e, (dx, dy) => edit((s) => ({
-      ...s, width: clamp(Math.round(width + dx * 2 * ax), ...SIZE.width), height: clamp(Math.round(height + dy * 2 * ay), ...SIZE.height),
-    }), 'resize'))
+      ...s, width: clamp(Math.round(width + dx * ax), ...SIZE.width), height: clamp(Math.round(height + dy * ay), ...SIZE.height),
+    }), 'resize'), () => setHeld(null))
   }
   function over(e: React.PointerEvent) {
     if (e.buttons) return
@@ -139,7 +147,7 @@ export function Canvas({ onData }: { onData: () => void }) {
 
   return (
     <div className="desk" ref={area} onPointerDown={(e) => e.target === e.currentTarget && pick(null)}>
-      <div className="paper" style={{ width: spec.width * scale, height: spec.height * scale, translate: `${-shift}px 0` }}>
+      {room.w > 0 && <div className="paper" style={{ width: spec.width * scale, height: spec.height * scale, translate: `${-shift}px ${held ? held.y - above : 0}px`, transition: held ? 'none' : undefined }}>
         <div ref={paper} className="paper-svg" data-sight={sight} tabIndex={0} role="group" aria-roledescription="chart editor" aria-label="Chart. Arrow keys pick a part, Enter changes it" onKeyDown={key} onPointerDown={down} onPointerMove={over} onPointerLeave={() => { setHover([]); setTip(null) }}
           onDoubleClick={() => EDITABLE.includes(kind) && setEditing(picked)} dangerouslySetInnerHTML={html} />
         {hover.map((b, i) => <Mark key={i} box={b} />)}
@@ -162,12 +170,12 @@ export function Canvas({ onData }: { onData: () => void }) {
         {['tl', 'tr', 'bl', 'br'].map((c) => <i key={c} className={`crop ${c}`} />)}
         <Dimension side="width" />
         <Dimension side="height" />
-      </div>
+      </div>}
       <span className="unseen" role="status">{picked && kind !== 'chart' ? [PARTS[({ note: 'notes', ref: 'refs' }[kind] ?? kind) as Part], ['note', 'title', 'description', 'source'].includes(kind) ? textOf(spec, picked) || 'empty' : kind === 'series' ? name : ''].filter(Boolean).join(', ') : ''}</span>
       <svg width="0" height="0" aria-hidden><filter id="see-blind"><feColorMatrix values="0.367 0.861 -0.228 0 0  0.280 0.673 0.047 0 0  -0.012 0.043 0.969 0 0  0 0 0 1 0" /></filter></svg>
-      {sight !== 'normal' && <button className="btn sight" onClick={() => useStore.setState({ sight: 'normal' })}>{sight === 'blind' ? 'Seen as color blind' : 'Seen as grey print'}, back to normal</button>}
-      {warning && sight === 'normal' && <button className="btn sight" onClick={() => openPart('checks')}><TriangleAlert />{warning.text}</button>}
-      <Inspector left={room.w - side - shift + GAP} level={first && picked ? (room.h - spec.height * scale) / 2 + first.y : 16} onData={onData} />
+      {sight !== 'normal' && <button className="btn sight" style={{ left: side - shift + (spec.width * scale) / 2 }} onClick={() => useStore.setState({ sight: 'normal' })}>{sight === 'blind' ? 'Seen as color blind' : 'Seen as grey print'}, back to normal</button>}
+      {warning && sight === 'normal' && <button className="btn sight" style={{ left: side - shift + (spec.width * scale) / 2 }} onClick={() => openPart('checks')}><TriangleAlert />{warning.text}</button>}
+      <Inspector left={card} level={first && picked ? above + first.y : 16} onData={onData} />
       {Math.abs(scale - 1) > 0.005 && <span className="zoom">{Math.round(scale * 100)}%</span>}
     </div>
   )
@@ -182,9 +190,13 @@ function Dimension({ side }: { side: 'width' | 'height' }) {
   const value = useChart()[side]
   const [draft, setDraft] = useState<string | null>(null)
   const [lo, hi] = SIZE[side]
+  function commit() {
+    const n = parseInt(draft ?? '')
+    if (Number.isFinite(n)) { put([side], clamp(n, lo, hi)); if (n < lo || n > hi) toast(`Sheet ${side} goes from ${lo} to ${hi}`) }
+    setDraft(null)
+  }
   return (
     <input className={`dim ${side}`} aria-label={`Sheet ${side} in pixels`} inputMode="numeric" value={draft ?? value} onFocus={(e) => e.target.select()}
-      onChange={(e) => setDraft(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); if (e.key === 'Escape') setDraft(null) }}
-      onBlur={() => { const n = parseInt(draft ?? ''); if (Number.isFinite(n)) { put([side], clamp(n, lo, hi)); if (n < lo || n > hi) toast(`Sheet ${side} goes from ${lo} to ${hi}`) } setDraft(null) }} />
+      onChange={(e) => setDraft(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { commit(); e.currentTarget.select() } if (e.key === 'Escape') setDraft(null) }} onBlur={commit} />
   )
 }

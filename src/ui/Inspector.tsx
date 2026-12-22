@@ -2,9 +2,9 @@ import { ArrowLeft, Check, ChevronRight, ClipboardPaste, Copy, Eye, EyeOff, High
 import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { runChecks } from '../chart/checks'
 import { dataOf } from '../chart/data'
-import { axisEnds, colorOf, drawn, entities, formatter, reach, typedNumber } from '../chart/render'
+import { axisEnds, colorOf, drawn, entities, formatter, reach, sideways, typedNumber } from '../chart/render'
 import { activeSettings, getAt, PARTS, settingId, type Part } from '../chart/settings'
-import { THEMES } from '../chart/themes'
+import { fitSize, scaled, sheetScale, themeOf, THEMES, wear } from '../chart/themes'
 import { hasLines, isLine, TYPES, type Spec } from '../chart/types'
 import { edit, jump, openPart, pick, put, styleAll, useChart, useStore } from '../store'
 import { removeLine, removeNote, toggleEmphasis } from './Canvas'
@@ -14,12 +14,12 @@ import { toast } from './toast'
 
 export const applyTheme = (id: string) => {
   const t = THEMES.find((x) => x.id === id)!
-  edit((s) => ({ ...s, style: structuredClone(t.style), series: Object.fromEntries(Object.entries(s.series).map(([k, v]) => [k, { ...v, color: undefined }])) }))
+  edit((s) => ({ ...s, style: wear(s, t.style), series: Object.fromEntries(Object.entries(s.series).map(([k, v]) => [k, { ...v, color: undefined }])) }))
 }
-export const copyStyle = (s: Spec) => { useStore.setState({ copiedStyle: structuredClone(s.style) }); toast('Style copied') }
+export const copyStyle = (s: Spec) => { useStore.setState({ copiedStyle: { style: structuredClone(s.style), size: sheetScale(s) } }); toast('Style copied') }
 export const pasteStyle = () => {
-  const st = useStore.getState().copiedStyle
-  if (st) edit((s) => ({ ...s, style: structuredClone(st) }))
+  const from = useStore.getState().copiedStyle
+  if (from) edit((s) => ({ ...s, style: scaled(from.style, sheetScale(s) / from.size) }))
 }
 
 /** The settings card. It sits beside the sheet, level with what was picked. */
@@ -77,13 +77,13 @@ function summary(s: Spec, part: Part): string {
   const d = dataOf(s)
   const vals = d.series.flatMap((x) => x.values).filter((v): v is number => v !== null)
   switch (part) {
-    case 'chart': return THEMES.find((t) => JSON.stringify(t.style) === JSON.stringify(s.style))?.name ?? 'Custom'
+    case 'chart': return themeOf(s.style)?.name ?? 'Custom'
     case 'title': return s.title || 'Empty'
     case 'description': return s.description || 'Empty'
     case 'series': return s.highlight.length === 1 ? s.highlight[0] : s.highlight.length ? `${s.highlight.length} emphasized` : String(entities(s, d).names.length)
     case 'values': return s.values.min || s.values.max ? `${s.values.min || 'auto'} to ${s.values.max || 'auto'}` : 'Auto'
     case 'labels': return s.labels.show ? 'Shown' : 'Hidden'
-    case 'format': return vals.length ? formatter(s, vals)(Math.max(...vals)) : ''
+    case 'format': return vals.length ? formatter(s, [Math.max(...vals)])(Math.max(...vals)) : ''
     case 'legend': return { auto: 'Auto', direct: 'On lines', top: 'Top', none: 'None' }[s.legend]
     case 'refs': return String(s.lines.length)
     case 'notes': return String(s.notes.length)
@@ -117,7 +117,7 @@ export function Themes({ spec }: { spec: Spec }) {
   return (
     <div className="themes" role="group" aria-label="Theme">
       {THEMES.map((t) => (
-        <button key={t.id} onClick={() => applyTheme(t.id)} aria-pressed={summary(spec, 'chart') === t.name}>
+        <button key={t.id} onClick={() => applyTheme(t.id)} aria-pressed={themeOf(spec.style) === t}>
           <span style={{ background: t.style.background, color: t.style.text, fontFamily: t.style.font }}>Aa<i>{t.style.palette.slice(0, 5).map((c) => <b key={c} style={{ background: c }} />)}</i></span>{t.name}
         </button>
       ))}
@@ -126,8 +126,8 @@ export function Themes({ spec }: { spec: Spec }) {
 }
 
 function Detail({ spec, part, flash }: { spec: Spec; part: Part; flash: string | null }) {
-  const ends = part === 'values' ? axisEnds(spec, reach(spec, drawn(spec))) : {}
-  const errors: Record<string, string | undefined> = { 'values.values.min': ends.minError, 'values.values.max': ends.maxError }
+  const ends = part === 'values' ? axisEnds(spec, reach(spec, drawn(spec))) : part === 'labels' && spec.type === 'scatter' ? axisEnds(sideways(spec), (drawn(spec).series[0]?.values ?? []).filter((v) => v !== null)) : {}
+  const errors: Record<string, string | undefined> = { [`${part}.${part}.min`]: ends.minError, [`${part}.${part}.max`]: ends.maxError }
   return (
     <section className="settings">
       {part === 'series' && <Series spec={spec} />}
@@ -159,13 +159,13 @@ function Checks({ spec, onData }: { spec: Spec; onData: () => void }) {
 }
 
 /** Common places a chart ends up. Text and marks grow with the sheet, so it reads the same at each size. */
-const SIZES: [string, number, number][] = [['Article', 720, 460], ['Slide', 1600, 900], ['Square', 1080, 1080], ['Portrait', 1080, 1350], ['Story', 1080, 1920]]
+export const SIZES: [string, number, number][] = [['Article', 720, 460], ['Slide', 1600, 900], ['Square', 1080, 1080], ['Portrait', 1080, 1350], ['Story', 1080, 1920]]
 export function resize(width: number, height: number) {
   edit((s) => {
-    const k = Math.min(width, height * 1.25) / Math.min(s.width, s.height * 1.25), scale = (n: number, lo: number, hi: number, step = 1) => Math.min(hi, Math.max(lo, Math.round((n * k) / step) * step))
+    const k = sheetScale({ width, height }) / sheetScale(s), scale = (n: number, lo: number, hi: number, step = 1) => fitSize(n * k, lo, hi, step)
     return {
       ...s, width, height,
-      style: { ...s.style, titleSize: scale(s.style.titleSize, 14, 120), textSize: scale(s.style.textSize, 10, 48), padding: scale(s.style.padding, 0, 160) },
+      style: scaled(s.style, k),
       marks: { ...s.marks, line: scale(s.marks.line, 1, 16, 0.5), dot: scale(s.marks.dot, 3, 40), radius: scale(s.marks.radius, 0, 24) },
     }
   })
@@ -195,7 +195,7 @@ function Look({ spec }: { spec: Spec }) {
       <button className="btn" onClick={() => copyStyle(spec)}><Copy />Copy style</button>
       <button className="btn" disabled={!copied} onClick={pasteStyle}><ClipboardPaste />Paste style</button>
     </div>
-    <button className="btn" onClick={() => { styleAll(spec.style); toast('Style used on every chart, ⌘Z to undo') }}><Check />Use on all charts</button>
+    <button className="btn" onClick={() => { styleAll(spec); toast('Style used on every chart, ⌘Z to undo') }}><Check />Use on all charts</button>
   </>
 }
 
@@ -222,7 +222,7 @@ function Series({ spec }: { spec: Spec }) {
       {shown.map((n) => {
         const off = spec.series[n]?.hidden
         return (
-          <li key={n} data-on={one === n || undefined} data-off={off || undefined}>
+          <li key={n} data-on={one === n || undefined} data-off={off || undefined} data-quiet={(spec.highlight.some((h) => names.includes(h)) && !spec.highlight.includes(n)) || undefined}>
             <div>
               <ColorButton label={`Color for ${n}`} value={color(n)} onChange={(c) => put(['series', n, 'color'], c)} />
               <button className="name" onClick={() => pick('series:' + n)}>{n || 'Unnamed'}</button>
