@@ -89,3 +89,21 @@ test('a calculated column follows its source and can be deleted', async ({ edito
   await editor.expectChart({ calcs: [] })
   await expect(cell).toHaveCount(0)
 })
+
+test('where lines cross, the picked line keeps its own points', async ({ editor, page }) => {
+  await editor.newChart('Year\tSpain\tFrance\n2019\t1\t3\n2020\t-11\t-10.9\n2021\t6\t4')
+  await page.getByLabel('Edit title').waitFor()
+  await page.keyboard.press('Escape')
+  for (const name of ['Spain', 'France']) {
+    const own = editor.sheet.locator(`circle[data-tip^="2021"][data-tip*="${name}"]`), low = editor.sheet.locator(`circle[data-tip^="2020"][data-tip*="${name}"]`)
+    const at = async (c: typeof own) => { const b = (await c.boundingBox())!; return [b.x + b.width / 2, b.y + b.height / 2] as const }
+    await page.mouse.click(...(await at(own)))
+    const tools = page.getByRole('toolbar', { name: 'Tools for what is picked' })
+    await expect(tools).toContainText(name)
+    await page.waitForTimeout(400)
+    await page.mouse.click(...(await at(low)))
+    await expect(tools).toContainText(`${name}2020`)
+    await page.keyboard.press('Escape')
+    await page.keyboard.press('Escape')
+  }
+})

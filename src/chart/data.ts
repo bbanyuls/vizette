@@ -151,7 +151,7 @@ export const nameOf = (s: { title: string; table: string[][]; mark: Mark | 'auto
 }
 
 /** Empty, or one of the usual ways to write "no value". */
-export const isBlank = (c: string) => /^([-–—.…:]*|n\/?a|null|nan|none|#n\/a)$/i.test(c.trim())
+export const isBlank = (c: string) => /^([-–—.…:]*|n\/?a|null|nan|none|#n\/a|s\/d|n\/d|n\.\s?d\.?|k\.\s?a\.?|\.\.\.)$/i.test(c.trim())
 
 /** Cells that look like they should count but cannot be read, such as "about 12". */
 export function unread(s: { table: string[][]; mark: Mark | 'auto' }): string[] {
@@ -190,21 +190,27 @@ export const inOrder = (cats: string[]) => isTime(cats) || isWeek(cats) || cats.
 export const MAX_ROWS = 2000
 
 /** Pasted or imported text as a table with a header row, no longer than a chart can use. */
-export function readPaste(text: string): { table: string[][]; total: number; named: boolean; source: string; full: string[][] } {
+export function readPaste(text: string): { table: string[][]; total: number; named: boolean; source: string; full: string[][]; title: string; about: string } {
   const rows = parseText(text)
   // Published tables often end with where they come from. That is not a row of data.
   let source = ''
   // Eurostat explains its signs below the table.
   const signs = rows.findIndex((r) => /^special values?:?$/i.test(r[0].trim()))
   if (signs > 1) rows.splice(signs)
-  while (rows.length > 2 && rows.at(-1)!.length > 1 && rows.at(-1)!.slice(1).every((c) => !c.trim()) && /^(source|sources|fuente|quelle|fonte|note|notes|nota|notas)\s*[:.]/i.test(rows.at(-1)![0].trim())) {
+  // Neither is an explanation of its signs, such as : = not available.
+  while (rows.length > 2 && rows.at(-1)!.length > 1 && rows.at(-1)!.slice(1).every((c) => !c.trim()) && /^(source|sources|fuente|quelle|fonte|note|notes|nota|notas)\s*[:.]|^\S{1,3}\s*=\s*\p{L}/iu.test(rows.at(-1)![0].trim())) {
     const said = /^(?:source|sources|fuente|quelle|fonte)\s*[:.]\s*(.+)/i.exec(rows.pop()![0].trim())
     if (said) source = said[1]
   }
   // Skip titles and empty rows above the table: only their first cell is filled.
   const lone = (row: string[]) => row.slice(1).every((c) => !c.trim())
   const top = rows[0]?.length > 1 ? rows.findIndex((row) => !lone(row)) : 0
+  // The first line above the table is its name, and a line that says what the numbers are goes with it.
+  const above = rows.slice(0, Math.max(0, top)).map((r) => r[0].trim()).filter(Boolean), said = (t: string) => t.replace(/\s*\[[\w$.-]+\]\s*$/, ''), unit = above.map((t) => /^(?:unit(?: of measure)?|units|unidad(?:es)?|einheit|unité)\s*[:.]\s*(.+)/i.exec(t)?.[1]).find(Boolean) ?? ''
+  const title = above.map(said).find((t) => /\p{L}{3}/u.test(t) && t.length < 200 && !/^[^:]{2,30}:\s/.test(t)) ?? ''
   const all = oneHeading(square(rows.slice(Math.max(0, top))))
+  // Eurostat's names for these two are longer than any chart has room for.
+  for (const r of all) for (const i of [0, ...(r === all[0] ? r.keys() : [])]) if (r[i]) r[i] = r[i].replace(/^Germany \(until 1990 former territory of the FRG\)$/, 'Germany').replace(/^European Union - (\d\d) countries \((?:from )?[\d-]+\)$/, 'European Union ($1)')
   // The World Bank heads its years as 2020 [YR2020].
   if (all[0]) all[0] = all[0].map((c) => c.replace(/^(\d{4}) \[YR\1\]$/, '$1'))
   const mark = decimalMark(all.flatMap((r) => r.slice(1)))
@@ -213,7 +219,7 @@ export function readPaste(text: string): { table: string[][]; total: number; nam
   // Numbers over numbers are data, not names. Years are the exception: they often head columns.
   const unnamed = head.length > 0 && head.every((c) => toNumber(c, mark) !== null && !/[a-z]/i.test(c)) && !head.every(year)
   const table = unnamed ? [['', ...head.map((_, i) => (head.length === 1 ? 'Value' : `Series ${i + 1}`))], ...all] : all
-  return { table: table.slice(0, MAX_ROWS + 1), total: Math.max(0, table.length - 1), named: unnamed, source, full: table }
+  return { table: table.slice(0, MAX_ROWS + 1), total: Math.max(0, table.length - 1), named: unnamed, source, full: table, title, about: unit }
 }
 
 /** Some tables have two rows of headings: a unit under each name, or names that span several columns. Charts have room for one. */
@@ -248,8 +254,12 @@ export function readUnit(table: string[][]): { prefix: string; suffix: string; c
   return { prefix: same ? read[0].prefix : '', suffix: same ? read[0].suffix : '', compact: read.length > 0 && read.every((x) => x.short) }
 }
 
+/** Words that measure. Anything else in brackets, such as (from 2020) or (men), says which one it is and not in what. */
+const MEASURE = /^(per|of|in|a|an|and|usd|eur|gbp|chf|jpy|cny|sek|nok|dkk|pln|inr|brl|mxn|cad|aud|percent|percentage|cent|pct|pp|pts?|points?|index|years?|months?|weeks?|days?|hours?|hrs?|h|hr|min|mins|minutes?|s|sec|secs|seconds?|ms|mm|cm|dm|m|km|ft|in|mi|miles?|ha|hectares?|acres?|mg|g|kg|t|kt|mt|gt|tonnes?|tons?|lbs?|oz|ml|cl|l|litres?|liters?|barrels?|w|kw|mw|gw|tw|wh|kwh|mwh|gwh|twh|j|kj|mj|gj|tj|pj|c|f|k|kcal|cal|db|hz|khz|mhz|ghz|kb|mb|gb|tb|people|persons?|inhabitants|capita|households|thousands?|millions?|billions?|trillions?|hundred|mn|bn|tn|mio|mrd|tsd|años|meses|días|horas|minutos|personas|habitantes|miles|millones|jahre?|tage|stunden|personen|einwohner|ans|jours|heures|personnes|habitants|co2|co2e|nm|knots|kn|mph|kph|bar|hpa|ppm|ppb|x|\d[\d,.]*)$/i
+const measures = (u: string) => /[^\d\s.,-]/.test(u) && (/[%‰€$£¥°²³µ/]/.test(u) || (!/\b(1[89]|20)\d\d\b/.test(u) && u.trim().split(/[\s.-]+/).filter(Boolean).every((w) => MEASURE.test(w))))
+const inBrackets = (name: string) => { const u = /[([]([^()[\]]{1,24})[)\]]\s*$/.exec(name)?.[1]; return u && measures(u) ? u : undefined }
 /** The unit a heading gives, as in Rent (€) or Share of GDP, %. */
-export const headingUnit = (name: string) => (/[([]([^()[\]]{1,24})[)\]]\s*$/.exec(name)?.[1] ?? /,\s*(%|[€$£¥][a-z]{0,2}|[a-zµ°]{1,3}\d?)$/i.exec(name)?.[1] ?? (/%/.test(name) ? '%' : '')).trim()
+export const headingUnit = (name: string) => (inBrackets(name) ?? /,\s*(%|[€$£¥][a-z]{0,2}|[a-zµ°]{1,3}\d?)$/i.exec(name)?.[1] ?? (/%/.test(name) ? '%' : '')).trim()
 /** The different units of the columns, each with the first column that has it. Fewer than two when they can share an axis. */
 export function unitsOf(s: { table: string[][]; mark: Mark | 'auto' }, names: string[]): { unit: string; name: string }[] {
   const all = names.flatMap((name) => { const u = unitOf(s, name), unit = headingUnit(name) || (u ? u.prefix + u.suffix : '').trim(); return [{ unit: unit || 'plain numbers', name }] })
@@ -288,16 +298,18 @@ const MONTHS: string[][] = [
   ['january', 'enero'], ['february', 'febrero'], ['march', 'marzo'], ['april', 'abril'], ['may', 'mayo'], ['june', 'junio'],
   ['july', 'julio'], ['august', 'agosto'], ['september', 'septiembre'], ['october', 'octubre'], ['november', 'noviembre'], ['december', 'diciembre'],
 ]
-for (const [i, more] of 'gennaio janvier januar janeiro,febbraio fevrier februar fevereiro,mars marz marco,aprile avril,maggio mai maio,giugno juin juni junho,luglio juillet juli julho,aout,settembre septembre setembro,ottobre octobre oktober outubro,novembre novembro,dicembre decembre dezember dezembro'.split(',').entries()) MONTHS[i].push(...more.split(' '))
+for (const [i, more] of 'gennaio janvier januar janner janeiro,febbraio fevrier februar fevereiro,mars marz marco,aprile avril,maggio mai maio,giugno juin juni junho,luglio juillet juli julho,aout,settembre septembre setembro,ottobre octobre oktober outubro,novembre novembro,dicembre decembre dezember dezembro'.split(',').entries()) MONTHS[i].push(...more.split(' '))
 const month = (w: string) => (w.length < 3 ? -1 : MONTHS.findIndex((names) => names.some((n) => n.startsWith(w))))
 const DAY = 864e5
 /** Stands in for a year that is not written. */
 const NO_YEAR = 2001
 
+/** What statistics offices put after a period that may still change, such as 2024 (est.), 2024 p or 2024*. */
+const UNSURE = /\s*\((?:est|estimated?|prov|provisional|prel|preliminary|proj|projected|projection|fcst|forecast|e|p|f|r)\.?\)$|\s+(?:est|prov|prel)\.?$|(?<=\d)\*+$/i
 /** A label as a moment, or null when it is not a date. `dayFirst` settles 3/4/2025. */
 function moment(label: string, dayFirst: boolean): number | null {
   // Without accents, and without the small words of 1st January or 5 de enero de 2024.
-  const whole = bare(label).trim().toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').replace(/\b(\d{1,2})(?:st|nd|rd|th|er|\.)(?=\s)/, '$1').replace(/\b(\d{1,2})(?:st|nd|rd|th),/, '$1,').replace(/\s+(?:de|del)\s+/g, ' ')
+  const whole = bare(label).trim().toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').replace(UNSURE, '').replace(/\b(\d{1,2})(?:st|nd|rd|th|er|\.)(?=\s)/, '$1').replace(/\b(\d{1,2})(?:st|nd|rd|th),/, '$1,').replace(/\s+(?:de|del)\s+/g, ' ')
   const time = /^(.*\d)(?:t|,?\s+)([01]?\d|2[0-3]):([0-5]\d)(?::([0-5]\d)(?:\.\d+)?)?\s*(am|pm)?(?:z|\s*utc|[+-]\d\d:?\d\d)?$/.exec(whole)
   if (time) {
     const day = moment(time[1], dayFirst)
@@ -333,7 +345,7 @@ function moment(label: string, dayFirst: boolean): number | null {
 }
 
 /** Years that run into the next, such as 2023/24. */
-const isSeason = (c: string) => { const m = /^(\d{4})\s*[-/–]\s*(\d{2}|\d{4})$/.exec(bare(c).trim()); return !!m && +m[2] % 100 === (+m[1] + 1) % 100 }
+const isSeason = (c: string) => { const m = /^(\d{4})\s*[-/–]\s*(\d{2}|\d{4})$/.exec(bare(c).trim().replace(UNSURE, '')); return !!m && +m[2] % 100 === (+m[1] + 1) % 100 }
 /** Periods with a name of their own. A month or a day in its place would say something else. */
 const ownPeriods = (cats: string[]) => cats.every(isSeason) || cats.some((c) => /(^|[\s\d-])(w|week|wk|kw|semana|sem|fy|h|s)\.?\s*'?\d/i.test(c) && !/\d:\d/.test(c))
 /** Dates that all close a month, as in accounts. */

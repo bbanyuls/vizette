@@ -48,7 +48,7 @@ function show(e){const svg=e.target.closest?.('svg'),c=e.target.getAttribute?.('
 if(p){r.style.left=p.x+'px';r.style.top=p.y+'px'}const x=p?p.x:e.clientX,y=p?p.y:e.clientY;const a=p&&together(p.c);t.textContent=a?'':s;if(a){t.append(Object.assign(document.createElement('b'),{textContent:a.head}));for(const q of a.rows){const d=document.createElement('div'),i=document.createElement('i'),n=document.createElement('em');i.style.background=q.color;n.textContent=q.value;d.append(i,q.name,n);if(q.on)d.className='on';t.append(d)}}const f=(p?p.c:e.target).getAttribute?.('data-spark');if(f){const g=document.createElementNS('http://www.w3.org/2000/svg','svg'),l=document.createElementNS('http://www.w3.org/2000/svg','polyline'),pts=sparkline(f,120,32);g.setAttribute('class','spark');l.setAttribute('points',pts);const c=document.createElementNS('http://www.w3.org/2000/svg','circle'),q=pts.split(' ').pop().split(',');c.setAttribute('cx',q[0]);c.setAttribute('cy',q[1]);c.setAttribute('r',2.5);g.append(l,c);t.append(g)}const w=t.offsetWidth,h=t.offsetHeight;
 t.style.left=Math.max(4,Math.min(innerWidth-w-4,x-w/2))+'px';t.style.top=(y-h-14<0?y+18:y-h-14)+'px'}
 addEventListener('pointermove',show);addEventListener('pointerdown',show);function clearTip(){t.hidden=r.hidden=true;document.getElementById('announcement').textContent=''}
-document.addEventListener('pointerleave',clearTip);addEventListener('resize',clearTip);
+document.addEventListener('pointerleave',e=>{if(e.pointerType!=='touch')clearTip()});addEventListener('pointercancel',clearTip);addEventListener('resize',clearTip);
 ;(${inspect})(show,clearTip);(${zoomable})(clearTip)`
 
 /**

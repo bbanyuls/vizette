@@ -33,7 +33,7 @@ export function WebDialog({ open, onOpen }: { open: boolean; onOpen: (v: boolean
           </div>
           <div className="web-stage"><iframe title="Preview" sandbox="allow-scripts" srcDoc={seen} style={{ height: webHeight(spec), maxWidth: size === 'phone' ? 360 : spec.width }} /></div>
           {!dark && <div className="setting web-dark"><span>Follow the reader’s dark mode</span><Field label="Follow the reader’s dark mode" control={{ kind: 'switch' }} value={spec.dark} onChange={(on) => { put(['dark'], on); setLook(on ? 'dark' : 'light') }} /></div>}
-          <p className="hint">Included in Show data · {publicTable(spec)[0].join(' · ')}</p>
+          <p className="hint">Readers can also see and search the table: {publicTable(spec)[0].map((h, i) => h || (i ? 'Value' : 'Name')).join(', ')}</p>
           <div className="dialog-foot">
             <span className="hint">{html && `${Math.round(new Blob([html]).size / 1024)} KB, nothing loaded from elsewhere`}</span>
             <div><button className="btn" disabled={!html} onClick={() => void saveHtml(spec)}>Download page</button><button className="btn primary" disabled={!html} onClick={copy}>Copy embed code</button></div>
