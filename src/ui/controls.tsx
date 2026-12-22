@@ -2,10 +2,15 @@ import { Popover } from '@base-ui/react/popover'
 import { Select } from '@base-ui/react/select'
 import { Slider } from '@base-ui/react/slider'
 import { Switch } from '@base-ui/react/switch'
-import { Check, ChevronDown } from 'lucide-react'
-import { useId, useState, type ReactNode } from 'react'
+import { Check, ChevronDown, Trash2, Upload } from 'lucide-react'
+import { useId, useRef, useState, type ReactNode } from 'react'
 import { HexColorInput, HexColorPicker } from 'react-colorful'
 import { dataOf, wordColumns } from '../chart/data'
+import { baseOf } from '../chart/maps'
+import { areasOf, MAPS } from '../chart/places'
+import { useMaps } from './Chart'
+import { importMap, removeMap, useOwn } from './maps'
+import { toast } from './toast'
 import type { Control } from '../chart/settings'
 import { useChart } from '../store'
 
@@ -84,6 +89,29 @@ function ColumnPick({ control, ...p }: Props & { control: Extract<Control, { non
   return <Pick {...p} options={[{ value: '', label: control.none }, ...found.map((x) => ({ value: x.name, label: x.name }))]} />
 }
 
+/** The maps to draw on, with the user's own and a way to add one. */
+function MapPick(p: Props) {
+  const own = useOwn((s) => s.list), file = useRef<HTMLInputElement>(null), [busy, setBusy] = useState(false), mine = own.find((m) => 'own:' + m.id === p.value)
+  return (
+    <div className="map-pick">
+      <Pick {...p} options={[...MAPS, ...own.map((m) => ({ value: 'own:' + m.id, label: m.name })), ...(String(p.value).startsWith('own:') && !mine ? [{ value: String(p.value), label: 'A map that is not here' }] : [])]} />
+      <div>
+        <button className="btn" disabled={busy} onClick={() => file.current?.click()}><Upload />{busy ? 'Reading the map' : 'Add a map file'}</button>
+        {mine && <button className="icon" aria-label={`Delete map ${mine.name}`} title="Delete map" onClick={async () => { await removeMap(mine.id); p.onChange('auto'); toast(`Map ${mine.name} deleted from this browser`) }}><Trash2 /></button>}
+      </div>
+      <input ref={file} type="file" accept=".json,.geojson,.topojson" hidden aria-label="Map file" onChange={async (e) => { const f = e.target.files?.[0]; e.target.value = ''; if (!f) return; setBusy(true); const m = await importMap(f); setBusy(false); if (m) p.onChange('own:' + m.id) }} />
+    </div>
+  )
+}
+/** What the map is zoomed to. */
+function AreaPick(p: Props) {
+  const spec = useChart()
+  useMaps()
+  const options = [{ value: '', label: 'Auto' }, { value: 'all', label: 'The whole map' }, { value: 'data', label: 'Places in the data' }, ...areasOf(baseOf(spec, dataOf(spec))).map((n) => ({ value: n, label: n }))]
+  // A place on another map than this one has no effect.
+  return <Pick {...p} value={options.some((o) => o.value === p.value) ? p.value : ''} options={options} />
+}
+
 export function Field({ control, error, ...p }: Props & { control: Control; error?: string }) {
   switch (control.kind) {
     case 'switch': return <Switch.Root className="switch" disabled={p.disabled} checked={p.value} onCheckedChange={p.onChange} aria-label={p.label}><Switch.Thumb className="switch-thumb" /></Switch.Root>
@@ -93,6 +121,8 @@ export function Field({ control, error, ...p }: Props & { control: Control; erro
     case 'segment': return <Segment {...p} options={control.options} />
     case 'select': return <Pick {...p} options={control.options} />
     case 'column': case 'words': return <ColumnPick {...p} control={control} />
+    case 'map': return <MapPick {...p} />
+    case 'area-of-map': return <AreaPick {...p} />
     case 'color': return <ColorButton {...p} className="color"><i /><span>{String(p.value).slice(1)}</span></ColorButton>
   }
 }

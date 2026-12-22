@@ -1,5 +1,6 @@
 import { TriangleAlert } from 'lucide-react'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useMaps } from './Chart'
 import { runChecks } from '../chart/checks'
 import { render, settled, type Spots } from '../chart/render'
 import { runs } from '../chart/words'
@@ -53,8 +54,8 @@ export function Canvas({ onData, onSearch }: { onSearch: () => void; onData: () 
   const sight = useStore((s) => s.sight)
   const last = useRef<string | null>(null)
   const undoText = useRef<ReturnType<typeof mark>>(null)
-  const warning = useMemo(() => runChecks(spec).find((c) => c.serious), [spec])
-  const [html, spots] = useMemo(() => { const spots: Spots = new Map(); return [{ __html: render(spec, { edit: true, spots }) }, spots] }, [spec])
+  const maps = useMaps(), warning = useMemo(() => runChecks(spec).find((c) => c.serious), [spec, maps])
+  const [html, spots] = useMemo(() => { const spots: Spots = new Map(); return [{ __html: render(spec, { edit: true, spots }) }, spots] }, [spec, maps])
   const carded = useStore((s) => s.part !== null)
   // The zoom always leaves room for the card, so the chart keeps its size when the card opens.
   const fit = Math.min(1.6, (room.w - CARD - GAP - 48) / spec.width, (room.h - 104) / spec.height)

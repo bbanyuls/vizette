@@ -3,7 +3,7 @@ import { arc, area, curveLinear, curveMonotoneX, curveStep, line } from 'd3-shap
 import { mix, onColor } from './color'
 import { calendar, decimalMark, dataOf, isTime, timesOf, wordColumns, momentIn, writeDates, toNumber, type Data } from './data'
 import { bump, butterfly, heatmap, histogram, treemap, waffle, type Kit } from './more'
-import { baseOf, geographic, regionColor } from './maps'
+import { baseOf, geographic, regionColor, emptyColor, hasGaps } from './maps'
 import { isPosition, placeName } from './places'
 import { days, strip, table } from './rows'
 import { flag, hasFlag } from './flags'
@@ -90,8 +90,8 @@ function plain<T extends { name: string }>(s: Spec, series: T[]): T[] {
 
 /** The column of words that colors rows, with its words in order of appearance. */
 export function tinted(s: Spec): { name: string; of: Map<string, string>; words: string[] } | null {
-  if (!s.marks.tint || !hasTint(s.type)) return null
-  const col = wordColumns(s).find((x) => x.name === s.marks.tint)
+  if (!hasTint(s.type) || (!s.marks.tint && (!isMap(s.type) || dataOf(s).series.length))) return null
+  const words = wordColumns(s), col = words.find((x) => x.name === s.marks.tint) ?? (s.marks.tint ? undefined : words[0])
   return col ? { name: col.name, of: col.of, words: col.distinct } : null
 }
 /** The color of one of those words. */
@@ -141,7 +141,8 @@ const visible = (s: Spec, table: Data): Data => {
   const d = s.type === 'column-waterfall' && hasTotal(table) ? { cats: table.cats.slice(0, -1), series: table.series.map((x) => ({ ...x, values: x.values.slice(0, -1) })) } : table
   if (isMap(s.type)) {
     const column = d.series.find((c) => c.name === s.map.value) ?? d.series.find((c) => !isPosition(c.name)) ?? d.series[0]
-    return { cats: d.cats, series: column ? [column] : [] }
+    // A map can show words alone, such as who won in each state.
+    return { cats: d.cats, series: column ? [column] : wordColumns(s).length ? [{ name: '', col: -1, values: d.cats.map(() => null) }] : [] }
   }
   return { cats: d.cats, series: plain(s, d.series).filter((x) => s.type === 'scatter' || isParts(s.type) || !s.series[x.name]?.hidden).slice(0, s.type === 'butterfly' ? 2 : isSingle(s.type) && s.type !== 'donut' ? 1 : undefined) }
 }
@@ -399,7 +400,7 @@ export function render(input: Spec, o: Options = {}): string {
     block('description', s.description, fs + 1, 400, st.muted, 'Add a description', 1.4)
     const rows = all.cats.length, some = limited(s) && mk.limit < rows
     // Its license asks for the name of the maker wherever the map is shown.
-    const isSpain = isMap(s.type) && baseOf(s, all).startsWith('spain')
+    const isSpain = isMap(s.type) && baseOf(s, all).match(/^(spain|municip)/)
     const credit = [s.source && `Source: ${s.source}`, isSpain && 'Map: IGN España, CC BY 4.0', some && `Showing ${mk.limit} of ${rows}`].filter(Boolean).join('. ')
     const credits = credit ? wrap(credit, footRoom, fs - 1, 400, false) : [], creditH = credits.length ? fs * (1.4 + (credits.length - 1) * 1.25) : 0
     if (o.listed) {
@@ -513,6 +514,7 @@ export function render(input: Spec, o: Options = {}): string {
       ...overlays.map((q) => ({ id: 'overlay:' + q.x.id, name: q.name, mark: (x: number, y: number) => overlay(q, x, x + box, q.b ? x + box : x + box / 2, y - fs * 0.35, box, true) })),
       ...(split ? [] : fills.filter((q) => q.x.label).map((q) => ({ id: 'fill:' + q.x.id, name: q.x.label, mark: (x: number, y: number) => `<rect x="${x}" y="${y - fs * 0.78}" width="${box}" height="${box}" fill="${esc(q.color)}" fill-opacity="${Math.max(0.15, q.x.strength / 100)}"/>` }))),
     ]
+    if (keys.length && tint && hasGaps(s, d, (row) => !!tint.of.get(row))) keys.push({ id: 'legend', name: s.map.missing, mark: (x, y) => `<rect x="${x}" y="${y - fs * 0.78}" width="${box}" height="${box}" rx="${box / 4}" fill="${esc(emptyColor(s))}"/>` })
     let x = L, y = T + fs
     for (const q of keys) {
       const name = clip(q.name, R - L - fs * 1.4), ww = w(name) + fs * 1.4

@@ -1,9 +1,9 @@
 import { scaleLinear } from 'd3-scale'
 import { mix, onColor } from './color'
-import type { Data } from './data'
+import { dataOf, readTable, wordColumns, type Data } from './data'
 import { esc, real, rect, type Kit } from './more'
-import { baseFor, matchPlaces, positions, viewOf } from './places'
-import type { Spec } from './types'
+import { baseFor, baseFrom, focusOf, loadMap, mapState, matchPlaces, positions, viewOf } from './places'
+import { isMap, type Spec } from './types'
 
 /** Colors for the numbers of a map, and the limits between them when they go in steps. */
 export function scaleOf(s: Spec, values: number[]) {
@@ -33,18 +33,37 @@ export function baseOf(s: Spec, d: Data) {
   return baseFor(d.cats.flatMap((_, i): [number, number][] => { const lat = found.lat.values[i], lon = found.lon.values[i]; return lat === null || lon === null ? [] : [[lon, lat]] }), s.map.base)
 }
 
+/** The color of land without a value. */
+export const emptyColor = (s: Spec) => mix(s.style.background, s.style.muted, s.type === 'symbol-map' ? 0.18 : 0.15)
+/** No numbers, but words about places, such as who won in each state. */
+export function wordsOnMap(table: string[][]): boolean {
+  if (readTable(table).series.length || !wordColumns({ table, mark: 'auto' }).length) return false
+  const base = baseFrom(table[0][0]), { rows, missing } = matchPlaces(readTable(table).cats, base)
+  return base === 'municipalities' || (rows.size > 1 && rows.size >= missing.length)
+}
+/** Exports wait until the map they show has been loaded. */
+export const mapReady = async (s: Spec) => { if (isMap(s.type)) await loadMap(baseOf(s, dataOf(s))) }
+/** Some place on a region map has no value, so its color needs a word in the key. */
+export function hasGaps(s: Spec, d: Data, valued: (name: string) => boolean): boolean {
+  if (s.type !== 'region-map' || !s.map.missing || mapState(baseOf(s, d)) !== 'here') return false
+  const { base, rows } = matchPlaces(d.cats, s.map.base)
+  return rows.size > 0 && viewOf(base, 1.5, focusOf(s.map.focus, base, [...rows.keys()])).regions.some((q) => { const i = rows.get(q.id); return !q.aside && (i === undefined || !valued(d.cats[i])) })
+}
+
 let clips = 0
 export function geographic(k: Kit) {
-  const { s, cats, cols, thumb } = k, st = s.style, fs = st.textSize, [L, , R, B] = k.box
+  const { s, cats, cols, thumb } = k, st = s.style, fs = st.textSize, [L, , R, B] = k.box, state = mapState(baseOf(s, k.all))
   let T = k.box[1]
+  if (state !== 'here') return thumb ? undefined : k.put(k.text((L + R) / 2, (T + B) / 2, state === 'coming' ? 'Loading the map' : s.map.base.startsWith('own:') ? 'This map is not in this browser. Add its file again under Map' : 'The map could not be loaded. Trying again soon', { anchor: 'middle' }))
   const bubbles = s.type === 'symbol-map', found = bubbles ? positions(k.all.series) : null
   const spots = found ? cats.flatMap((cat, i) => { const at = k.all.cats.indexOf(cat), lat = found.lat.values[at], lon = found.lon.values[at]; return lat === null || lon === null || Math.abs(lat) > 90 || Math.abs(lon) > 180 ? [] : [{ i, lon, lat }] }) : []
   const match = matchPlaces(cats, found ? 'world' : s.map.base), rows = found ? new Map<number, number>() : match.rows
   // Without a number of its own, every position gets a circle of the same size.
-  const alike = !!found && [found.lat.name, found.lon.name].includes(cols[0]?.name)
+  const alike = (!!found && [found.lat.name, found.lon.name].includes(cols[0]?.name)) || (bubbles && !cols[0].name)
+  const base = found ? baseFor(spots.map((q) => [q.lon, q.lat]), s.map.base) : match.base, zoom = focusOf(s.map.focus, base, [...rows.keys()], spots.map((q) => [q.lon, q.lat]))
   const value = (i: number | undefined) => (i === undefined ? null : alike ? 1 : cols[0].v[i])
   const used = found ? spots.map((q) => value(q.i)) : [...rows.values()].map(value), values = real(used).filter((v) => !bubbles || v > 0)
-  const words = k.words, empty = mix(st.background, st.muted, bubbles ? 0.18 : 0.15), next = mix(st.background, st.muted, 0.07), scale = scaleOf(s, values.length ? values : [0, 1])
+  const words = k.words, empty = emptyColor(s), next = mix(st.background, st.muted, 0.07), scale = scaleOf(s, values.length ? values : [0, 1])
   const shown = !thumb && s.legend !== 'none' && values.length > 0
   const main = s.map.color || st.palette[0], own = (i: number) => s.series[cats[i]]?.color ?? (words ? k.paint(cats[i]) : null)
   const size = Math.min(R - L, (B - T) * 1.4), big = Math.max(...values, 0) || 1, radius = (v: number) => (thumb ? 0.06 * size : (size * 0.04 * s.marks.dot) / 6) * Math.sqrt(v / big) * (alike && !thumb ? 0.3 : 1)
@@ -61,6 +80,7 @@ export function geographic(k: Kit) {
       T += tall + fs * 0.6
     } else {
       const say = s.map.even ? k.writer(scale.limits) : k.ticksFor(scaleLinear().domain([scale.lo, scale.hi]).range([0, 200]), Math.max(2, s.map.steps), true).say, room = R - x, wide = Math.min(fs * 15, R - x - k.w(k.num(scale.lo)) - k.w(k.num(scale.hi)) - 20), limits = scale.limits, tall = fs * 0.8, top = y - fs * 0.75
+      let end = x
       if (limits.length) {
         // Each step is as wide as the others, and its limits stand under the seams.
         const one = Math.min(room / (limits.length + 1), Math.max(fs * 2.4, ...limits.map((v) => k.w(say(v)) + 10))), ends = [scale.lo, ...limits]
@@ -68,10 +88,16 @@ export function geographic(k: Kit) {
         const seams = limits.map((v, i): [number, number] => { const ww = k.w(say(v)); return [x + one * (i + 1) - ww / 2, x + one * (i + 1) + ww / 2] }), on = k.thin(seams, true)
         g += limits.map((v, i) => (on[i] ? k.text(x + one * (i + 1), y + fs * 1.15, say(v), { anchor: 'middle' }) : '')).join('')
         T += fs * 1.2
+        end = x + one * ends.length
       } else {
         const a = k.num(scale.lo), n = 40
         g += k.text(x, y, a); x += k.w(a) + 8
+        end = x + wide + 8 + k.w(k.num(scale.hi))
         g += Array.from({ length: n }, (_, i) => rect(x + (wide * i) / n, top, wide / n + 0.4, tall, scale.color(scale.lo + ((scale.hi - scale.lo) * (i + 0.5)) / n))).join('') + k.text(x + wide + 8, y, k.num(scale.hi))
+      }
+      if (hasGaps(s, k.all, (c) => value(cats.indexOf(c)) !== null)) {
+        const gap = end + fs * 1.4
+        if (gap + fs * 1.3 + k.w(s.map.missing) <= R) g += rect(gap, top, fs * 0.85, tall, empty) + k.text(gap + fs * 1.3, y, s.map.missing)
       }
       T += fs * 2
     }
@@ -79,7 +105,7 @@ export function geographic(k: Kit) {
   }
 
   // ---- the land
-  const view = viewOf(found ? baseFor(spots.map((q) => [q.lon, q.lat]), s.map.base) : match.base, (R - L) / Math.max(1, B - T))
+  const view = viewOf(base, (R - L) / Math.max(1, B - T), zoom)
   const z = Math.min((R - L) / 960, (B - T) / view.height), x0 = (L + R - 960 * z) / 2, y0 = T + (B - T - view.height * z) / 2, on = ([x, y]: [number, number]) => [x0 + x * z, y0 + y * z] as const
   const none = !values.length && !words, lit = (i: number | undefined) => i !== undefined && s.highlight.includes(cats[i])
   let land = '', over = ''
@@ -88,15 +114,15 @@ export function geographic(k: Kit) {
     if (!q.path) return
     const n = q.id, i = rows.get(n), v = value(i)
     // The type picker shows a map in color even when the data has no places.
-    const fill = bubbles ? empty : thumb && none ? scale.color(((n * 7) % 11) / 10) : i !== undefined && (words || v !== null) ? own(i) ?? scale.color(v!) : view.part && q.part !== view.part ? next : empty
+    const fill = bubbles ? empty : thumb && none ? scale.color(((n * 7) % 11) / 10) : i !== undefined && (words || v !== null) ? own(i) ?? scale.color(v!) : q.aside ? next : empty
     fills.set(n, fill)
     const say = i === undefined ? k.title(q) : cats[i].length > 3 ? cats[i] : k.title(q)
-    const body = `<path d="${q.path}" fill="${esc(fill)}"${k.tip(`${say}\n${i === undefined || (v === null && !words) ? 'No data' : [words && k.wordOf(cats[i]), v !== null && !alike && `${cols[0].name}: ${k.num(v)}`].filter(Boolean).join('\n')}`)}/>`
+    const body = `<path d="${q.path}" fill="${esc(fill)}"${q.apart ? ` stroke="${esc(fill)}"` : ''}${k.tip(`${say}\n${i === undefined || (v === null && !words) ? s.map.missing || 'No data' : [words && k.wordOf(cats[i]), v !== null && !alike && `${cols[0].name}: ${k.num(v)}`].filter(Boolean).join('\n')}`)}/>`
     land += i !== undefined && !bubbles ? k.part('series:' + cats[i], body) : body
     if (lit(i) && !bubbles) over += `<path d="${q.path}" fill="none" stroke="${esc(st.text)}" stroke-width="${(1.8 / z).toFixed(2)}" pointer-events="none"/>`
   })
-  const id = `land-${++clips}`, edge = view.part ? `<clipPath id="${id}"><rect width="960" height="${view.height.toFixed(1)}"/></clipPath>` : ''
-  k.put(k.part('marks', `${edge}<g transform="translate(${x0.toFixed(2)} ${y0.toFixed(2)}) scale(${z.toFixed(4)})"${edge && ` clip-path="url(#${id})"`} stroke="${esc(st.background)}" stroke-width="${((thumb ? 0.25 : 0.7) / z).toFixed(2)}" stroke-linejoin="round">${land}${over}${view.frame && `<path d="${view.frame}" fill="none" stroke="${esc(st.muted)}" stroke-opacity=".5"/>`}</g>`))
+  const id = `land-${++clips}`, edge = view.cut ? `<clipPath id="${id}"><rect width="960" height="${view.height.toFixed(1)}"/></clipPath>` : ''
+  k.put(k.part('marks', `${edge}<g transform="translate(${x0.toFixed(2)} ${y0.toFixed(2)}) scale(${z.toFixed(4)})"${edge && ` clip-path="url(#${id})"`} stroke="${esc(st.background)}" stroke-width="${((thumb ? 0.25 : view.regions.length > 1000 ? 0.25 : 0.7) / z).toFixed(2)}" stroke-linejoin="round">${land}${over}${view.frame && `<path d="${view.frame}" fill="none" stroke="${esc(st.muted)}" stroke-opacity=".5"/>`}</g>`))
   if (none && !thumb) return k.put(k.text((L + R) / 2, B - fs, found ? 'No positions to show' : 'No places on this map match the table', { anchor: 'middle', fill: st.text, halo: true }))
 
   // ---- circles
