@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'vitest'
 import { runChecks } from './checks'
-import { calendar, facing, parseText, sayCats } from './data'
+import { calendar, parseText, sayCats } from './data'
+import { facing } from './long'
 import { matchPlaces } from './places'
 import { render } from './render'
 import { newSpec } from './themes'

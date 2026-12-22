@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { runChecks } from './checks'
-import { canPlace, dataOf, facing, inOrder, isWeek, nameOf, parseText, readPaste, readTable, readUnit, suggestTypes, timesOf } from './data'
+import { canPlace, dataOf, inOrder, isWeek, nameOf, parseText, readPaste, readTable, readUnit, suggestTypes, timesOf } from './data'
+import { facing } from './long'
 import { axisEnds, colorOf, drawn, entities, formatter, reach, render, spotOf, spotsOf } from './render'
 import { bins, hundred, places, squarify } from './more'
 import { contrast, onColor } from './color'

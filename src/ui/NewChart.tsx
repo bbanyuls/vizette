@@ -1,7 +1,8 @@
 import { Dialog } from '@base-ui/react/dialog'
 import { ClipboardPaste, Trash2 } from 'lucide-react'
 import { useDeferredValue, useMemo, useRef, useState } from 'react'
-import { facing, MAX_ROWS, readPaste, readTable, suggestTypes } from '../chart/data'
+import { MAX_ROWS, readPaste, readTable, suggestTypes } from '../chart/data'
+import { facing, topicOf, type Facing } from '../chart/long'
 import { wordsOnMap } from '../chart/maps'
 import { baseFrom, matchPlaces, positions } from '../chart/places'
 import { refit } from '../chart/reuse'
@@ -26,10 +27,13 @@ export function NewChart({ data, onData, shelf, onMade }: { data: Incoming | nul
   const made = useRef(false)
   const [choice, setChoice] = useState<string | null>(null)
   const settled = useDeferredValue(text ?? '')
-  const { raw, table, total, named, ready, turned, by, source } = useMemo(() => {
+  /** Which numbers to draw, when the table holds several. */
+  const [about, setAbout] = useState<string>()
+  const { raw, table, total, named, ready, turned, by, latest, choice: several, topic, source, full } = useMemo(() => {
     const read = readPaste(settled), ready = isTable(read.table) && (readTable(read.table, mark).series.length > 0 || wordsOnMap(read.table))
-    return { ...read, raw: read.table, ready, turned: false, by: undefined, ...(ready && facing(read.table)) }
-  }, [settled, mark, maps])
+    const seen: Facing = ready ? facing(read.full, about) : { table: read.table, turned: false }
+    return { ...read, by: undefined, ...seen, topic: topicOf(seen), raw: read.table, ready, table: seen.table.slice(0, MAX_ROWS + 1), total: seen.turned ? seen.table.length - 1 : read.total }
+  }, [settled, mark, maps, about])
   /** A table is read as it was pasted. Charts may need it turned. */
   const facingFor = (t: ChartType) => (t === 'table' ? raw : table)
   const options = useMemo(() => {
@@ -40,17 +44,17 @@ export function NewChart({ data, onData, shelf, onMade }: { data: Incoming | nul
     // Positions have no other use than a map. A long list of places reads best as one too.
     const best: ChartType[] = !series.length ? ['region-map', 'symbol-map'] : positions(series) ? ['symbol-map'] : first === 'histogram' && found > cats.length * 0.9 ? [...maps, first, ...others] : [first, ...maps, ...others]
     return [...best.slice(0, 5), ...(series.length ? ['table' as const] : [])].map((type) => {
-      const spec = { ...draft(facingFor(type), type, mark, total), source }
+      const spec = { ...draft(facingFor(type), type, mark, total), source, description: type === 'table' ? '' : topic }
       return { id: type as string, name: TYPES.find((t) => t.id === type)!.name, spec, html: { __html: render({ ...spec, style: { ...spec.style, padding: 16 } }, { width: 400, height: 260 }) } }
     })
   }, [table, raw, ready, mark, total, maps])
   const templates = useTemplates((s) => s.list)
   const kept = useMemo(() => (ready ? templates.map((t) => {
-    const { spec } = refit(t.spec, raw, mark, Math.max(0, total - MAX_ROWS))
-    return { id: 'own:' + t.id, name: t.name, spec: { ...spec, id: crypto.randomUUID() }, html: { __html: render(spec) } }
+    const { spec } = refit(t.spec, full, mark, about)
+    return { id: 'own:' + t.id, name: t.name, spec: { ...spec, description: topic, id: crypto.randomUUID() }, html: { __html: render(spec) } }
   }) : []), [templates, raw, ready, mark, total, maps])
   const every = [...options, ...kept], chosen = every.find((o) => o.id === choice) ?? every[0]
-  const close = () => { setChoice(null); onData(null) }
+  const close = () => { setChoice(null); setAbout(undefined); onData(null) }
   const make = (o: (typeof every)[number]) => { add({ ...o.spec, shelf }); made.current = true; close(); onMade() }
 
   return (
@@ -66,8 +70,9 @@ export function NewChart({ data, onData, shelf, onMade }: { data: Incoming | nul
               {data && data.sheets.length > 1 && <Pick label="Sheet to use" value={data.sheets.find((x) => x.text === data.text)?.name ?? data.sheets[0].name} options={data.sheets.map((x) => ({ value: x.name, label: x.name }))}
                 onChange={(n) => onData({ ...data, text: data.sheets.find((x) => x.name === n)!.text })} />}
               <textarea className="field data" aria-label="Your data" value={text ?? ''} spellCheck={false} placeholder="Paste cells from Excel or Google Sheets" onChange={(e) => onText(e.target.value)} onPaste={(e) => { const el = e.currentTarget; requestAnimationFrame(() => { el.scrollLeft = 0 }) }} />
+              {several && <label className="several"><span>{several.label}</span><Pick label={`${several.label} to draw`} value={several.value} options={several.options.map((o) => ({ value: o, label: o }))} onChange={setAbout} /></label>}
               <p className="hint" role="status">{!settled.trim() ? 'Or drop a CSV or Excel file here' : !ready ? 'Needs a column of labels and a column of numbers, or places and words for a map'
-                : total > MAX_ROWS ? `Using the first ${MAX_ROWS.toLocaleString('en-US')} of ${total.toLocaleString('en-US')} rows` : `${total} ${total === 1 ? 'row' : 'rows'}, ${table[0].length - 1} ${table[0].length === 2 ? 'column' : 'columns'}${by ? `. Each ${by} got a column of its own` : turned ? '. The dates across the top now run down' : ''}${source ? '. The last line became the source' : ''}${named ? '. No names in the first row, so some were added' : ''}`}</p>
+                : total > MAX_ROWS ? `Using the first ${MAX_ROWS.toLocaleString('en-US')} of ${total.toLocaleString('en-US')} rows` : `${total} ${total === 1 ? 'row' : 'rows'}, ${table[0].length - 1} ${table[0].length === 2 ? 'column' : 'columns'}${latest ? `. Only ${latest} is drawn` : by ? `. Each ${by} got a column of its own` : turned ? '. The dates across the top now run down' : ''}${source ? '. The last line became the source' : ''}${named ? '. No names in the first row, so some were added' : ''}`}</p>
             </div>
             <div className="options" role="group" aria-label="Charts that suit your data">
               {options.map((o) => (

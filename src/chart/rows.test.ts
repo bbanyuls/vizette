@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'vitest'
 import { runChecks } from './checks'
-import { bare, facing, isTime, readPaste, readTable, spread, suggestTypes, timesOf } from './data'
+import { bare, isTime, readPaste, readTable, suggestTypes, timesOf } from './data'
+import { facing, spread } from './long'
 import { draft } from './draft'
 import { matchPlaces } from './places'
 import { refit } from './reuse'
@@ -83,7 +84,7 @@ describe('periods', () => {
 describe('tables as they are published', () => {
   test('one row for each place and year becomes a column for each place', () => {
     const table = readPaste('Entity,Code,Year,GDP\nSpain,ESP,2021,4\nSpain,ESP,2020,3\nItaly,ITA,2020,5\nItaly,ITA,2021,6').table
-    expect(facing(table)).toEqual({ table: [['Year', 'Spain', 'Italy'], ['2020', '3', '5'], ['2021', '4', '6']], turned: true, by: 'Entity' })
+    expect(facing(table)).toEqual({ table: [['Year', 'Spain', 'Italy'], ['2020', '3', '5'], ['2021', '4', '6']], turned: true, by: 'Entity', about: 'GDP' })
   })
   test('unless a pair comes twice, or another grouping would be lost', () => {
     expect(spread(readPaste('Year,Place,V\n2020,A,1\n2020,A,2\n2021,A,3\n2021,B,4').table)).toBeNull()

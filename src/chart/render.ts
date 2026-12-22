@@ -27,6 +27,14 @@ interface Options {
   spots?: Spots
 }
 export type Spots = Map<string, [number, number]>
+export type Box = [left: number, top: number, right: number, bottom: number]
+/** From the side of the words that faces the point, to the point: where an arrow starts and what it bends around. Null when the words cover the point. */
+export function arrowWay([l, t, r, b]: Box, [x, y]: [number, number], bend: boolean) {
+  if (x > l && x < r && y > t && y < b) return null
+  const side = x > r ? x - r : x < l ? l - x : 0, over = y > b ? y - b : y < t ? t - y : 0
+  const [x0, y0] = side >= over ? [x > r ? r : l, (t + b) / 2] : [(l + r) / 2, y > b ? b : t], k = bend ? 0.22 * (x < x0 === y < y0 ? 1 : -1) : 0
+  return { x0, y0, cx: (x0 + x) / 2 - (y - y0) * k, cy: (y0 + y) / 2 + (x - x0) * k }
+}
 export const spotKey = (row: string, col: string) => row + '\0' + col
 /** Where a value is drawn. Charts that show one column answer for any. */
 export function spotOf(spots: Spots, on: { row: string; col: string }): [number, number] | undefined {
@@ -120,11 +128,22 @@ function sided(s: Spec, d: Data, name: string) {
   return s.style.palette[falls && (d.series[0]?.values[at] ?? 0) < 0 ? 1 : 0] ?? s.style.palette[0]
 }
 
+const NO_ANSWER = /^(don.?t know|no (answer|opinion|response)|not sure|unsure|n\/?a|ns\/?nc|no sabe.*|no contesta)$/i
+const STRONG = /^(very|strongly|totally|completely|extremely|much|a lot|excellent|terrible|muy|totalmente|mucho|excelente|très|tout à fait|sehr|stark|molto|muito)\b/i
+/** Answers to a question run from one end to the other, so their colors do too, with grey in the middle. No answer stands beside the scale. */
+function answerColor(st: Style, names: string[], name: string): string | null {
+  if (NO_ANSWER.test(name)) return mix(st.muted, st.background, 0.35)
+  const scale = names.filter((n) => !NO_ANSWER.test(n)), n = scale.length, i = scale.indexOf(name)
+  if (n < 3 || n > 7 || st.palette.length < 2 || !STRONG.test(scale[0]) || !STRONG.test(scale[n - 1])) return null
+  const mid = (n - 1) / 2, far = Math.abs(i - mid) / mid
+  return far ? mix(st.palette[i < mid ? 0 : 1], st.background, 0.6 * (1 - far)) : mix(st.muted, st.background, 0.6)
+}
 export function colorOf(s: Spec, d: Data, name: string): string {
   const { names, byRow } = entities(s, d)
   const tint = byRow ? tinted(s) : null
   const base = s.series[name]?.color ?? (tint ? tintOf(s, tint.words, tint.of.get(name) ?? '') : null)
     ?? (isMap(s.type) ? regionColor(s, d, name) : null)
+    ?? (byRow || !isStacked(s.type) ? null : answerColor(s.style, names, name))
     ?? (byRow && !(isParts(s.type) && !(s.type === 'treemap' && names.length > 8)) ? sided(s, d, name) : nth(s.style, s.type === 'table' ? 0 : names.indexOf(name)))
   // Headings already tell the columns of a table apart, so they share one color.
   // Emphasis on names this chart type does not colour is kept, but has no effect.
@@ -352,6 +371,11 @@ export function render(input: Spec, o: Options = {}): string {
     }
     return lines
   }
+  /** A last line of one word takes a second one along, when there is room and nobody broke the line by hand. */
+  const together = (lines: string[], max: number, size: number, weight: number) => {
+    const [before, last] = lines.slice(-2), cut = before?.lastIndexOf(' ') ?? -1, next = before?.slice(cut + 1) + ' ' + last
+    return lines.length > 1 && !last.includes(' ') && before.split(' ').length > 2 && w(next, size, weight) <= max ? [...lines.slice(0, -2), before.slice(0, cut), next] : lines
+  }
   const every = [...all.cats.map(bare), ...all.series.map((x) => x.name)]
   /** Cut to fit. Names that start alike keep their end, or the cut would make them the same. `lead` is what stands on the lines above. */
   const clip = (said: string, max: number, weight = 400, lead = '') => {
@@ -401,7 +425,7 @@ export function render(input: Spec, o: Options = {}): string {
     let after: [number, number] | null = null
     const block = (id: string, t: string, size: number, weight: number, fill: string, ghost: string, lh: number) => {
       if (!t) return after && after[0] + fs + w(ghost) < L + topRoom ? prompt(id, ghost, after[1], after[0] + fs) : prompt(id, ghost, Math.max(fs, pad - fs * 0.75))
-      const lines = wrap(t, topRoom * slack, size, weight, false), mid = st.align === 'center'
+      const lines = together(wrap(t, topRoom * slack, size, weight, false), topRoom * slack, size, weight), mid = st.align === 'center'
       out.push(part(id, hit(L, T, topRoom, lines.length * size * lh) + styled(mid ? L + topRoom / 2 : L, (i) => T + size * 0.86 + i * size * lh, lines, { size, weight, fill, anchor: mid ? 'middle' : 'start' })))
       const long = w(lines.at(-1)!, size, weight)
       after = [mid ? L + (topRoom + long) / 2 : L + long, T + size * 0.86 + (lines.length - 1) * size * lh]
@@ -538,7 +562,7 @@ export function render(input: Spec, o: Options = {}): string {
   }
 
   const own = { 'region-map': geographic, 'symbol-map': geographic, butterfly, histogram, bump, heatmap, treemap, waffle, strip, calendar: days, table }[s.type as 'bump']
-  if (own) own({ s, d, dom, all, words: tinted(s)?.words ?? null, wordOf: (row) => tinted(s)?.of.get(row) ?? '', title: placeName(s.format.locale), spot: (row, x, y) => { spots.set(spotKey(row, cols[0]?.name ?? ''), [x, y]) }, thumb, live: !!live, box: [L, T, R, B], cats, cols, w, text, say: sayCat, fitted, clip, part, num, writer: (values, unit) => formatter(unit && !s.format.prefix && !s.format.suffix ? { format: { ...s.format, prefix: unit.prefix, suffix: unit.suffix } } : s, values), gridline, thin,
+  if (own) own({ s, d, dom, all, words: tinted(s)?.words ?? null, wordOf: (row) => tinted(s)?.of.get(row) ?? '', title: placeName(s.format.locale), spot: (row, x, y, col = cols[0]?.name ?? '') => { spots.set(spotKey(row, col), [x, y]) }, thumb, live: !!live, box: [L, T, R, B], cats, cols, w, text, say: sayCat, fitted, clip, part, num, writer: (values, unit) => formatter(unit && !s.format.prefix && !s.format.suffix ? { format: { ...s.format, prefix: unit.prefix, suffix: unit.suffix } } : s, values), gridline, thin,
     put: (...x) => { out.push(...x) }, tip: tipAttr, paint: (name) => colorOf(s, d, name),
     ticksFor: (scale, count, across, plain) => ticksFor(scale, count, across, plain ? { ...s.format, prefix: '', suffix: '', decimals: 'auto' } : format, !plain) } satisfies Kit)
   else if (split) panels()
@@ -586,13 +610,10 @@ export function render(input: Spec, o: Options = {}): string {
     const cap = Math.min(thick * 0.5, 12 * unit)
     return box(lo, at - thin / 2, hi - lo, thin, ink) + box(lo - thin / 2, at - cap / 2, thin, cap, ink) + box(hi - thin / 2, at - cap / 2, thin, cap, ink)
   }
-  /** From the side of the words that faces the point, to the point. */
-  function arrow([l, t, r, b]: number[], [x, y]: number[], bend: boolean, color: string) {
-    if (x > l && x < r && y > t && y < b) return ''
-    const mx = (l + r) / 2, my = (t + b) / 2, side = x > r ? x - r : x < l ? l - x : 0, over = y > b ? y - b : y < t ? t - y : 0
-    const [x0, y0] = side >= over ? [x > r ? r : l, my] : [mx, y > b ? b : t]
-    const len = Math.hypot(x - x0, y - y0) || 1, k = bend ? 0.22 * (x < x0 === y < y0 ? 1 : -1) : 0
-    const cx = (x0 + x) / 2 - (y - y0) * k, cy = (y0 + y) / 2 + (x - x0) * k, turn = Math.atan2(y - cy, x - cx), tip = Math.min(fs * 0.6, len / 2)
+  function arrow(box: Box, [x, y]: [number, number], bend: boolean, color: string) {
+    const way = arrowWay(box, [x, y], bend)
+    if (!way) return ''
+    const { x0, y0, cx, cy } = way, len = Math.hypot(x - x0, y - y0) || 1, turn = Math.atan2(y - cy, x - cx), tip = Math.min(fs * 0.6, len / 2)
     const wing = (d: number) => `${(x - tip * Math.cos(turn + d)).toFixed(1)},${(y - tip * Math.sin(turn + d)).toFixed(1)}`
     const d = `M${x0.toFixed(1)},${y0.toFixed(1)}Q${cx.toFixed(1)},${cy.toFixed(1)} ${x.toFixed(1)},${y.toFixed(1)}M${wing(0.5)}L${x.toFixed(1)},${y.toFixed(1)}L${wing(-0.5)}`
     return `<path d="${d}" fill="none" stroke="${esc(color)}" stroke-width="${(fs * 0.12).toFixed(1)}" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>`
@@ -625,8 +646,8 @@ export function render(input: Spec, o: Options = {}): string {
   }
   function refWords(x: Spec['lines'][number], val: number, fmt: (n: number) => string) {
     const mean = x.value === 'average'
-    const lead = leading()
-    return [x.label || (mean ? (lead.length && lead.length < cols.length ? (lead.length > 1 ? `Average of ${lead.length} emphasized` : `${lead[0].name} average`) : limited(s) && mk.limit < all.cats.length ? `Average of all ${all.cats.length}` : 'Average') : 'Target'), fmt(mean && Math.abs(val) >= 0.1 ? +val.toFixed(Math.abs(val) < 10 ? 1 : 0) : val)]
+    const lead = leading(), round = (n: number) => (Math.abs(n) < 100 ? +n.toPrecision(3) : Math.round(n))
+    return [x.label || (mean ? (lead.length && lead.length < cols.length ? (lead.length > 1 ? `Average of ${lead.length} emphasized` : `${lead[0].name} average`) : limited(s) && mk.limit < all.cats.length ? `Average of all ${all.cats.length}` : 'Average') : 'Target'), mean && Math.abs(val) >= 0.1 ? formatter(s, [round(val)])(round(val)) : fmt(val)]
   }
 
   /** Targets and averages, drawn over the marks and named at their start. */
