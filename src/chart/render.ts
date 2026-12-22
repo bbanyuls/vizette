@@ -1,7 +1,7 @@
 import { scaleLinear, scaleLog } from 'd3-scale'
 import { arc, area, curveLinear, curveMonotoneX, curveStep, line } from 'd3-shape'
 import { mix, onColor } from './color'
-import { bare, calendar, closesMonths, decimalMark, dataOf, isTime, timesOf, wordColumns, momentIn, sayCats, writeDates, toNumber, type Data, unitOf } from './data'
+import { bare, calendar, closesMonths, decimalMark, dataOf, isTime, timesOf, wordColumns, momentIn, sayCats, writeDates, toNumber, type Data, unitOf, headingUnit } from './data'
 import { bump, butterfly, heatmap, histogram, treemap, waffle, type Kit } from './more'
 import { isPlain, teller } from './told'
 import { baseOf, geographic, regionColor, emptyColor, hasGaps, marker, markerOf, sidesOf } from './maps'
@@ -520,8 +520,8 @@ export function render(input: Spec, o: Options = {}): string {
     v: order.map((i, k) => (x.values[i] === null ? null : isShare(s.type) ? (x.values[i]! / totals[k]) * 100 : x.values[i]!)),
   }))
   const flatVals = cols.flatMap((c) => c.v.filter((v): v is number => v !== null))
-  const format = isShare(s.type) ? { ...s.format, prefix: '', suffix: '%', compact: false, decimals: '0' } : s.format
-  const num = formatter({ format }, flatVals)
+  let format = isShare(s.type) ? { ...s.format, prefix: '', suffix: '%', compact: false, decimals: '0' } : s.format
+  let num = formatter({ format }, flatVals)
   // Drawing order and row limit are settled, so the axis only covers what is drawn.
   // The far side of zero only gets the tens it needs.
   const under = isShare(s.type) ? Math.max(0, ...cats.map((_, k) => -cols.reduce((a, c) => a + Math.min(0, c.v[k] ?? 0), 0))) : 0
@@ -570,7 +570,9 @@ export function render(input: Spec, o: Options = {}): string {
   const group = grouped(s)
 
   // ---- legend
-  const direct = !thumb && !split && isLine(s.type) && (s.legend === 'direct' || (s.type === 'slope' && s.legend !== 'top') || (s.legend === 'auto' && cols.length > 1 && cols.length <= 9))
+  // Beside a few emphasized lines the others are company, and a key of all their names would hide the point.
+  const stars = s.type === 'line' && s.legend === 'auto' && cols.length > 9 ? cols.filter((c) => strong(c.name)) : [], starred = stars.length > 0 && stars.length <= 9
+  const direct = !thumb && !split && isLine(s.type) && (starred || s.legend === 'direct' || (s.type === 'slope' && s.legend !== 'top') || (s.legend === 'auto' && cols.length > 1 && cols.length <= 9))
   if (!thumb && s.legend !== 'none' && !direct && !split && !byRow && !['heatmap', 'bump', 'butterfly', 'histogram', 'calendar', 'table'].includes(s.type) && (cols.length > 1 || s.legend === 'top')) {
     let x = L, y = T + fs
     const items = cols.map((c) => {
@@ -663,6 +665,7 @@ export function render(input: Spec, o: Options = {}): string {
     const d = `M${x0.toFixed(1)},${y0.toFixed(1)}Q${cx.toFixed(1)},${cy.toFixed(1)} ${x.toFixed(1)},${y.toFixed(1)}M${wing(0.5)}L${x.toFixed(1)},${y.toFixed(1)}L${wing(-0.5)}`
     return `<path d="${d}" fill="none" stroke="${esc(color)}" stroke-width="${(fs * 0.12).toFixed(1)}" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>`
   }
+  function whole() { return cols.every((c) => c.v.every((v) => v === null || Number.isInteger(v))) }
   /** As many ticks as were asked for, or fewer when their labels would touch. */
   function ticksFor(scale: { ticks: (n: number) => number[]; domain: () => number[]; base?: unknown; (v: number): number }, count: number, across: boolean, fmt: Spec['format'] = format, own = true) {
     const asked = own && !split ? s.values.at.split(/;|,\s+|\s+/).flatMap((x) => (x ? typedNumber(x) ?? [] : [])).filter((n) => n >= scale.domain()[0] && n <= scale.domain()[1]) : []
@@ -672,6 +675,8 @@ export function render(input: Spec, o: Options = {}): string {
       const [lo, hi] = scale.domain()
       for (let n = Math.max(1, count); n > 0; n--) {
         const ticks = scale.ticks(n)
+        // Half a person says nothing, so whole numbers keep whole steps.
+        if (n > 1 && whole() && !ticks.every(Number.isInteger)) continue
         if (ticks[0] === lo && ticks.length > 1 && Math.abs(scale(ticks[1]) - scale(lo)) >= fs * 1.5) return { ticks, say: tickFormatter(fmt, ticks) }
       }
       if (Math.abs(scale(hi) - scale(lo)) >= fs * 1.2) return { ticks: [lo, hi], say: tickFormatter(fmt, [lo, hi]) }
@@ -880,12 +885,17 @@ export function render(input: Spec, o: Options = {}): string {
     const plot = (k: number) => Math.min((wide - gap * (k - 1)) / k, (tall / Math.ceil(n / k) - fs * 4) * 1.5)
     const across = s.across && !thumb ? Math.min(s.across, n) : horizontal ? most : Array.from({ length: most }, (_, i) => i + 1).reduce((a, k) => (plot(k) > plot(a) ? k : a))
     const down = Math.ceil(n / across), pw = (wide - gap * (across - 1)) / across, ph = (tall - (thumb ? 2 : 12) * (down - 1)) / down
-    const titles = every.map(c => {
-      const u = s.free && !thumb ? unitOf(s, c.name) : null
-      const unit = u && (u.prefix + u.suffix).trim()
-      return fitted(unit && !c.name.includes(unit) ? `${c.name} (${unit})` : c.name, pw, 2)
-    }), head = thumb ? 0 : fs * (0.55 + 1.15 * Math.max(...titles.map((t) => t.length)))
+    const titles = every.map((c) => fitted(c.name, pw, 2)), head = thumb ? 0 : fs * (0.55 + 1.15 * Math.max(...titles.map((t) => t.length)))
+    const usual = { format, num }
+    /** With a scale of its own, a panel has the unit and decimals of its own column too. */
+    const units = (c: (typeof cols)[number]): typeof usual => {
+      if (!s.free || thumb || isShare(s.type)) return usual
+      const said = headingUnit(c.name), u = unitOf(s, c.name), none = !s.format.prefix && !s.format.suffix
+      const own = { ...s.format, ...(none && (u?.prefix || u?.suffix ? { prefix: u.prefix, suffix: u.suffix } : said === '%' ? { suffix: '%' } : /^[€$£¥]$/.test(said) ? { prefix: said } : {})) }
+      return { format: own, num: formatter({ format: own }, c.v.filter((v) => v !== null)) }
+    }
     every.forEach((c, i) => {
+      ({ format, num } = units(c))
       const col = i % across, row = Math.floor(i / across)
       const x = box[0] + lab + col * (pw + gap)
       cols = [c]
@@ -899,7 +909,8 @@ export function render(input: Spec, o: Options = {}): string {
       if (horizontal) flat(); else upright()
     })
     cols = every
-    dom = shared
+    dom = shared;
+    ({ format, num } = usual)
   }
 
   /** Horizontal layouts: bars and dot ranges. */
@@ -1017,7 +1028,7 @@ export function render(input: Spec, o: Options = {}): string {
     const peaked = thumb || split || !mk.peaks || mk.numbers === 'on' || (s.type !== 'line' && s.type !== 'area') ? [] : cols.some((c) => strong(c.name)) ? cols.filter((c) => strong(c.name)) : cols
     const peaksOf = (c: (typeof cols)[number]) => { const own = c.v.filter((n) => n !== null), hi = Math.max(...own), lo = Math.min(...own); return hi > lo ? [hi, lo] : [] }
     const endLabel = (c: (typeof cols)[number]) => { const last = c.v[c.v.length - 1]; return [cols.length > 2 ? d.series.find((x) => x.col > 0 && x.col === -1 - (d.series.find((q) => q.name === c.name)?.col ?? 0))?.name ?? c.name : c.name, (slope || mk.numbers === 'on' || (peaked.includes(c) && peaksOf(c).some((n) => c.v.indexOf(n) === c.v.length - 1))) && last !== null ? num(last) : ''] }
-    if (direct) r -= Math.min(Math.max(...cols.map((c) => w(endLabel(c).join(' '), fs, 700))) + 18, (R - L) * 0.35)
+    if (direct) r -= Math.min(Math.max(...(starred ? stars : cols).map((c) => w(endLabel(c).join(' '), fs, 700))) + 18, (R - L) * 0.35)
     if (slope && !thumb) l += Math.max(0, ...cols.map((c) => (c.v[0] === null ? 0 : w(num(c.v[0]))))) + 14
     if (colsType && showNumbers() && !isStacked(s.type)) T += fs + 6
     else if (!thumb && mk.numbers === 'on' && (s.type === 'line' || s.type === 'area')) T += fs * 1.6
@@ -1057,7 +1068,7 @@ export function render(input: Spec, o: Options = {}): string {
       // Edge labels turn inwards when the sheet has no room beside them, which leaves less for the rest.
       const tight = !colsType && [cats[0], cats[cats.length - 1]].some((c) => Math.min(w(c), step - 8) / 2 > pad - 4)
       const room = slope ? (r - l) / 2 - 8 : tight ? ((step - 8) * 2) / 3 : step - 8
-      const wrapped = isTime(cats) ? null : names.map((c) => fitted(c, room, 3))
+      const wrapped = isTime(cats) ? null : names.map((c) => fitted(c, room, 4))
       const whole = wrapped?.every((ls) => !ls.some((t) => t.endsWith('…'))) ?? false
       const lines = wrapped && (whole || room >= fs * 5.5) ? wrapped : null
       const turned = !lines && !slope && !isTime(cats)
@@ -1274,7 +1285,7 @@ export function render(input: Spec, o: Options = {}): string {
     if (direct) {
       // More names than fit in the height: emphasized ones first, then the largest.
       const most = Math.max(1, Math.floor((b - T) / (fs * 1.2)))
-      const shown = [...ends].sort((p, q) => +strong(q.c.name) - +strong(p.c.name) || p.y - q.y).slice(0, most)
+      const shown = ends.filter((e) => !starred || strong(e.c.name)).sort((p, q) => +strong(q.c.name) - +strong(p.c.name) || p.y - q.y).slice(0, most)
       const at = spread(shown)
       for (const e of shown) {
         const y = at.get(e)!

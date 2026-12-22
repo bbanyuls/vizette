@@ -21,6 +21,8 @@ npm run build
 - `src/chart/themes.ts` has the chart themes and `readSpec`, which checks saved and restored charts.
 - `src/chart/reuse.ts` puts new data into a finished chart. Replace data, templates and sets all use it.
 - `src/chart/places.ts` matches names, codes and coordinates to places and cities. `src/chart/maps.ts` draws them.
+- `src/examples.ts` holds the charts of the gallery. Their figures are made up, and each chart says so.
+- `src/ui/kept.ts` keeps earlier versions and deleted charts in the browser's database.
 
 ## Maps
 
