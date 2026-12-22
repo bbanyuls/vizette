@@ -97,7 +97,9 @@ export function ReplaceData({ onClose }: { onClose: () => void }) {
 /** A title that names one of the parts, such as "Rents in Madrid", with the name left open. */
 function openTitle(s: Spec, by: string): string {
   const d = dataOf(s), names = by === 'column' ? d.series.map((x) => x.name) : by === 'row' ? d.cats : []
-  const found = names.filter((n) => n.length > 2 && s.title.includes(n)).sort((a, b) => b.length - a.length)[0]
+  const all = names.filter((n) => n.length > 2 && s.title.includes(n)).sort((a, b) => b.length - a.length), found = all[0]
+  // What is said about one part is not true of the next, so each gets a sentence from its own data.
+  if (s.title === s.claim?.text || (found && (s.title.startsWith(found) || all.length > 1 || /\d/.test(s.title.replace(found, ''))))) return by === 'column' ? '{headline}' : '{name}: {headline}'
   return found ? s.title.replace(found, '{name}') : s.title ? `${s.title}: {name}` : '{name}'
 }
 
@@ -127,7 +129,7 @@ export function MakeSet({ onClose, onMade }: { onClose: () => void; onMade: () =
               <Segment label="One chart for each" value={by} options={splits.slice(0, 4).map((x) => ({ value: x.id, label: x.name }))} onChange={(v) => { setBy(v); setOwn(null) }} />
               <h3>Title</h3>
               <textarea className="field" rows={3} aria-label="Title of each chart" value={title} onChange={(e) => setOwn(e.target.value)} />
-              <p className="hint">{'{name}'} becomes the name of each part, {'{value}'} its last number</p>
+              <p className="hint">{'{name}'} becomes the name of each part, {'{value}'} its last number, and {'{headline}'} a sentence from its own data</p>
               <div className="setting"><span>Same scale in every chart</span><Field label="Same scale in every chart" control={{ kind: 'switch' }} value={together} onChange={setTogether} /></div>
             </div>
             <div className="set-view">

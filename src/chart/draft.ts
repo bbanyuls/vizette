@@ -1,4 +1,4 @@
-import { decimalMark, inOrder, interval, MAX_ROWS, outlier, unitsOf, readTable, readUnit, suggestTypes, unlike, wordColumns } from './data'
+import { changeOf, decimalMark, inOrder, interval, MAX_ROWS, outlier, unitsOf, readTable, readUnit, suggestTypes, unlike, wordColumns } from './data'
 import { mapOfWords } from './maps'
 import { baseFrom } from './places'
 import { newSpec } from './themes'
@@ -17,6 +17,9 @@ export function draft(table: string[][], type: ChartType = mapOfWords(table) ?? 
   // A column of totals on top of its own parts would count everything twice.
   const total = isStacked(type) ? totalColumn(readTable(table, mark)) : null
   if (total) spec.series = { [total]: { hidden: true } }
+  // Beside its two moments a change is seen, and has a unit of its own.
+  const change = type === 'dots' || type === 'slope' ? changeOf(readTable(table, mark)) : null
+  if (change) spec.series = { ...spec.series, [change]: { hidden: true } }
   const all = readTable(table, mark), range = interval(all), hide = (names: string[]) => { spec.series = { ...spec.series, ...Object.fromEntries(names.map((x) => [x, { hidden: true }])) } }
   if (range && (isLine(type) || type === 'bar' || type === 'column') && !isStacked(type)) {
     // The ends of a range are not values of their own.

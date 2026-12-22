@@ -139,3 +139,28 @@ test('a point in a small panel speaks for its own panel only', async ({ editor, 
   await expect(page.locator('.tip')).toContainText('Hotels')
   await expect(page.locator('.tip')).not.toContainText('Flights')
 })
+
+test('numbers that can be read two ways are asked about before the chart is made', async ({ editor, page }) => {
+  await page.goto('/')
+  await page.getByRole('button', { name: 'New chart' }).first().click()
+  await page.getByLabel('Your data', { exact: true }).fill('Provincia\tViviendas\nSoria\t12.450\nTeruel\t15.210')
+  await page.getByLabel('How to read 12.450').click()
+  await page.getByRole('option', { name: '12,450, in thousands' }).click()
+  await page.getByRole('button', { name: 'Create chart' }).click()
+  await editor.expectChart({ mark: ',' })
+  await expect(editor.sheet).toContainText('15,210')
+})
+
+test('a suggested title is taken again for every chart of a set', async ({ editor, page }) => {
+  await editor.newChart('Year\tLeeds\tYork\tHull\n2020\t10\t12\t18\n2021\t12\t15\t17\n2022\t18\t14\t15\n2023\t29\t14\t11')
+  await page.getByLabel('Edit title').waitFor()
+  await page.keyboard.press('Escape')
+  await editor.openPart('Title')
+  await page.getByText('Leeds grew the most, from 10 to 29').locator('..').getByRole('button', { name: 'Use as title' }).click()
+  await page.keyboard.press('Meta+k')
+  await page.keyboard.type('Make a set')
+  await page.keyboard.press('Enter')
+  const window = page.getByRole('dialog', { name: 'Make a set' })
+  await expect(window.getByLabel('Title of each chart')).toHaveValue('{headline}')
+  await expect(window).toContainText('Hull fell from 18 to 11')
+})

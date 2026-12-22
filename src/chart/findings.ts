@@ -51,7 +51,7 @@ export function findings(s: Spec): Finding[] {
     const [x, y] = d.series, both = d.cats.flatMap((_, i) => (x.values[i] !== null && y.values[i] !== null ? [[x.values[i]!, y.values[i]!]] : []))
     const r = both.length > 5 ? correlation(both.map((p) => p[0]), both.map((p) => p[1])) : 0
     if (Math.abs(r) > 0.6) out.push({ id: 'together', text: `Higher ${lower(called(x))} goes with ${r > 0 ? 'higher' : 'lower'} ${lower(called(y))}` })
-    for (const [c, by] of [[y, 'highest'], [x, 'highest']] as const) { const i = top(c.values); out.push({ id: by + c.name, text: `The highest ${lower(called(c))}: ${row(i)}, ${format(c)(c.values[i]!)}`, at: { row: d.cats[i], col: y.name } }) }
+    for (const [c, by] of [[y, 'highest'], [x, 'highest']] as const) { const i = top(c.values); if (c.values.filter((v) => v === c.values[i]).length === 1) out.push({ id: by + c.name, text: `The highest ${lower(called(c))}: ${row(i)}, ${format(c)(c.values[i]!)}`, at: { row: d.cats[i], col: y.name } }) }
     return out.filter((f, i, l) => l.findIndex((g) => g.text === f.text) === i).slice(0, 5)
   }
 
@@ -86,8 +86,9 @@ export function findings(s: Spec): Finding[] {
     // A peak or a low inside the line, well away from both of its ends.
     if (s.type !== 'bump') for (const q of runs.slice(0, 8)) {
       const vals = q.x.values, i = top(vals), j = low(vals), own = Math.max(...vals.filter((v) => v !== null)) - Math.min(...vals.filter((v) => v !== null))
-      if (own > spread * 0.25 && i > q.i && i < q.j && vals[i]! - Math.max(q.from, q.to) > own * 0.2) out.push({ id: 'peak' + q.x.name, text: `${heading(q.x) || 'The value'} peaked at ${format(q.x)(vals[i]!)} ${when(i)}`, at: { row: d.cats[i], col: q.x.name }, note: `Peak: ${format(q.x)(vals[i]!)}` })
-      if (own > spread * 0.25 && j > q.i && j < q.j && Math.min(q.from, q.to) - vals[j]! > own * 0.2) out.push({ id: 'low' + q.x.name, text: `${heading(q.x) || 'The value'} was lowest ${when(j)}, at ${format(q.x)(vals[j]!)}`, at: { row: d.cats[j], col: q.x.name }, note: `Low: ${format(q.x)(vals[j]!)}` })
+      const once = (k: number) => vals.filter((v) => v === vals[k]).length === 1
+      if (once(i) && own > spread * 0.25 && i > q.i && i < q.j && vals[i]! - Math.max(q.from, q.to) > own * 0.2) out.push({ id: 'peak' + q.x.name, text: `${heading(q.x) || 'The value'} peaked at ${format(q.x)(vals[i]!)} ${when(i)}`, at: { row: d.cats[i], col: q.x.name }, note: `Peak: ${format(q.x)(vals[i]!)}` })
+      if (once(j) && own > spread * 0.25 && j > q.i && j < q.j && Math.min(q.from, q.to) - vals[j]! > own * 0.2) out.push({ id: 'low' + q.x.name, text: `${heading(q.x) || 'The value'} was lowest ${when(j)}, at ${format(q.x)(vals[j]!)}`, at: { row: d.cats[j], col: q.x.name }, note: `Low: ${format(q.x)(vals[j]!)}` })
     }
     return out.slice(0, 6)
   }
@@ -98,12 +99,13 @@ export function findings(s: Spec): Finding[] {
     const ranked = vals.filter((v) => v !== null).sort((a, b) => b - a), sum = ranked.reduce((a, v) => a + v, 0), about = heading(main)
     // The most visits, but the highest rent.
     const counted = /^\p{L}+[^s]s$/u.test(about) && !isRate(s, main) && !headingUnit(main.name) && !say(1).replace(/1/, '').trim() && ranked.every((v) => Number.isInteger(v) && v >= 0)
-    out.push({ id: 'top', text: `${counted ? 'The most' : 'The highest'} ${about ? lower(about) : 'value'}: ${row(i)}, ${say(vals[i]!)}`, at: { row: d.cats[i], col: main.name }, note: `Highest: ${say(vals[i]!)}` })
-    if (vals[j]! > 0 && vals[i]! / vals[j]! >= 1.5 && vals[i]! / vals[j]! <= 100 && !/°/.test(headingUnit(main.name) + s.format.suffix)) { const times = vals[i]! / vals[j]!; out.push({ id: 'times', text: `The highest is ${times < 10 ? times.toLocaleString(s.format.locale, { maximumFractionDigits: 1 }) : Math.round(times).toLocaleString(s.format.locale)} times the lowest: ${row(i)} ${say(vals[i]!)}, ${row(j)} ${say(vals[j]!)}`, at: { row: d.cats[i], col: main.name } }) }
+    const first = d.cats.flatMap((_, k) => (vals[k] === vals[i] ? [row(k)] : [])), last = d.cats.flatMap((_, k) => (vals[k] === vals[j] ? [row(k)] : [])), both = (l: string[]) => (l.length > 1 ? `${l.join(' and ')}, each` : l[0] + ',')
+    if (first.length < 3) out.push({ id: 'top', text: `${counted ? 'The most' : 'The highest'} ${about ? lower(about) : 'value'}: ${both(first)} ${say(vals[i]!)}`, at: { row: d.cats[i], col: main.name }, note: `Highest: ${say(vals[i]!)}` })
+    if (first.length + last.length === 2 && vals[j]! > 0 && vals[i]! / vals[j]! >= 1.5 && vals[i]! / vals[j]! <= 100 && !/°/.test(headingUnit(main.name) + s.format.suffix)) { const times = vals[i]! / vals[j]!; out.push({ id: 'times', text: `The highest is ${times < 10 ? times.toLocaleString(s.format.locale, { maximumFractionDigits: 1 }) : Math.round(times).toLocaleString(s.format.locale)} times the lowest: ${row(i)} ${say(vals[i]!)}, ${row(j)} ${say(vals[j]!)}`, at: { row: d.cats[i], col: main.name } }) }
     if (count > 5 && ranked.at(-1)! >= 0 && !isRate(s, main) && (isParts(s.type) || ranked.every(Number.isInteger)) && !s.marks.limit && !parentRow({ cats: d.cats, series: [main] })) { const part = ((ranked[0] + ranked[1] + ranked[2]) / sum) * 100; if (part > 50) out.push({ id: 'three', text: `The top three make up ${Math.round(part)}% of the total` }) }
     // Far above the rest, by the usual rule of boxplots.
     if (count > 7) { const q = (t: number) => ranked[Math.round((1 - t) * (count - 1))], far = q(0.75) + 3 * (q(0.75) - q(0.25)); if (ranked[0] > far && ranked[1] <= far && ranked[0] > ranked[1] * 1.3) out.push({ id: 'apart', text: `One stands far above the rest: ${row(i)}, ${say(vals[i]!)}`, at: { row: d.cats[i], col: main.name }, note: 'Far above the rest' }) }
-    out.push({ id: 'least', text: `${counted ? 'The fewest' : 'The lowest'} ${about ? lower(about) : 'value'}: ${row(j)}, ${say(vals[j]!)}`, at: { row: d.cats[j], col: main.name }, note: `Lowest: ${say(vals[j]!)}` })
+    if (last.length < 3) out.push({ id: 'least', text: `${counted ? 'The fewest' : 'The lowest'} ${about ? lower(about) : 'value'}: ${both(last)} ${say(vals[j]!)}`, at: { row: d.cats[j], col: main.name }, note: `Lowest: ${say(vals[j]!)}` })
     return out.slice(0, 5)
   }
   if (d.series.length === 2 && alike && !isShare(s.type)) {
@@ -118,7 +120,7 @@ export function findings(s: Spec): Finding[] {
   if (d.series.length > 2 && alike && !isShare(s.type) && s.type !== 'histogram') {
     let best = { v: -Infinity, x: d.series[0], k: 0 }
     for (const x of d.series) x.values.forEach((v, k) => { if (v !== null && v > best.v) best = { v, x, k } })
-    out.push({ id: 'cell', text: `The highest value is ${format(best.x)(best.v)}: ${row(best.k)}, ${called(best.x)}`, at: { row: d.cats[best.k], col: best.x.name }, note: 'The highest value' })
+    if (all.filter((v) => v === best.v).length === 1) out.push({ id: 'cell', text: `The highest value is ${format(best.x)(best.v)}: ${row(best.k)}, ${called(best.x)}`, at: { row: d.cats[best.k], col: best.x.name }, note: 'The highest value' })
   }
   return out
 }
