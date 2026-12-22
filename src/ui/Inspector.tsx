@@ -8,7 +8,7 @@ import { canPlace, dataOf, isTime, sayCats } from '../chart/data'
 import { plotData, axisEnds, colorOf, drawn, entities, formatter, reach, settled, sideways, spotKey, spotOf, spotsOf, tinted, tintOf, typedNumber } from '../chart/render'
 import { activeSettings, getAt, MARKER, PARTS, partName, settingId, type Part } from '../chart/settings'
 import { FONTS, newNote, scaled, sheetScale, sized, themeOf } from '../chart/themes'
-import { WINDOWS, hasPoints, isMap, canSplit, hasBands, hasFills, hasLines, hasOverlays, isLine, KINDS, MARKERS, TYPES, type ChartType, type Fill, type Note, type Overlay, type Spec } from '../chart/types'
+import { WINDOWS, hasPoints, isMap, canSplit, hasBands, hasFills, hasLines, hasOverlays, isLine, isStacked, KINDS, MARKERS, TYPES, type ChartType, type Fill, type Note, type Overlay, type Spec } from '../chart/types'
 import { edit, isTool, jump, openPart, pick, put, styleAll, useChart, useStore, type Tool } from '../store'
 import { removeBand, removeLine, removeNote, toggleEmphasis } from './Canvas'
 import { Thumb, useMaps } from './Chart'
@@ -480,14 +480,15 @@ function Lines({ spec }: { spec: Spec }) {
 }
 function Targets({ spec }: { spec: Spec }) {
   if (!hasLines(spec.type)) return hasBands(spec.type) ? <Bands spec={spec} /> : <p className="hint">This chart type has no axis to draw a target on. Try bars, columns or lines.</p>
-  const set = (id: string, patch: { value?: string; label?: string }) =>
+  const names = isStacked(spec.type) || spec.panels ? [] : drawn(spec).series.map((x) => x.name)
+  const set = (id: string, patch: { value?: string; label?: string; of?: string }) =>
     edit((s) => ({ ...s, lines: s.lines.map((x) => (x.id === id ? { ...x, ...patch } : x)) }), 'line' + id + Object.keys(patch))
   return <>
     {spec.lines.length === 0 && <p className="hint">Show a goal, a limit or the average across the chart</p>}
     {spec.lines.map((x, i) => (
       <div className="ref" key={x.id}>
         <input className="field" aria-label={`Name of line ${i + 1}`} value={x.label} placeholder={x.value === 'average' ? 'Average' : 'Target'} onChange={(e) => set(x.id, { label: e.target.value })} />
-        {x.value === 'average' ? <span className="hint">Auto</span>
+        {x.value === 'average' ? names.length > 1 ? <Pick label={`What line ${i + 1} is the average of`} value={names.includes(x.of ?? '') ? x.of! : ''} options={[{ value: '', label: 'All' }, ...names.map((n) => ({ value: n, label: n }))]} onChange={(of) => set(x.id, { of })} /> : <span className="hint">Auto</span>
           : <input className="field" inputMode="decimal" aria-label={`Value of line ${i + 1}`} aria-invalid={(x.value !== '' && typedNumber(x.value) === null) || undefined} value={x.value} placeholder="Value" autoFocus={x.value === ''} onChange={(e) => set(x.id, { value: e.target.value })} />}
         <button className="icon" aria-label={`Delete line ${i + 1}`} onClick={() => removeLine(x.id)}><Trash2 /></button>
       </div>

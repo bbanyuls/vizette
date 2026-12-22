@@ -119,3 +119,23 @@ test('an empty title is typed where it will stand', async ({ editor, page }) => 
   const after = (await editor.sheet.locator('[data-part="title"] text').first().boundingBox())!
   expect(Math.abs(before.y + before.height / 2 - (after.y + after.height / 2))).toBeLessThan(8)
 })
+
+test('a paste that cannot be read names the cell, and single answers are counted', async ({ page }) => {
+  await page.goto('/')
+  await page.getByRole('button', { name: 'New chart' }).first().click()
+  const data = page.getByLabel('Your data', { exact: true }), window = page.getByRole('dialog')
+  await data.fill("Name\tHeight\nAna\t5'11\nBen\t6'2")
+  await expect(window).toContainText("“5'11” under Height is not a number we can read")
+  await data.fill('Timestamp\tHow do you travel?\tAge\n' + ['Bus', 'Car', 'Bus', 'Bike', 'Bus', 'Car'].map((a, i) => `2024-05-0${i + 1} 10:00\t${a}\t${20 + i}`).join('\n'))
+  await expect(window).toContainText('3 rows, 1 column. Answers are counted')
+  await expect(page.getByLabel('Question to draw')).toContainText('How do you travel?')
+})
+
+test('a point in a small panel speaks for its own panel only', async ({ editor, page }) => {
+  await editor.newChart('Year\tHotels (€)\tFlights (h)\tVisits (km)\n2021\t5\t900\t7\n2022\t6\t800\t9\n2023\t8\t700\t4')
+  await page.getByLabel('Edit title').waitFor()
+  await page.keyboard.press('Escape')
+  await editor.sheet.locator('circle[data-tip^="2022"][data-tip*="Hotels"]').hover()
+  await expect(page.locator('.tip')).toContainText('Hotels')
+  await expect(page.locator('.tip')).not.toContainText('Flights')
+})

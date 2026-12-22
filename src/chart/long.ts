@@ -109,10 +109,29 @@ export function spread(table: string[][], pick?: string): Omit<Facing, 'turned'>
   return { table: [[head[time], ...names], ...when.map((w) => [w, ...names.map((n) => at.get(w + '\0' + n) ?? '')])], by: head[key] || 'name', ...said }
 }
 
+/** One row for each person who answered. A chart shows how many gave each answer. */
+export function tally(table: string[][], pick?: string): Facing | null {
+  const [head = [], ...all] = table, rows = all.filter((r) => r.some((c) => c.trim()))
+  if (rows.length < 6 || !/^(timestamp|marca temporal|horodateur|zeitstempel|submitted( (at|on))?|submission( id)?|respondent( id)?|response( id)?|participant( id)?|start time|id)$/i.test((head[0] ?? '').trim()) || kinds(rows.map((r) => (r[0] ?? '').trim())) < rows.length * 0.9) return null
+  const asked = head.flatMap((h, i) => {
+    const said = rows.map((r) => (r[i] ?? '').trim()).filter(Boolean), each = kinds(said)
+    return i && each > 1 && each <= 12 && each <= said.length / 2 && said.every((c) => toNumber(c, '.') === null) ? [{ h: h.trim() || `Column ${i + 1}`, said }] : []
+  })
+  if (!asked.length) return null
+  const others = readTable(table).series.map((x) => x.name), options = [...asked.map((q) => q.h), ...others], value = options.includes(pick ?? '') ? pick! : options[0], one = asked.find((q) => q.h === value)
+  const choice = options.length > 1 ? { choice: { label: 'Question', options, value } } : {}
+  if (!one) return { table: table.map((r) => [r[0], r[head.findIndex((h) => h.trim() === value)] ?? '']), turned: false, about: value, ...choice }
+  const count = new Map<string, number>()
+  for (const c of one.said) count.set(c, (count.get(c) ?? 0) + 1)
+  return { table: [[one.h, 'Answers'], ...[...count].sort((a, b) => b[1] - a[1]).map(([c, n]) => [c, String(n)])], turned: true, about: one.h, ...choice }
+}
+
 /** Tables often have years across the top. Charts read time down the side, so such a table is turned. */
 export function facing(pasted: string[][], pick?: string): Facing {
   // Where people went from and to is told row by row.
   if (isRoutes(pasted)) return { table: pasted, turned: false }
+  const told = tally(pasted, pick)
+  if (told) return told
   const table = unranked(upright(pasted))
   const long = spread(table, pick)
   if (long) return { ...long, turned: true }

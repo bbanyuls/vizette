@@ -25,7 +25,7 @@ test('nothing is said about lines that hardly move or passed only for a while', 
 })
 test('one column of things: the highest, the lowest and the share of the top three', () => {
   const all = said('City,Visits\nRome,60\nOslo,20\nBern,15\nRiga,5\nBonn,4\nGraz,3', 'bar')
-  expect(all).toContain('The highest visits: Rome, 60')
+  expect(all).toContain('The most visits: Rome, 60')
   expect(all).toContain('The top three make up 89% of the total')
   expect(said('City,Rent (€/m²)\nRome,16\nOslo,20\nBern,15\nRiga,5\nBonn,9\nGraz,8', 'bar').join()).not.toContain('top three')
 })

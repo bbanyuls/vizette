@@ -29,10 +29,16 @@ function apart(names: string[]): string[] {
 export const shortens = (cells: string[]) => cells.some((c) => /\d\s*(k|K|M|mn|mln|bn|B|tn)\s*$/.test(c.trim()))
 /** Marks that published tables put on a number, such as 19.9*, 9.3 (e), 12.1 p or 4.5¹. They point to a note and are not part of it. */
 const MARKED = /(\d%?)\s*(?:[*†‡§#¹²³⁴-⁹ᵃ-ᵛ]+|[([](?:[a-z]{1,2}|\d{1,2})[)\]]|\s(?:[bepru]|ep|bp|eu|be))\s*$/i
+const MONEY = /(?:(?:US|HK|NZ|CA|AU|[ACSR])(?=\$))?[€$£¥]/
 /** A cell taken apart: digits, a power of ten, and the unit around it. Null when it is not a number. */
 function parts(raw: string, short = false): Parts | null {
-  const money = /[€$£¥]/.exec(raw)?.[0] ?? ''
-  let c = raw.replace(MARKED, '$1').replace(/[\s\u00a0\u202f€$£¥'’]/g, '').replace('−', '-')
+  // 5'11 is a height in feet and inches, and 34'500 is a Swiss number.
+  if (/\d\s*['’′]\s*\d{1,2}(?!\d)/.test(raw)) return null
+  const money = MONEY.exec(raw)?.[0] ?? ''
+  let c = raw.replace(MARKED, '$1')
+    // A share or a margin of error beside the number is said about it, as in 45 (12%) and 34 ± 2.
+    .replace(/(\d)\s*\([\d.,]+\s?%\)\s*$/, '$1').replace(/(\d)\s*±\s*[\d.,]+\s*(%?)\s*$/, '$1$2')
+    .replace(MONEY, '').replace(/[\s\u00a0\u202f'’]/g, '').replace(/^[−–—](?=\d)|−/, '-')
   // Shortened words end in a stop, as in 12 Mio. and 3 Mrd.
   c = c.replace(/([a-z])\.(?=\)?$)/i, '$1')
   // Accounting tables write negatives in brackets.
@@ -89,17 +95,24 @@ const families: Record<string, number>[] = [
   { MB: 1, GB: 1000, TB: 1e6 }, { MiB: 1, GiB: 1024 }, { m: 1, km: 1000 },
   { g: 1, kg: 1000 }, { min: 1, h: 60 },
 ]
-function columnParts(cells: string[]) {
-  const short = shortens(cells)
-  const parsed = cells.map(c => parts(c, short))
-  const units = [...new Set(parsed.flatMap(p => p ? [p.money + p.unit] : []))]
+/** 5772 K is a temperature. Nobody shortens thousands of thousands that way. */
+const isKelvin = (cells: string[], heading: string) => {
+  const cold = cells.filter((c) => /^\s*[-−–]?[\d.,\s]+K\s*$/.test(c))
+  return cold.length > 0 && cold.length === cells.filter((c) => !isBlank(c)).length && (/\btemp|kelvin/i.test(heading) || cold.some((c) => /\d{4}|\d[., ]\d{3}/.test(c)))
+}
+/** Nothing is nothing in any unit, so a bare 0 beside 1.5 kg is no other unit. */
+const isNothing = (p: Parts) => !p.unit && !p.money && !/[1-9]/.test(p.digits)
+function columnParts(cells: string[], heading = '') {
+  const short = shortens(cells), kelvin = isKelvin(cells, heading)
+  const parsed = cells.map(c => { const p = parts(c, short); return p && kelvin ? { ...p, power: p.power - 3, unit: 'K' } : p })
+  const some = parsed.filter((p) => p && !isNothing(p)), units = [...new Set((some.length ? some : parsed).flatMap(p => p ? [p.money + p.unit] : []))]
   const family = units.length > 1 && families.find(f => units.every(u => Object.hasOwn(f, u)))
   const base = family ? Object.keys(family)[0] : null
   return { parsed, family, units, base }
 }
 
 export function mixedUnit(table: string[][], col: number) {
-  const { family, units } = columnParts(table.slice(1).map(row => row[col] ?? ''))
+  const { family, units } = columnParts(table.slice(1).map(row => row[col] ?? ''), table[0]?.[col])
   return !family && units.length > 1 ? units.map(u => u || 'no unit').join(', ') : null
 }
 
@@ -111,11 +124,11 @@ export function readTable(table: string[][], told: Mark | 'auto' = 'auto'): Data
   const series: Data['series'] = []
   for (let col = 1; col < head.length; col++) {
     const cells = body.map((r) => r[col] ?? '')
-    const { parsed, family } = columnParts(cells)
+    const { parsed, family } = columnParts(cells, head[col])
     const values = parsed.map(p => {
       if (!p) return null
       const n = numberOf(p, mark)
-      if (!family || n === null) return n
+      if (!family || !n) return n
       const scaled = n * family[p.unit]
       return Number.isFinite(scaled) ? scaled : null
     })
@@ -205,13 +218,16 @@ export function readPaste(text: string): { table: string[][]; total: number; nam
     const said = /^(?:source|sources|fuente|quelle|fonte)\s*[:.]\s*(.+)/i.exec(rows.pop()![0].trim())
     if (said) source = said[1]
   }
+  // Neither are its footnotes, such as (p) provisional and [note 2] Definition changed.
+  while (rows.length > 2 && /^([([](\p{L}|\d{1,2}|notes?\b[^)\]]*)[)\]]|\.{2,3}|\*+)\s*\p{L}{3}/iu.test(rows.at(-1)![0].trim()) && rows.at(-1)!.slice(1).every((c) => toNumber(c, '.') === null)) rows.pop()
   // Skip titles and empty rows above the table: only their first cell is filled.
   const lone = (row: string[]) => row.slice(1).every((c) => !c.trim())
   const top = rows[0]?.length > 1 ? rows.findIndex((row) => !lone(row)) : 0
   // The first line above the table is its name, and a line that says what the numbers are goes with it.
   const above = rows.slice(0, Math.max(0, top)).map((r) => r[0].trim()).filter(Boolean), said = (t: string) => t.replace(/\s*\[[\w$.-]+\]\s*$/, ''), unit = above.map((t) => /^(?:unit(?: of measure)?|units|unidad(?:es)?|einheit|unité)\s*[:.]\s*(.+)/i.exec(t)?.[1]).find(Boolean) ?? ''
   const title = above.map(said).find((t) => /\p{L}{3}/u.test(t) && t.length < 200 && !/^[^:]{2,30}:\s/.test(t)) ?? ''
-  const all = oneHeading(square(rows.slice(Math.max(0, top))))
+  const kept = square(rows.slice(Math.max(0, top))), filled = (kept[0] ?? []).map((_, i) => !i || kept.some((r) => r[i].trim()))
+  const all = oneHeading(kept.map((r) => r.filter((_, i) => filled[i])))
   // Eurostat's names for these two are longer than any chart has room for.
   for (const r of all) for (const i of [0, ...(r === all[0] ? r.keys() : [])]) if (r[i]) r[i] = r[i].replace(/^Germany \(until 1990 former territory of the FRG\)$/, 'Germany').replace(/^European Union - (\d\d) countries \((?:from )?[\d-]+\)$/, 'European Union ($1)')
   // The World Bank heads its years as 2020 [YR2020].
@@ -245,12 +261,12 @@ function oneHeading(rows: string[][]): string[][] {
 /** The unit every number in the table carries, such as €, % or kg, and whether they come shortened. */
 export function readUnit(table: string[][]): { prefix: string; suffix: string; compact: boolean } {
   const cols = readTable(table).series.map((x) => x.col)
-  const read = cols.flatMap(col => {
+  const all = cols.flatMap(col => {
     const cells = table.slice(1).map(r => r[col] ?? '')
-    const { parsed, base } = columnParts(cells)
+    const { parsed, base } = columnParts(cells, table[0]?.[col])
     return parsed.map((part, i) => ({ c: cells[i], p: part && base ? { ...part, unit: base } : part }))
-  }).map(({ c, p }) => {
-    const after = p?.money ? c.search(/[€$£¥]/) > c.search(/\d/) : false
+  }), some = all.filter(({ p }) => p && !isNothing(p)), read = (some.length ? some : all).map(({ c, p }) => {
+    const after = p?.money ? c.search(MONEY) > c.search(/\d/) : false
     return p && { prefix: after ? '' : p.money, suffix: p.unit === '%' ? '%' : after || p.unit ? '\u00a0' + (after ? p.money : p.unit) : '', short: /\d\s*(k|m|mn|mln|bn|b|tn)\s*[€$£¥]?$/i.test(c) && !p.unit }
   }).filter((x) => x !== null)
   const same = new Set(read.map((x) => x.prefix + '|' + x.suffix)).size === 1
