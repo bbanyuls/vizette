@@ -598,3 +598,16 @@ describe('dot spread, calendar and table', () => {
     expect(words(s)).toEqual(expect.arrayContaining(['Barcelona', '2021', '2024', '1,234', '4,567']))
   })
 })
+
+it('keeps mixed columns behind lines through save and export, skipping gaps', () => {
+  const spec = newSpec({
+    type: 'line', table: parseText('Date,Trend,Daily\n2025-01-01,91,92\n2025-01-02,92,\n2025-01-20,93,94'),
+    series: { Daily: { columns: true, color: '#129876' } },
+  })
+  const saved = readSpec(JSON.parse(JSON.stringify(spec)))!
+  expect(reach(saved, drawn(saved))).toContain(0)
+  const svg = render(saved, { edit: true })
+  expect(svg.indexOf('data-part="series:Daily"')).toBeLessThan(svg.indexOf('data-part="series:Trend"'))
+  expect(render(saved).match(/<rect [^>]*fill="#129876"/g)).toHaveLength(2)
+  expect(render(saved, { thumb: true })).not.toMatch(/NaN|Infinity/)
+})

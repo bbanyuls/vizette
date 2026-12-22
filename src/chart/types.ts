@@ -35,6 +35,7 @@ export interface Style {
 export interface SeriesStyle {
   color?: string
   width?: number
+  columns?: boolean
   dash?: 'solid' | 'dashed' | 'dotted'
   hidden?: boolean
   /** How a table shows this column. */

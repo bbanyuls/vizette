@@ -220,7 +220,11 @@ function Series({ spec }: { spec: Spec }) {
       {quiet(one) && <p className="hint">Drawn grey while {bright.length > 1 ? `${bright.length} others are` : `${bright[0]} is`} emphasized</p>}
       <div className="setting"><span>Emphasize</span><Field label={`Emphasize ${one}`} control={{ kind: 'switch' }} value={spec.highlight.includes(one)} onChange={() => toggleEmphasis(one)} /></div>
       {spec.type === 'table' && <Segment label={`Show ${one} as`} value={as} options={[{ value: 'number', label: 'Numbers' }, { value: 'bar', label: 'Bars' }, { value: 'shade', label: 'Shades' }]} onChange={(v) => put(['series', one, 'show'], v)} />}
-      {isLine(spec.type) && spec.type !== 'area-stacked' && <>
+      {spec.type === 'line' && <>
+        <Segment label={`Draw ${one} as`} value={own.columns ? 'columns' : 'line'} options={[{ value: 'line', label: 'Line' }, { value: 'columns', label: 'Columns' }]} onChange={(v) => put(['series', one, 'columns'], v === 'columns')} />
+        {own.columns && <p className="hint">Columns start at zero and use a linear scale.</p>}
+      </>}
+      {isLine(spec.type) && spec.type !== 'area-stacked' && !(spec.type === 'line' && own.columns) && <>
         <div className="setting"><span>Width</span><Field label={`Width of ${one}`} control={{ kind: 'slider', min: 1, max: 16, step: 0.5, unit: 'px' }} value={own.width ?? spec.marks.line} onChange={(v) => put(['series', one, 'width'], v)} /></div>
         <Segment label="Dash" value={own.dash ?? 'solid'} options={[{ value: 'solid', label: 'Solid' }, { value: 'dashed', label: 'Dashed' }, { value: 'dotted', label: 'Dotted' }]} onChange={(v) => put(['series', one, 'dash'], v)} />
       </>}

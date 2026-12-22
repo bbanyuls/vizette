@@ -310,3 +310,12 @@ test('typing after one click on a cell replaces it', async ({ editor, page }) =>
   await page.keyboard.type('5')
   await expect(page.locator('[data-cell="1-1"]')).toHaveValue('95')
 })
+
+test('draw a series behind the lines as columns and undo', async ({ editor, page }) => {
+  await editor.sheet.locator('text', { hasText: /^Centre$/ }).click()
+  await editor.panel.getByRole('radio', { name: 'Columns', exact: true }).click()
+  const bars = editor.sheet.locator('[data-part="series:Centre"] rect')
+  await expect(bars).toHaveCount(9)
+  await page.keyboard.press('ControlOrMeta+z')
+  await expect(bars).toHaveCount(0)
+})

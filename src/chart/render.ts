@@ -168,6 +168,7 @@ function average(s: Spec, d: Data, names = d.series.map((x) => x.name)): number 
 /** Every number the value axis has to reach: marks, stacks and target lines. `d` is what is drawn. */
 export function reach(s: Spec, d: Data): number[] {
   const targets = targetsOf(s)
+  if (s.type === 'line' && d.series.some((c) => s.series[c.name]?.columns)) targets.push(0)
   const more = hasOverlays(s.type) ? s.overlays.flatMap((x) => [x.column, x.to]) : hasFills(s.type) ? s.fills.flatMap((x) => [x.from, x.to]) : []
   if (more.length) targets.push(...dataOf(s).series.filter((x) => more.includes(x.name)).flatMap((x) => x.values.filter((v) => v !== null)))
   // The average counts rows that are not drawn, so it can lie beyond the ones that are.
@@ -885,8 +886,12 @@ export function render(input: Spec, o: Options = {}): string {
     const said = s.labels.dates === 'typed' ? null : writeDates(cats, s.labels.dates, s.format.locale)
     const names = said ?? cats
     const scaled = ts !== null && Math.min(...gaps) < Math.max(...gaps) * 0.85
+    const columns = s.type === 'line' ? cols.filter((c) => s.series[c.name]?.columns) : []
+    // Keep the outer columns inside the plot, even with irregular dates.
+    const spacing = scaled ? (r - l) * Math.min(...gaps) / (ts[ts.length - 1] - ts[0]) : step
+    const inset = columns.length ? Math.min((r - l) / 2, spacing / (2 * (1 + spacing / (r - l))), 48 * unit) : 0
     const pos = (k: number) => (colsType ? l + step * (k + 0.5) : cats.length === 1 ? (l + r) / 2
-      : scaled ? l + ((r - l) * (ts[k] - ts[0])) / (ts[ts.length - 1] - ts[0]) : l + step * k)
+      : l + inset + (r - l - 2 * inset) * (scaled ? (ts[k] - ts[0]) / (ts[ts.length - 1] - ts[0]) : k / (cats.length - 1)))
     /** Too many dates for a label each, so months or years are marked where they begin. */
     const byCalendar = (span: (x: number, wide: number) => [number, number, string]) => {
       const at = slope ? null : ts ?? (when ? order.map((i) => when[i]) : timesOf(cats))
@@ -962,7 +967,7 @@ export function render(input: Spec, o: Options = {}): string {
     const curve = { straight: curveLinear, smooth: curveMonotoneX, step: curveStep }[mk.curve]
     const acc = { up: cats.map(() => 0), down: cats.map(() => 0) }
     const ends: { c: (typeof cols)[number]; x: number; y: number }[] = []
-    const front: string[] = [], edges: string[] = []
+    const strokes: string[] = [], front: string[] = [], edges: string[] = []
     if (!split) for (const q of fills) {
       // Where the lines cross, a point is added, so each side can have its own color.
       const pts = cats.flatMap((_, k) => {
@@ -1005,23 +1010,31 @@ export function render(input: Spec, o: Options = {}): string {
           for (const p of pts) if (p.val && c.v[p.k - 1] == null && c.v[p.k + 1] == null) g += `<path d="M${pos(p.k)},${v(p.y0)}V${v(p.y1!)}" stroke="${esc(c.color)}" stroke-width="${thumb ? 2 : 6}"/>`
         }
       }
-      if (!stacked) {
+      const slot = columns.indexOf(c)
+      if (slot >= 0) {
+        const width = inset * 1.65 / columns.length
+        for (const q of pts) if (q.val !== null) {
+          const x = pos(q.k) + (slot - columns.length / 2 + 0.05) * width
+          const tip = live ? tipAttr(`${cats[q.k]}\n${c.name}: ${num(q.val)}`) : ''
+          g += `<rect x="${x}" y="${Math.min(v(0), v(q.val))}" width="${width * 0.9}" height="${Math.abs(v(0) - v(q.val))}" fill="${esc(c.color)}" fill-opacity="0.62"${tip}/>`
+        }
+      } else if (!stacked) {
         const p = line<(typeof pts)[number]>().defined(ok).curve(curve).x((q) => pos(q.k)).y((q) => v(q.y1!))(mk.join ? pts.filter(ok) : pts)
         const dash = own.dash === 'dashed' ? `${lw * 3} ${lw * 2.4}` : own.dash === 'dotted' ? `0.1 ${lw * 2.2}` : ''
         g += `<path d="${p}" fill="none" stroke="${esc(c.color)}" stroke-width="${lw}" stroke-linecap="round" stroke-linejoin="round"${dash ? ` stroke-dasharray="${dash}"` : ''}/>`
         if (o.edit) g += `<path d="${p}" fill="none" stroke="transparent" stroke-width="16"/>`
       }
-      for (const q of pts) if (q.y1 !== null && q.val !== null && !thumb) {
+      for (const q of pts) if (slot < 0 && q.y1 !== null && q.val !== null && !thumb) {
         const alone = c.v[q.k - 1] == null && c.v[q.k + 1] == null, end = mk.ends && c.v.slice(q.k + 1).every((n) => n === null)
         if ((mk.points || slope || alone || end) && !stacked) g += symbol(pos(q.k), v(q.y1), lw + (end ? 3 : 2), c.color, { hollow: mk.hollow, edge: 1.5 })
         if (live) g += `<circle cx="${pos(q.k)}" cy="${v(q.y1)}" r="9" fill="transparent"${tipAttr(`${cats[q.k]}\n${c.name}: ${num(q.val)}`)}/>`
       }
       const lastPt = pts.findLast(ok)
       if (lastPt) ends.push({ c, x: pos(lastPt.k), y: stacked ? (v(lastPt.y0) + v(lastPt.y1!)) / 2 : v(lastPt.y1!) })
-      ;(strong(c.name) ? front : out).push(part('series:' + c.name, g))
+      ;(slot >= 0 ? out : strong(c.name) ? front : strokes).push(part('series:' + c.name, g))
     }
     // Lower layers last, so an empty layer above does not hide their edge.
-    out.push(...front, ...edges.reverse())
+    out.push(...strokes, ...front, ...edges.reverse())
     refs(line0, [l, T, r, b], true, averaged())
     if (!thumb && mk.numbers === 'on' && (s.type === 'line' || s.type === 'area') && (mk.all || !direct)) {
       // Emphasized series first, so theirs are kept where there is no room for all.
