@@ -36,6 +36,8 @@ export interface Kit {
   title: (place: { name: string; code: string }) => string
   gridline: (x1: number, y1: number, x2: number, y2: number) => string
   num: (n: number) => string
+  /** Numbers with the decimals these values need. */
+  numOf: (values: number[]) => (n: number) => string
   /** Writes numbers with the decimals these values need. */
   writer: (values: number[], unit?: { prefix: string; suffix: string } | null) => (n: number) => string
   paint: (name: string) => string
@@ -49,7 +51,9 @@ export const rect = (x: number, y: number, ww: number, h: number, fill: string, 
 /** Something a chart has to say instead of being drawn, on as many lines as it needs. */
 export const saying = (k: Kit, y: number, words: string, a: TextLook = {}) => { const [L, , R] = k.box, fs = k.s.style.textSize, lines = k.fitted(words, R - L, 4); return lines.map((t, i) => k.text((L + R) / 2, y + (i - lines.length + 1) * fs * 1.3, t, { anchor: 'middle', ...a })).join('') }
 export const real = (list: (number | null)[]) => list.filter((v): v is number => v !== null)
-const percent = (locale: string, n: number) => {
+export const percent = (locale: string, part: number) => {
+  // The order of adding up leaves 0.125 a hair above or below itself, and that decides how it rounds.
+  const n = +part.toPrecision(10)
   const f = new Intl.NumberFormat(locale, { style: 'percent', maximumFractionDigits: 0 })
   return n > 0 && n < 0.005 ? '<' + f.format(0.01) : f.format(n)
 }
@@ -94,7 +98,8 @@ export function heatmap(k: Kit) {
   }
   const ch = (B - T) / cats.length, vgap = ch > 8 ? gap : 0
   if (lab) k.put(k.part('labels', cats.map((c, r) => (r % Math.ceil((fs * 1.15) / ch) ? '' : stacked(k.fitted(k.say(c), lab - 10, rowsIn(ch, fs)), T + ch * (r + 0.5), fs, (t, y) => k.text(L, y, t, { fill: st.text })))).join('')))
-  const widest = Math.max(0, ...every.map((v) => k.w(k.num(v), fs, 500)))
+  // Columns that are shaded on their own have decimals of their own.
+  const nums = cols.map((c) => (apart ? k.numOf(real(c.v)) : k.num)), widest = Math.max(0, ...cols.flatMap((c, i) => real(c.v).map((v) => k.w(nums[i](v), fs, 500))))
   const written = !thumb && mk.numbers !== 'off' && widest < cw - 8 && ch > fs * 1.3
   cols.forEach((c, i) => {
     const own = apart ? range(real(c.v)) : whole, quiet = s.highlight.length > 0 && !s.highlight.includes(c.name)
@@ -103,8 +108,8 @@ export function heatmap(k: Kit) {
       if (v === null) return rect(x + 1, y + 1, cw - gap - 1, ch - vgap - 1, 'none', ` stroke="${esc(st.grid)}" stroke-dasharray="2 3"`)
       if (!thumb) k.spot(cats[r], x + (cw - gap) / 2, y + ch / 2, c.name)
       const base = shade(v, own), fill = quiet ? mix(base, st.background, 0.7) : base
-      return rect(x, y, cw - gap, ch - vgap, fill, `${gap ? ` rx="${Math.min(mk.radius, 6)}"` : ''}${k.tip(`${cats[r]}\n${c.name}: ${k.num(v)}`)}`)
-        + (written ? k.text(x + (cw - gap) / 2, y + (ch - vgap) / 2 + fs * 0.35, k.num(v), { anchor: 'middle', weight: 500, fill: onColor(fill) }) : '')
+      return rect(x, y, cw - gap, ch - vgap, fill, `${gap ? ` rx="${Math.min(mk.radius, 6)}"` : ''}${k.tip(`${cats[r]}\n${c.name}: ${nums[i](v)}`)}`)
+        + (written ? k.text(x + (cw - gap) / 2, y + (ch - vgap) / 2 + fs * 0.35, nums[i](v), { anchor: 'middle', weight: 500, fill: onColor(fill) }) : '')
     }).join('')))
   })
 }

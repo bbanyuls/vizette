@@ -30,6 +30,8 @@ export function draft(table: string[][], type: ChartType = mapOfWords(table) ?? 
     // Of two, both are wanted: a price and how much was sold.
     else if (all.series.length === 2 && unlike(all)) Object.assign(spec, { panels: true, free: true })
   }
+  // Dollars and years do not share one scale of shades.
+  if (type === 'heatmap' && unitsOf({ table, mark }, all.series.map((x) => x.name)).length > 1) spec.marks.each = true
   // Every name needs a line of its own.
   if ((isFlat(type) || type === 'heatmap') && all.cats.length * spec.style.textSize * 1.3 > spec.height - 110) spec.height = Math.min(SIZE.height[1], Math.ceil((all.cats.length * spec.style.textSize * 1.6 + 130) / 10) * 10)
   Object.assign(spec.format, readUnit(table))

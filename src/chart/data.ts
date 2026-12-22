@@ -66,6 +66,9 @@ export function decimalMark(cells: string[]): Mark {
 /** A number such as 1.234 that could be read either way, when nothing in the table settles it. */
 export function unclear(table: string[][]): string | null {
   const every = table.slice(1).flatMap((r) => r.slice(1)), cells = every.filter((c) => /[.,]/.test(parts(c)?.digits ?? ''))
+  // 1,234 and 1.900 in one table cannot both be thousands or both be decimals.
+  const pairs = [/^[-+]?[1-9]\d{0,2}(,\d{3})+$/, /^[-+]?[1-9]\d{0,2}\.\d{3}$/].map((r) => cells.find((c) => r.test(parts(c)!.digits)))
+  if (pairs[0] && pairs[1]) return (decimalMark(every) === '.' ? pairs[1] : pairs[0]).trim()
   return cells.length > 0 && decimalMark(every) === '.' && cells.every((c) => /^[-+]?[1-9]\d{0,2}\.\d{3}$/.test(parts(c)!.digits)) ? cells[0].trim() : null
 }
 
@@ -500,6 +503,8 @@ const isDaily = (cats: string[]) => { const t = daysOf(cats); return !!t && t.fi
 
 const SEX = /^(men|women|males?|females?|hombres?|mujeres?|varones|hommes?|femmes?|m[äa]nner|frauen|uomini|donne|homens|mulheres)\b/i
 /** Chart types that suit this data, best first. */
+/** Two temperatures or two prices do not add up to anything. */
+const MEASURED = /\b(temp\w*|min|max|high|low|rate|average|avg|mean|median|index|price|open|close|tasa|media|precio|índice)\b/i
 export function suggestTypes(table: string[][]): ChartType[] {
   const { cats, series } = readTable(table)
   const n = series.length, rows = cats.length
@@ -507,14 +512,14 @@ export function suggestTypes(table: string[][]): ChartType[] {
   const crowded = readUnit(table).suffix.trim() === '%' && cats.some((_, k) => series.reduce((a, x) => a + (x.values[k] ?? 0), 0) > 101)
   // The same years side by side are not parts of anything either.
   const years = new Set(series.flatMap((x) => /\b(19|20)\d\d\b/.exec(x.name)?.[0] ?? [])).size > 1
-  const whole = n > 2 && rows > 1 && readUnit(table).suffix.trim() === '%' && cats.every((_, k) => { const sum = series.reduce((a, x) => a + (x.values[k] ?? 0), 0); return sum > 97 && sum < 103 })
+  const whole = n > 2 && rows > 1 && /^%?$/.test(readUnit(table).prefix + readUnit(table).suffix.trim()) && !years && series.every((x) => x.values.every((v) => v === null || v >= 0)) && cats.every((_, k) => { const sum = series.reduce((a, x) => a + (x.values[k] ?? 0), 0); return sum > 97 && sum < 103 })
   const apart = crowded || years
   const positive = series.every((x) => x.values.every((v) => v === null || v >= 0))
   if (isWeek(cats)) return n === 1 ? ['column', 'line', 'bar'] : ['line', 'column', 'heatmap', 'column-stacked']
   if (isTime(cats)) {
-    if (unitsOf({ table, mark: 'auto' }, series.map((x) => x.name)).length > 1 || interval({ cats, series })) return ['line', 'column']
+    if (unitsOf({ table, mark: 'auto' }, series.map((x) => x.name)).length > 1 || interval({ cats, series }) || (n === 2 && unlike({ series }))) return ['line', 'column']
     if (rows === 2) return n > 1 ? ['slope', 'dots', 'column', 'bar'] : ['column', 'bar']
-    return n === 1 ? rows > 27 && isDaily(cats) ? ['line', 'calendar', 'column', 'area'] : ['line', 'column', 'area', 'bar'] : positive ? rows > 3 && n > 3 ? ['line', 'bump', 'area-stacked', 'heatmap'] : ['line', 'area-stacked', 'column-stacked', 'column'] : ['line', 'column', 'bar']
+    return n === 1 ? rows > 27 && isDaily(cats) ? ['line', 'calendar', 'column', 'area'] : ['line', 'column', 'area', 'bar'] : positive ? rows > 3 && n > 3 ? ['line', 'bump', 'area-stacked', 'heatmap'] : series.every((x) => MEASURED.test(x.name)) ? ['line', 'column', 'dots'] : ['line', 'area-stacked', 'column-stacked', 'column'] : ['line', 'column', 'bar']
   }
   if (whole) return ['bar-share', 'heatmap', 'bar', 'dots']
   if (n === 2 && rows > 3 && series.every((x) => SEX.test(x.name)) && cats.filter((c) => /^(\d+\s*([-–]|to|a)\s*\d+|\d+\s*\+|[<>≥]\s*\d+|\d+)\b/.test(c)).length > rows / 2) return ['butterfly', 'bar', 'dots', 'column']

@@ -175,7 +175,7 @@ textarea.inline-edit { background: transparent; }
 .word .btn { flex: none; }
 .inline-edit::placeholder { color: color-mix(in srgb, currentColor 45%, transparent); }
 .inline-edit { position: absolute; z-index: 4; padding: 6px; border: 1px solid #2f7bf6; border-radius: 4px; resize: none; overflow: hidden; outline: 0; }
-.tip { position: absolute; z-index: 5; pointer-events: none; transform: translate(-50%, -100%); white-space: pre; padding: 8px 12px; border-radius: 8px; background: var(--float); color: var(--t2); box-shadow: 0 0 0 1px var(--line), var(--shadow); font-size: 12px; line-height: 16px; font-variant-numeric: tabular-nums; }
+.tip { position: absolute; z-index: 5; pointer-events: none; transform: translate(-50%, -100%); width: max-content; max-width: 320px; white-space: pre-wrap; overflow-wrap: anywhere; padding: 8px 12px; border-radius: 8px; background: var(--float); color: var(--t2); box-shadow: 0 0 0 1px var(--line), var(--shadow); font-size: 12px; line-height: 16px; font-variant-numeric: tabular-nums; }
 .tip::first-line { color: var(--t1); }
 .tip b { color: var(--t1); font-weight: 500; }
 .tip div { display: flex; align-items: center; gap: 8px; line-height: 20px; }

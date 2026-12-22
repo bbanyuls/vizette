@@ -1,6 +1,6 @@
 import { isRoutes } from './maps'
 import { totalRow } from './render'
-import { decimalMark, isBlank, isTime, readTable, shortens, timesOf, toNumber, transpose, WHEN } from './data'
+import { decimalMark, isBlank, isTime, readTable, shortens, timesOf, toNumber, transpose, unitsOf, unlike, WHEN } from './data'
 
 /** What a table holds more of than one chart can show, such as births and deaths. One of them is drawn. */
 export interface Choice { label: string; options: string[]; value: string }
@@ -111,7 +111,9 @@ export function spread(table: string[][], pick?: string): Omit<Facing, 'turned'>
 
 /** Tables often have years across the top. Charts read time down the side, so such a table is turned. */
 export function facing(pasted: string[][], pick?: string): Facing {
-  const table = unranked(pasted)
+  // Where people went from and to is told row by row.
+  if (isRoutes(pasted)) return { table: pasted, turned: false }
+  const table = unranked(upright(pasted))
   const long = spread(table, pick)
   if (long) return { ...long, turned: true }
   const { cats, series } = readTable(table), names = series.map((x) => x.name)
@@ -138,6 +140,12 @@ export function facing(pasted: string[][], pick?: string): Facing {
   const down = transpose([['', ...cols.map((c) => head[c])], ...kept.map((r) => [cells[key][r], ...cols.map((c) => cells[c][r])])])
   // The heading of the old labels says nothing about the years that stand under it now.
   return { table: [down[0], ...newest(down).slice(1)], turned: true, ...said }
+}
+
+/** The answers to one question stand beside each other. Below each other they are the bars of a chart. */
+function upright(table: string[][]): string[][] {
+  const rows = table.filter((r, i) => !i || r.some((c) => c.trim())), { series } = readTable(rows), names = series.map((x) => x.name)
+  return rows.length === 2 && series.length > 2 && series.length === rows[0].length - 1 && !isTime(names) && unitsOf({ table: rows, mark: 'auto' }, names).length < 2 && !unlike({ series }) ? [['', rows[1][0].trim() || 'Value'], ...rows[0].slice(1).map((h, i) => [h, rows[1][i + 1]])] : table
 }
 
 /** A ranking starts with the place of each row. What stands beside it is the name. */

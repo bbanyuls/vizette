@@ -72,7 +72,9 @@ export function Canvas({ onData, onSearch }: { onSearch: () => void; onData: () 
   const [guides, setGuides] = useState<{ x?: number; y?: number }>({})
   const undoText = useRef<ReturnType<typeof mark>>(null)
   const maps = useMaps(), warning = useMemo(() => runChecks(own).find((c) => c.serious), [own, maps])
-  const [html, spots] = useMemo(() => { const spots: Spots = new Map(); return [{ __html: render(spec, { edit: true, spots }) }, spots] }, [spec, maps])
+  /** A title that is about to be written has its room already, so nothing moves with the first letter. */
+  const blank = (editing === 'title' || editing === 'description') && !spec[editing] ? editing : ''
+  const [html, spots] = useMemo(() => { const spots: Spots = new Map(); return [{ __html: render(blank ? { ...spec, [blank]: '\u00a0' } : spec, { edit: true, spots }) }, spots] }, [spec, maps, blank])
   const carded = useStore((s) => s.part !== null)
   // The zoom always leaves room for the card, so the chart keeps its size when the card opens.
   const fit = Math.min(1.6, (room.w - CARD - GAP - 48) / spec.width, (room.h - 104) / spec.height)
@@ -104,7 +106,7 @@ export function Canvas({ onData, onSearch }: { onSearch: () => void; onData: () 
       return points.length > 1 ? [...points].map((c) => box(c, true)) : [box(el)]
     }).filter((b) => b.w + b.h > 0)
   }
-  useLayoutEffect(() => { setBoxes(picked && picked !== 'chart' ? find(picked) : []); setHover([]); setTip(null) }, [picked, spec, scale])
+  useLayoutEffect(() => { setBoxes(picked && picked !== 'chart' ? find(picked) : []); setHover([]); setTip(null) }, [picked, spec, scale, blank])
   useEffect(() => { if (editing && editing !== picked) setEditing(null) }, [picked, editing])
   useEffect(() => setSpot(null), [picked, own.type])
 
@@ -254,7 +256,7 @@ export function Canvas({ onData, onSearch }: { onSearch: () => void; onData: () 
             style={{ ...typing, caretColor: size.text, color: written ? 'transparent' : size.text }} />
           {phrase && <WordBar spec={spec} text={phrase} left={edBox.x - 7} top={top - 7 + high + 8} onDone={() => { setEditing(null); paper.current?.focus() }} />}
         </>}
-        {tip && <div className="tip" style={{ left: tip.x, top: tip.y - 14 }}>{tip.all ? <><b>{tip.all.head}</b>{tip.all.rows.map((r, i) => <div key={i} data-on={r.on || undefined}><i style={{ background: r.color }} />{r.name}<em>{r.value}</em></div>)}</> : tip.text}{tip.spark && <svg className="spark" viewBox="0 0 120 32"><polyline points={sparkline(tip.spark, 120, 32)} /></svg>}</div>}
+        {tip && <div className="tip" style={{ left: tip.x, top: tip.y - 14 }}>{tip.all ? <><b>{tip.all.head}</b>{tip.all.rows.map((r, i) => <div key={i} data-on={r.on || undefined}><i style={{ background: r.color }} />{r.name}<em>{r.value}</em></div>)}{tip.all.more > 0 && <div>and {tip.all.more} more</div>}</> : tip.text}{tip.spark && <svg className="spark" viewBox="0 0 120 32"><polyline points={sparkline(tip.spark, 120, 32)} /></svg>}</div>}
         {aimed?.to && !editing && <button className="aim" aria-label="Arrow tip. Arrow keys move it" style={{ left: aimed.to.x * spec.width * scale, top: aimed.to.y * spec.height * scale }}
           onPointerDown={(e) => { const from = aimed.to!; drag(e, (dx, dy) => aim(aimed, from.x + dx / spec.width, from.y + dy / spec.height, 'aim'), () => {}) }}
           onKeyDown={(e) => {

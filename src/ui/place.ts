@@ -44,8 +44,8 @@ export function clearSpot(spec: Spec, note: Note, to: { x: number; y: number } |
     for (let i = 1; i < 24; i++) {
       const t = i / 24, u = 1 - t, a = u * u * way.x0 + 2 * u * t * way.cx + t * t * aim[0], b = u * u * way.y0 + 2 * u * t * way.cy + t * t * aim[1]
       const on = (q: Box) => a > q[0] - 2 && a < q[2] + 2 && b > q[1] && b < q[3]
-      if (Math.hypot(aim[0] - a, aim[1] - b) > 4 && words.some(on)) sum += fs * fs * 2
-      if (marks.some(on)) sum += fs * fs * 0.4
+      if (Math.hypot(aim[0] - a, aim[1] - b) > 4 && words.some(on)) sum += fs * fs * 6
+      if (marks.some(on)) sum += fs * fs
       // The line the arrow points at is met at its head. Any other line on the way is crossed.
       if (Math.hypot(aim[0] - a, aim[1] - b) > fs && dots.some(([p, q]) => Math.hypot(p - a, q - b) < 5)) sum += fs * fs * 2
     }

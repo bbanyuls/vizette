@@ -2,7 +2,7 @@ import { scaleLinear, scaleLog } from 'd3-scale'
 import { arc, area, curveLinear, curveMonotoneX, curveStep, line } from 'd3-shape'
 import { mix, onColor } from './color'
 import { bare, calendar, closesMonths, decimalMark, dataOf, isTime, timesOf, wordColumns, momentIn, sayCats, writeDates, toNumber, type Data, unitOf, headingUnit } from './data'
-import { bump, butterfly, heatmap, histogram, treemap, waffle, type Kit } from './more'
+import { bump, butterfly, heatmap, histogram, percent, treemap, waffle, type Kit } from './more'
 import { isPlain, teller } from './told'
 import { baseOf, geographic, regionColor, emptyColor, hasGaps, marker, markerOf, sidesOf } from './maps'
 import { isPosition, placeName } from './places'
@@ -140,7 +140,7 @@ function answerColor(st: Style, names: string[], name: string): string | null {
   const scale = names.filter((n) => !NO_ANSWER.test(n)), n = scale.length, i = scale.indexOf(name)
   if (n < 3 || n > 7 || st.palette.length < 2 || !STRONG.test(scale[0]) || !STRONG.test(scale[n - 1])) return null
   const mid = (n - 1) / 2, far = Math.abs(i - mid) / mid
-  return far ? mix(st.palette[i < mid ? 0 : 1], st.background, 0.6 * (1 - far)) : mix(st.muted, st.background, 0.6)
+  return far ? mix(st.palette[i < mid ? 0 : 1], st.background, 0.6 * (1 - far)) : mix(st.muted, st.background, 0.5)
 }
 export function colorOf(s: Spec, d: Data, name: string): string {
   // An average has the color of what it is the average of.
@@ -613,7 +613,7 @@ export function render(input: Spec, o: Options = {}): string {
   }
 
   const own = { 'region-map': geographic, 'symbol-map': geographic, 'locator-map': geographic, 'route-map': geographic, butterfly, histogram, bump, heatmap, treemap, waffle, strip, calendar: days, table }[s.type as 'bump']
-  if (own) own({ s, d, dom, all, words: tinted(s)?.words ?? null, wordOf: (row) => tinted(s)?.of.get(row) ?? '', title: placeName(s.format.locale), spot: (row, x, y, col = cols[0]?.name ?? '') => { spots.set(spotKey(row, col), [x, y]) }, thumb, live: !!live, web: !!o.tips && !o.edit, box: [L, T, R, B], cats, cols, w, text, say: sayCat, fitted, clip, part, num, writer: (values, unit) => formatter(unit && !s.format.prefix && !s.format.suffix ? { format: { ...s.format, prefix: unit.prefix, suffix: unit.suffix } } : s, values), gridline, thin,
+  if (own) own({ s, d, dom, numOf: (list) => formatter({ format: s.format }, list), all, words: tinted(s)?.words ?? null, wordOf: (row) => tinted(s)?.of.get(row) ?? '', title: placeName(s.format.locale), spot: (row, x, y, col = cols[0]?.name ?? '') => { spots.set(spotKey(row, col), [x, y]) }, thumb, live: !!live, web: !!o.tips && !o.edit, box: [L, T, R, B], cats, cols, w, text, say: sayCat, fitted, clip, part, num, writer: (values, unit) => formatter(unit && !s.format.prefix && !s.format.suffix ? { format: { ...s.format, prefix: unit.prefix, suffix: unit.suffix } } : s, values), gridline, thin,
     put: (...x) => { out.push(...x) }, tip: tipAttr, paint: (name) => colorOf(s, d, name),
     ticksFor: (scale, count, across, plain) => ticksFor(scale, count, across, plain ? { ...s.format, prefix: '', suffix: '', decimals: 'auto' } : format, !plain) } satisfies Kit)
   else if (split) panels()
@@ -814,7 +814,11 @@ export function render(input: Spec, o: Options = {}): string {
       const acc = { up: 0, down: 0 }
       cols.forEach((c, j) => {
         const val = c.v[k]
-        if (val === null) return
+        if (val === null) {
+          // A gap that is not explained looks like a zero, or like a mistake.
+          if (!thumb && !stacked && !steps && showNumbers()) out.push(horizontal ? text(zero + 7 * unit, start(k) + head + (band - used) / 2 + j * (th + gap) + th / 2 + fs * 0.35, '–') : text(start(k) + (band - used) / 2 + j * (th + gap) + th / 2, zero - 7 * unit, '–', { anchor: 'middle' }))
+          return
+        }
         const side = val < 0 ? 'down' : 'up'
         const from = stacked ? acc[side] : 0
         acc[side] = from + val
@@ -902,7 +906,7 @@ export function render(input: Spec, o: Options = {}): string {
     const plot = (k: number) => Math.min((wide - gap * (k - 1)) / k, (tall / Math.ceil(n / k) - fs * 4) * 1.5)
     const across = s.across && !thumb ? Math.min(s.across, n) : horizontal ? most : Array.from({ length: most }, (_, i) => i + 1).reduce((a, k) => (plot(k) > plot(a) ? k : a))
     const down = Math.ceil(n / across), pw = (wide - gap * (across - 1)) / across, ph = (tall - (thumb ? 2 : 12) * (down - 1)) / down
-    const titles = every.map((c) => fitted(c.name, pw, 2)), head = thumb ? 0 : fs * (0.55 + 1.15 * Math.max(...titles.map((t) => t.length)))
+    const titles = every.map((c) => fitted(c.name, pw, 3)), head = thumb ? 0 : fs * (0.55 + 1.15 * Math.max(...titles.map((t) => t.length)))
     every.forEach((c, i) => {
       ({ format, num } = units(c))
       const col = i % across, row = Math.floor(i / across)
@@ -1077,8 +1081,8 @@ export function render(input: Spec, o: Options = {}): string {
     }
     if (!thumb && s.labels.show) {
       // Edge labels turn inwards when the sheet has no room beside them, which leaves less for the rest.
-      const tight = !colsType && [cats[0], cats[cats.length - 1]].some((c) => Math.min(w(c), step - 8) / 2 > pad - 4)
-      const room = slope ? (r - l) / 2 - 8 : tight ? ((step - 8) * 2) / 3 : step - 8
+      const tight = !colsType && [cats[0], cats[cats.length - 1]].some((c) => Math.min(w(c), step - 8) / 2 > (split ? 6 : pad - 4))
+      const room = slope ? (r - l) / 2 - 8 : tight ? (step - 8) * (cats.length === 2 ? 0.5 : 2 / 3) : step - 8
       const wrapped = isTime(cats) ? null : names.map((c) => fitted(c, room, 4))
       const whole = wrapped?.every((ls) => !ls.some((t) => t.endsWith('…'))) ?? false
       const lines = wrapped && (whole || room >= fs * 5.5) ? wrapped : null
@@ -1434,8 +1438,7 @@ export function render(input: Spec, o: Options = {}): string {
     const cx = (L + R) / 2, cy = (T + B) / 2
     const make = arc<{ a: number; b: number }>().innerRadius(rad * (mk.hole / 100)).outerRadius(rad)
       .startAngle((q) => q.a).endAngle((q) => q.b).cornerRadius(thumb ? 0 : Math.min(mk.radius, 8))
-    const pct = new Intl.NumberFormat(s.format.locale, { style: 'percent', maximumFractionDigits: 0 })
-    const share = (n: number) => (n > 0 && n < 0.005 ? '<' + pct.format(0.01) : pct.format(n))
+    const share = (n: number) => percent(s.format.locale, n)
     let a = 0
     const tags: { cat: string; y: number; right: boolean; txt: string; ax: number; ay: number }[] = []
     vals.forEach((val, k) => {

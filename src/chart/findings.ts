@@ -1,11 +1,12 @@
 import { bare, headingUnit, isRate, isTime, sayCats, unitOf, unitsOf } from './data'
+import { isPosition } from './places'
 import { drawn, formatter } from './render'
 import { isMap, isParts, isShare, isStacked, type Spec } from './types'
 
 /** Something the numbers say, as a sentence that can be a title. With `at`, it is about one value. */
 export interface Finding { id: string; text: string; at?: { row: string; col: string }; note?: string }
 
-const PLAIN = /^(value|valor|total|number|count|amount|column \d+|series \d+)?$/i
+const PLAIN = /^(value|valor|total|all\b.*|todos|number|count|amount|column \d+|series \d+)?$/i
 /** Correlation of two lists of the same length. */
 export function correlation(a: number[], b: number[]): number {
   const n = a.length, ma = a.reduce((x, y) => x + y, 0) / n, mb = b.reduce((x, y) => x + y, 0) / n
@@ -19,17 +20,24 @@ export function correlation(a: number[], b: number[]): number {
  * about differences too small to see. Empty when nothing does.
  */
 export function findings(s: Spec): Finding[] {
-  const d = drawn(s), out: Finding[] = []
+  const shown = drawn(s), out: Finding[] = []
+  // A chart of shares says how large each part is, so its sentences do too.
+  // Where a part is missing nobody knows the shares of the others.
+  const sums = shown.cats.map((_, i) => (shown.series.some((x) => x.values[i] === null) ? 0 : shown.series.reduce((a, x) => a + Math.abs(x.values[i]!), 0)))
+  const d = isShare(s.type) ? { cats: shown.cats, series: shown.series.map((x) => ({ ...x, values: x.values.map((v, i) => (v === null || !sums[i] ? null : (v / sums[i]) * 100)) })) } : { ...shown, series: shown.series.filter((x) => !isPosition(x.name)) }
   // The rows of a route map are pairs of places, and a moment to the minute reads badly in a sentence.
   if (!d.series.length || !d.cats.length || s.type === 'route-map' || d.cats.some((c) => /\d{2}:\d{2}/.test(c))) return out
   const all = d.series.flatMap((x) => x.values.filter((v): v is number => v !== null))
   if (all.length < 2) return out
   const format = (x: (typeof d.series)[number]) => {
+    if (isShare(s.type)) return formatter({ format: { ...s.format, prefix: '', suffix: '%', compact: false, decimals: '0' } }, [100])
     const own = unitOf(s, x.name)
-    return formatter({ format: own?.prefix || own?.suffix ? { ...s.format, prefix: own.prefix, suffix: own.suffix } : isShare(s.type) ? { ...s.format, prefix: '', suffix: '%' } : s.format }, x.values.filter((v) => v !== null))
+    return formatter({ format: own?.prefix || own?.suffix ? { ...s.format, prefix: own.prefix, suffix: own.suffix } : s.format }, x.values.filter((v) => v !== null))
   }
   // Dates are written the way the chart writes them.
   const said = sayCats(d.cats, s.labels.dates, s.format.locale), row = (i: number) => bare(said[i]), called = (x: { name: string }) => bare(x.name).replace(/\s*[([][^()[\]]*[)\]]\s*$/, '') || bare(x.name)
+  /** In 2024, but on 25 Apr 2025. */
+  const when = (i: number) => `${/^\d{1,2}\.? \p{L}|^\p{L}+ \d{1,2},|^\d{4}-\d\d-\d\d$|^\d{1,2}[/.]\d{1,2}[/.]\d{2,4}$/u.test(row(i)) ? 'on' : 'in'} ${row(i)}`
   const heading = (x: { name: string }) => (PLAIN.test(x.name.trim()) ? '' : called(x))
   const one = d.series.length === 1, alike = one || unitsOf(s, d.series.map((x) => x.name)).length < 2
 
@@ -48,14 +56,14 @@ export function findings(s: Spec): Finding[] {
     // Lines with different ends or units are not measured against each other.
     const fair = alike ? runs.filter((q) => q.i === 0 && q.j === d.cats.length - 1) : []
     if (one || !alike) for (const q of runs.slice(0, 2)) {
-      if (Math.abs(q.to - q.from) > spread * 0.1) out.push({ id: 'change' + q.x.name, text: `${heading(q.x) || 'The value'} ${q.to > q.from ? 'rose' : 'fell'} ${moved(q)} between ${row(q.i)} and ${row(q.j)}`, at: { row: d.cats[q.j], col: q.x.name }, note: `${format(q.x)(q.to)} in ${row(q.j)}` })
-      else if (Math.abs(q.to - q.from) <= Math.max(Math.abs(q.to), Math.abs(q.from)) * 0.05) out.push({ id: 'flat' + q.x.name, text: `${heading(q.x) || 'The value'} was ${format(q.x)(q.to)} in ${row(q.j)}, close to ${format(q.x)(q.from)} in ${row(q.i)}` })
+      if (Math.abs(q.to - q.from) > spread * 0.1) out.push({ id: 'change' + q.x.name, text: `${heading(q.x) || 'The value'} ${q.to > q.from ? 'rose' : 'fell'} ${moved(q)} between ${row(q.i)} and ${row(q.j)}`, at: { row: d.cats[q.j], col: q.x.name }, note: `${format(q.x)(q.to)} ${when(q.j)}` })
+      else if (Math.abs(q.to - q.from) <= Math.max(Math.abs(q.to), Math.abs(q.from)) * 0.05) out.push({ id: 'flat' + q.x.name, text: `${heading(q.x) || 'The value'} was ${format(q.x)(q.to)} ${when(q.j)}, close to ${format(q.x)(q.from)} ${when(q.i)}` })
     }
     else if (fair.length > 1) {
       const by = [...fair].sort((a, b) => b.to - b.from - (a.to - a.from)), most = by[0], least = by.at(-1)!
-      if (s.type !== 'bump' && most.to - most.from > spread * 0.1 && most.to - most.from > (by[1].to - by[1].from) * 1.05) out.push({ id: 'grew', text: `${called(most.x)} grew the most, ${moved(most)}`, at: { row: d.cats[most.j], col: most.x.name }, note: `${format(most.x)(most.to)} in ${row(most.j)}` })
+      if (s.type !== 'bump' && most.to - most.from > spread * 0.1 && most.to - most.from > (by[1].to - by[1].from) * 1.05) out.push({ id: 'grew', text: `${called(most.x)} grew the most, ${moved(most)}`, at: { row: d.cats[most.j], col: most.x.name }, note: `${format(most.x)(most.to)} ${when(most.j)}` })
       const next = by.at(-2)!
-      if (s.type !== 'bump' && least.from - least.to > spread * 0.1 && least.to - least.from < (next.to - next.from) * 1.05) out.push({ id: 'fell', text: `${called(least.x)} fell the most, ${moved(least)}`, at: { row: d.cats[least.j], col: least.x.name }, note: `${format(least.x)(least.to)} in ${row(least.j)}` })
+      if (s.type !== 'bump' && least.from - least.to > spread * 0.1 && least.to - least.from < (next.to - next.from) * 1.05) out.push({ id: 'fell', text: `${called(least.x)} fell the most, ${moved(least)}`, at: { row: d.cats[least.j], col: least.x.name }, note: `${format(least.x)(least.to)} ${when(least.j)}` })
       // The last time one line passed another and stayed ahead.
       let pass: { a: number; b: number; k: number } | null = null
       if (!isStacked(s.type)) for (let a = 0; a < fair.length; a++) for (let b = 0; b < fair.length; b++) {
@@ -65,13 +73,13 @@ export function findings(s: Spec): Finding[] {
         const weight = p.at(-1)! + q.at(-1)!, old: number = pass ? fair[pass.a].to + fair[pass.b].to : -Infinity
         if (k > 0 && k < p.length && weight > old) pass = { a, b, k }
       }
-      if (pass) out.push({ id: 'passed', text: `${called(fair[pass.a].x)} overtook ${called(fair[pass.b].x)} in ${row(pass.k)}`, at: { row: d.cats[pass.k], col: fair[pass.a].x.name }, note: `Ahead of ${called(fair[pass.b].x)}` })
+      if (pass) out.push({ id: 'passed', text: `${called(fair[pass.a].x)} overtook ${called(fair[pass.b].x)} ${when(pass.k)}`, at: { row: d.cats[pass.k], col: fair[pass.a].x.name }, note: `Ahead of ${called(fair[pass.b].x)}` })
     }
     // A peak or a low inside the line, well away from both of its ends.
     if (s.type !== 'bump') for (const q of runs.slice(0, 8)) {
       const vals = q.x.values, i = top(vals), j = low(vals), own = Math.max(...vals.filter((v) => v !== null)) - Math.min(...vals.filter((v) => v !== null))
-      if (own > spread * 0.25 && i > q.i && i < q.j && vals[i]! - Math.max(q.from, q.to) > own * 0.2) out.push({ id: 'peak' + q.x.name, text: `${heading(q.x) || 'The value'} peaked at ${format(q.x)(vals[i]!)} in ${row(i)}`, at: { row: d.cats[i], col: q.x.name }, note: `Peak: ${format(q.x)(vals[i]!)}` })
-      if (own > spread * 0.25 && j > q.i && j < q.j && Math.min(q.from, q.to) - vals[j]! > own * 0.2) out.push({ id: 'low' + q.x.name, text: `${heading(q.x) || 'The value'} was lowest in ${row(j)}, at ${format(q.x)(vals[j]!)}`, at: { row: d.cats[j], col: q.x.name }, note: `Low: ${format(q.x)(vals[j]!)}` })
+      if (own > spread * 0.25 && i > q.i && i < q.j && vals[i]! - Math.max(q.from, q.to) > own * 0.2) out.push({ id: 'peak' + q.x.name, text: `${heading(q.x) || 'The value'} peaked at ${format(q.x)(vals[i]!)} ${when(i)}`, at: { row: d.cats[i], col: q.x.name }, note: `Peak: ${format(q.x)(vals[i]!)}` })
+      if (own > spread * 0.25 && j > q.i && j < q.j && Math.min(q.from, q.to) - vals[j]! > own * 0.2) out.push({ id: 'low' + q.x.name, text: `${heading(q.x) || 'The value'} was lowest ${when(j)}, at ${format(q.x)(vals[j]!)}`, at: { row: d.cats[j], col: q.x.name }, note: `Low: ${format(q.x)(vals[j]!)}` })
     }
     return out.slice(0, 6)
   }
@@ -92,7 +100,7 @@ export function findings(s: Spec): Finding[] {
     const [a, b] = d.series, gaps = d.cats.map((_, k) => (a.values[k] === null || b.values[k] === null ? null : b.values[k]! - a.values[k]!)), wide = top(gaps.map((g) => (g === null ? null : Math.abs(g)))), full = gaps.filter((g) => g !== null)
     if (full.length > 1) {
       const up = full.filter((g) => g > 0).length, down = full.filter((g) => g < 0).length, n = full.length
-      out.push({ id: 'gap', text: `The gap between ${called(a)} and ${called(b)} is widest in ${row(wide)}: ${format(a)(a.values[wide]!)} against ${format(b)(b.values[wide]!)}`, at: { row: d.cats[wide], col: b.name }, note: 'The widest gap' })
+      out.push({ id: 'gap', text: `The gap between ${called(a)} and ${called(b)} is widest ${when(wide)}: ${format(a)(a.values[wide]!)} against ${format(b)(b.values[wide]!)}`, at: { row: d.cats[wide], col: b.name }, note: 'The widest gap' })
       if (n > 2 && (up >= n - 1 || down >= n - 1)) { const [hi, lo, most] = up > down ? [b, a, up] : [a, b, down]; out.push({ id: 'all', text: `${called(hi)} is higher than ${called(lo)} in ${most === n ? 'every row' : 'all rows but one'}` }) }
     }
     return out
