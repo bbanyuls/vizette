@@ -66,3 +66,38 @@ test('readers zoom into a map and move it', async ({ editor, page, context }) =>
   const buttons = (await reader.locator('.w:visible .zoomer').boundingBox())!
   expect(buttons.x + buttons.width).toBeLessThanOrEqual(map.x + map.width)
 })
+
+test('every mark of every chart type tells a reader its value', async ({ page, context }) => {
+  test.setTimeout(120_000)
+  await page.goto('/')
+  await page.locator('.paper svg').waitFor()
+  const pages = await page.evaluate(async () => {
+    const load = (m: string) => import(/* @vite-ignore */ `/src/chart/${m}.ts`)
+    const [{ draft }, { parseText }, { TYPES }, { mapReady }, { toPage }] = await Promise.all(['draft', 'data', 'types', 'maps', 'page'].map(load)), out: [string, string][] = []
+    const things = 'Kind\tNorth\tSouth\nApples\t12\t30\nPears\t25\t11\nPlums\t18\t22\nFigs\t7\t15', days = 'Day\tVisits\n' + Array.from({ length: 40 }, (_, i) => `${new Date(Date.UTC(2024, 0, 1 + i)).toISOString().slice(0, 10)}\t${20 + ((i * 7) % 13)}`).join('\n')
+    const years = 'Year\tNorth\tSouth\n2020\t12\t30\n2021\t25\t11\n2022\t18\t22', places = 'Country\tTrips\nSpain\t4\nFrance\t9\nItaly\t7\nGermany\t3', cities = 'City\tTrips\nMadrid\t4\nParis\t9\nRome\t7', routes = 'From\tTo\tTrips\nMadrid\tParis\t4\nRome\tBerlin\t9'
+    const given: Record<string, string> = { calendar: days, histogram: days, line: years, area: years, 'area-stacked': years, bump: years, 'region-map': places, 'symbol-map': places, 'locator-map': cities, 'route-map': routes }
+    for (const { id } of TYPES) if (id !== 'table') { const s = draft(parseText(given[id] ?? things), id); await mapReady(s); out.push([id, toPage(s, '')]) }
+    return out
+  })
+  const reader = await context.newPage(), silent: string[] = []
+  let html = ''
+  await reader.route('**/read', (r) => r.fulfill({ contentType: 'text/html', body: html }))
+  for (const [type, body] of pages) {
+    html = body
+    await reader.goto('/read')
+    const marks = await reader.locator('.w:visible [data-tip]').evaluateAll((all) => all.map((m) => { const b = m.getBoundingClientRect()
+      // A route is a line, so its middle is on the line.
+      if (m instanceof SVGPathElement && getComputedStyle(m).fill === 'none') { const q = m.getPointAtLength(m.getTotalLength() / 2).matrixTransform(m.getScreenCTM()!); return { x: q.x, y: q.y } }
+      return { x: b.x + b.width / 2, y: b.y + b.height / 2 } }))
+    let told = 0
+    for (const m of marks.slice(0, 40)) {
+      await reader.mouse.move(2, 2)
+      await reader.mouse.move(m.x, m.y)
+      if (await reader.locator('#t').evaluate((t) => !(t as HTMLElement).hidden && /\S/.test(t.textContent ?? ''))) told++
+    }
+    // The middle of a ring or of a country with islands may lie beside it.
+    if (!marks.length || told < Math.min(marks.length, 40) * (/donut|map/.test(type) ? 0.5 : 1)) silent.push(`${type}: ${told} of ${Math.min(marks.length, 40)}`)
+  }
+  expect(silent).toEqual([])
+})

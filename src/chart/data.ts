@@ -33,6 +33,8 @@ const MARKED = /(\d%?)\s*(?:[*†‡§#¹²³⁴-⁹ᵃ-ᵛ]+|[([](?:[a-z]{1,2}|
 const MONEY = /(?:(?<!\p{L})\p{Lu}{1,2}(?=\p{Sc}))?\p{Sc}|(?<!\p{L})(?:USD|EUR|GBP|CHF|SEK|NOK|DKK|PLN|CZK|HUF|RON|BGN|ISK|TRY|RUB|UAH|JPY|CNY|RMB|KRW|INR|IDR|THB|VND|PHP|MYR|SGD|HKD|TWD|AUD|NZD|CAD|MXN|BRL|ARS|CLP|COP|PEN|UYU|ZAR|EGP|NGN|KES|MAD|ILS|SAR|AED|QAR|Rs\.?|Fr\.)(?!\p{L})/u
 /** A cell taken apart: digits, a power of ten, and the unit around it. Null when it is not a number. */
 function parts(raw: string, short = false): Parts | null {
+  // Numbers in Arabic and Persian writing.
+  if (/[٠-٩۰-۹]/.test(raw)) raw = raw.replace(/[٠-٩]/g, (c) => String(c.charCodeAt(0) - 0x660)).replace(/[۰-۹]/g, (c) => String(c.charCodeAt(0) - 0x6f0)).replaceAll('٬', ',').replaceAll('٫', '.').replaceAll('٪', '%').replace(/[\u200e\u200f\u061c]/g, '')
   // 5'11 is a height in feet and inches, and 34'500 is a Swiss number.
   if (/\d\s*['’′]\s*\d{1,2}(?!\d)/.test(raw)) return null
   const money = MONEY.exec(raw)?.[0] ?? ''
@@ -217,6 +219,8 @@ export const inOrder = (cats: string[]) => isTime(cats) || isWeek(cats) || cats.
 
 export const MAX_ROWS = 2000
 
+/** What polls call the row or column with the number of people asked. */
+const BASE = /^((un)?weighted\s+)?(bases?|n|sample( size)?|respondents|sample base)\s*(\((n|(un)?weighted|=?\s*100%)\))?$/i
 /** (p) provisional, [note 2] Definition changed, .. not available. */
 const FOOT = /^([([](\p{L}|\d{1,2}|notes?\b[^)\]]*)[)\]]|\.{2,3}|\*+)\s*\p{L}{3}/iu
 /** Pasted or imported text as a table with a header row, no longer than a chart can use. */
@@ -237,11 +241,14 @@ export function readPaste(text: string): { left: string[]; table: string[][]; to
     else notes.unshift(first)
     rows.pop()
   }
+  // The number of people asked is no answer to the question above it.
+  const told = (r: string[]) => r.slice(1).filter((c) => c.trim())
+  for (let i = rows.length - 1; i > 1; i--) if (BASE.test(rows[i][0].trim()) && told(rows[i]).length && told(rows[i]).every((c) => !c.includes('%') && toNumber(c, '.') !== null) && rows.slice(1).filter((r) => told(r).length && told(r).every((c) => c.includes('%'))).length >= 2) notes.push(rows.splice(i, 1)[0].filter((c) => c.trim()).join(' '))
   // Skip titles and empty rows above the table: only their first cell is filled.
   const lone = (row: string[]) => row.slice(1).every((c) => !c.trim())
   const top = rows[0]?.length > 1 ? rows.findIndex((row) => !lone(row)) : 0
   // The first line above the table is its name, and a line that says what the numbers are goes with it.
-  const above = rows.slice(0, Math.max(0, top)).map((r) => r[0].trim()).filter(Boolean), said = (t: string) => t.replace(/\s*\[[\w$.-]+\]\s*$/, '').replace(/^(table|figure|chart|tabla|cuadro|gráfico|tabelle|abbildung|tableau|graphique)\s*[\d.]*[a-z]?\s*[:.–-]\s*/i, ''), unit = above.map((t) => /^(?:unit(?: of measure)?|units|unidad(?:es)?|einheit|unité)\s*[:.]\s*(.+)/i.exec(t)?.[1]).find(Boolean) ?? ''
+  const above = rows.slice(0, Math.max(0, top)).map((r) => r[0].trim()).filter(Boolean), said = (t: string) => t.replace(/\s*\[[\w$.-]+\]\s*$/, '').replace(/^(table|figure|chart|tabla|cuadro|gráfico|tabelle|abbildung|tableau|graphique)\s+[A-Z]?\d+(?:[.-]\d+)*[a-z]?\s*[:.–-]?\s+/i, ''), unit = above.map((t) => /^(?:unit(?: of measure)?|units|unidad(?:es)?|einheit|unité)\s*[:.]\s*(.+)/i.exec(t)?.[1]).find(Boolean) ?? ''
   const title = above.map(said).find((t) => /\p{L}{3}/u.test(t) && t.length < 200 && !/^[^:]{2,30}:\s/.test(t)) ?? ''
   const kept = square(rows.slice(Math.max(0, top))), filled = (kept[0] ?? []).map((_, i) => !i || kept.some((r) => r[i].trim()))
   const all = oneHeading(kept.map((r) => r.filter((_, i) => filled[i])))
@@ -251,7 +258,7 @@ export function readPaste(text: string): { left: string[]; table: string[][]; to
   if (all[0]) all[0] = all[0].map((c) => c.replace(/^(\d{4}) \[YR\1\]$/, '$1'))
   const mark = decimalMark(all.flatMap((r) => r.slice(1)))
   const head = (all[0] ?? []).slice(1)
-  const year = (c: string) => /^(1\d|20|21)\d\d$/.test(c.trim())
+  const year = (c: string) => /^(1\d|20|21)\d\d$/.test(c.trim().replace(UNSURE, ''))
   // Numbers over numbers are data, not names. Years are the exception: they often head columns.
   const unnamed = head.length > 0 && head.every((c) => toNumber(c, mark) !== null && !/[a-z]/i.test(c)) && !head.every(year)
   const table = unnamed ? [['', ...head.map((_, i) => (head.length === 1 ? 'Value' : `Series ${i + 1}`))], ...all] : all
@@ -341,7 +348,7 @@ const DAY = 864e5
 const NO_YEAR = 2001
 
 /** What statistics offices put after a period that may still change, such as 2024 (est.), 2024 p or 2024*. */
-const UNSURE = /\s*\((?:est|estimated?|prov|provisional|prel|preliminary|proj|projected|projection|fcst|forecast|e|p|f|r)\.?\)$|\s+(?:est|prov|prel)\.?$|(?<=\d)\*+$/i
+const UNSURE = /\s*\((?:est|estimated?|prov|provisional|prel|preliminary|proj|projected|projection|fcst|forecast|e|p|f|r)\.?\)$|\s*\[(?:[a-z]|note \d+|\d)\]$|\s+(?:est|prov|prel)\.?$|(?<=\b(?:19|20)\d\d)\s?[pefr]$|(?<=\d)\*+$/i
 /** A label as a moment, or null when it is not a date. `dayFirst` settles 3/4/2025. */
 function moment(label: string, dayFirst: boolean): number | null {
   // Without accents, and without the small words of 1st January or 5 de enero de 2024.
@@ -548,7 +555,7 @@ export function changeOf(d: Data): string | null {
 const MEASURED = /\b(temp\w*|min|max|high|low|rate|average|avg|mean|median|index|price|open|close|tasa|media|precio|índice)\b/i
 /** How many people were asked, beside the shares of what they said. It is no answer. */
 export function sampleSize(table: string[][]): string | null {
-  const { series } = readTable(table), at = series.filter((x) => /^((un)?weighted\s+)?(bases?|n|sample( size)?|respondents|sample base)\s*(\((n|(un)?weighted|=?\s*100%)\))?$/i.test(x.name.trim()))
+  const { series } = readTable(table), at = series.filter((x) => BASE.test(x.name.trim()))
   const rest = series.filter((x) => !at.includes(x))
   return at.length === 1 && rest.length > 1 && readUnit(table.map((r) => [r[0], ...rest.map((x) => r[x.col] ?? '')])).suffix.startsWith('%') ? at[0].name : null
 }

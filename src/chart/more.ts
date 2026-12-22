@@ -1,7 +1,7 @@
 import { scaleLinear } from 'd3-scale'
 import { curveBumpX, line } from 'd3-shape'
 import { mix, onColor } from './color'
-import { isTime, type Data } from './data'
+import { headingUnit, isTime, type Data } from './data'
 import type { Spec, Style } from './types'
 
 type Box = [left: number, top: number, right: number, bottom: number]
@@ -51,6 +51,8 @@ export const rect = (x: number, y: number, ww: number, h: number, fill: string, 
 /** Something a chart has to say instead of being drawn, on as many lines as it needs. */
 export const saying = (k: Kit, y: number, words: string, a: TextLook = {}) => { const [L, , R] = k.box, fs = k.s.style.textSize, lines = k.fitted(words, R - L, 4); return lines.map((t, i) => k.text((L + R) / 2, y + (i - lines.length + 1) * fs * 1.3, t, { anchor: 'middle', ...a })).join('') }
 export const real = (list: (number | null)[]) => list.filter((v): v is number => v !== null)
+/** Published shares that are rounded add up to 99 or 101. They are said as they were published, and only drawn to fill the whole. */
+export const published = (s: Spec, names: string[], sum: number) => Math.abs(sum - 100) <= 3.0001 && names.every((n) => s.format.suffix.trim() === '%' || /^%|percent/i.test(headingUnit(n)))
 export const percent = (locale: string, part: number) => {
   // The order of adding up leaves 0.125 a hair above or below itself, and that decides how it rounds.
   const n = +part.toPrecision(10)
@@ -141,11 +143,11 @@ export function squarify(values: number[], [L, T, R, B]: Box): Box[] {
 export function treemap(k: Kit) {
   const { s, thumb, cats, cols } = k, { style: st, marks: mk } = s, fs = st.textSize
   const rows = cats.map((cat, i) => ({ cat, v: Math.max(0, cols[0].v[i] ?? 0) })).filter((q) => q.v > 0).sort((a, b) => b.v - a.v)
-  const total = rows.reduce((a, q) => a + q.v, 0), gap = thumb ? 0.5 : 1
+  const total = rows.reduce((a, q) => a + q.v, 0), own = published(s, [cols[0].name], total), gap = thumb ? 0.5 : 1
   squarify(rows.map((q) => q.v), k.box).forEach(([l, t, r, b], i) => {
     const { cat, v } = rows[i], fill = k.paint(cat), ww = r - l - gap * 2, h = b - t - gap * 2
-    let g = rect(l + gap, t + gap, ww, h, fill, ` rx="${thumb ? 0 : Math.max(0, Math.min(mk.radius, ww / 4, h / 4))}"${k.tip(`${cat}: ${k.num(v)}\n${percent(s.format.locale, v / total)} of total`)}`)
-    const n = mk.numbers === 'off' ? '' : mk.numbers === 'on' ? k.num(v) : percent(s.format.locale, v / total), pad = Math.min(10, ww * 0.1)
+    let g = rect(l + gap, t + gap, ww, h, fill, ` rx="${thumb ? 0 : Math.max(0, Math.min(mk.radius, ww / 4, h / 4))}"${k.tip(`${cat}: ${k.num(v)}${own ? '' : `\n${percent(s.format.locale, v / total)} of total`}`)}`)
+    const n = mk.numbers === 'off' ? '' : mk.numbers === 'on' || own ? k.num(v) : percent(s.format.locale, v / total), pad = Math.min(10, ww * 0.1)
     if (!thumb && s.legend !== 'none' && ww > fs * 3 && h > fs * 1.7) {
       const most = Math.floor((h - pad) / (fs * 1.2)), lines = k.fitted(k.say(cat), ww - pad * 2, Math.max(1, Math.min(3, most - (n ? 1 : 0)))), look = { fill: onColor(fill), weight: 600 }
       // The first letters of a date or a short name say nothing.
@@ -177,15 +179,15 @@ export function waffle(k: Kit) {
     const kept = rows.filter((q) => !small.has(q))
     rows.splice(0, rows.length, ...kept, { name: `${small.size} others`, v: rest, color: mix(st.muted, st.background, 0.4) })
   }
-  const total = rows.reduce((a, q) => a + q.v, 0), named = !thumb && s.legend !== 'none'
+  const total = rows.reduce((a, q) => a + q.v, 0), own = published(s, [cols[0].name], total), named = !thumb && s.legend !== 'none'
   const side = Math.min(B - T, named ? (R - L) * 0.6 : R - L), cell = side / 10, x0 = named ? L : (L + R - side) / 2, y0 = T + (B - T - side) / 2
   const share = hundred(rows.map((q) => q.v))
   // A part too small for a square is not called a whole percent.
-  const says = (q: (typeof rows)[number], i: number) => (mk.numbers === 'off' ? '' : mk.numbers === 'on' ? k.num(q.v) : percent(s.format.locale, share[i] ? q.v / total : 0.001))
+  const says = (q: (typeof rows)[number], i: number) => (mk.numbers === 'off' ? '' : mk.numbers === 'on' || own ? k.num(q.v) : percent(s.format.locale, share[i] ? q.v / total : 0.001))
   const each = side / Math.max(1, rows.length), room = R - x0 - side - 28, two = each >= fs * 2.7 && rows.some((q, i) => k.w(q.name, fs, 600) > room - fs * 1.8 - k.w(says(q, i), fs, 700)), lh = Math.min(fs * (two ? 2.9 : 2), each)
   let at = 0
   rows.forEach((q, i) => {
-    const tip = k.tip(`${q.name}: ${k.num(q.v)}\n${percent(s.format.locale, q.v / total)} of total`)
+    const tip = k.tip(`${q.name}: ${k.num(q.v)}${own ? '' : `\n${percent(s.format.locale, q.v / total)} of total`}`)
     let g = Array.from({ length: share[i] }, () => { const c = at++; return rect(x0 + (c % 10) * cell, y0 + Math.floor(c / 10) * cell, cell * 0.9, cell * 0.9, q.color, ` rx="${thumb ? 0 : Math.min(mk.radius, cell / 2)}"${tip}`) }).join('')
     if (!thumb && share[i]) { const mid = at - Math.ceil(share[i] / 2); k.spot(q.name, x0 + ((mid % 10) + 0.5) * cell, y0 + (Math.floor(mid / 10) + 0.5) * cell) }
     if (named) {

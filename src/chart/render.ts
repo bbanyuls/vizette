@@ -2,7 +2,7 @@ import { scaleLinear, scaleLog } from 'd3-scale'
 import { arc, area, curveLinear, curveMonotoneX, curveStep, line } from 'd3-shape'
 import { mix, onColor } from './color'
 import { bare, calendar, closesMonths, decimalMark, dataOf, isTime, timesOf, wordColumns, momentIn, sayCats, writeDates, toNumber, type Data, unitOf, headingUnit, unlike } from './data'
-import { bump, butterfly, heatmap, histogram, percent, treemap, waffle, type Kit } from './more'
+import { bump, butterfly, heatmap, histogram, percent, published, treemap, waffle, type Kit } from './more'
 import { isPlain, teller } from './told'
 import { baseOf, geographic, regionColor, emptyColor, hasGaps, marker, markerOf, sidesOf } from './maps'
 import { isPosition, placeName } from './places'
@@ -210,6 +210,15 @@ export function parentRow({ cats, series: [first] }: Data): { row: number; parts
   if (rest.length > 14 || 2 ** rest.length * 10 > exact) return null
   for (let set = 3; set < 2 ** rest.length; set++) { const parts = rest.filter((_, k) => set & (1 << k)); if (parts.length > 1 && parts.reduce((a, k) => a + n[k], 0) === n[top]) return out(parts, top) }
   return null
+}
+
+const HOLDER = /^(world|global|all\b.*|.*\b(sub)?total|overall|everyone|european union.*|eu ?-?\d*|euro area.*|oecd.*|mundo|todos|resto|gesamt|insgesamt|ensemble)$/i, UK = /^(united kingdom|uk|great britain|gb)$/i, NATIONS = /^(england|scotland|wales|northern ireland|london)$/i
+/** A row that by its name holds others of the table, such as World, a country beside its parts, or one followed by "of which". */
+export function holder(s: Pick<Spec, 'table' | 'mark'>): string | null {
+  const rows = s.table.slice(1).filter((r) => r.some((c) => c.trim())).map((r) => r[0] ?? ''), names = rows.map((r) => r.trim())
+  if (rows.length < 3) return null
+  const deep = rows.findIndex((r, i) => i > 0 && (/^(of which|including|thereof|davon|darunter|dont|de los cuales|de las cuales|di cui)\b/i.test(names[i]) || /^(\s{2,}|[-–•]\s)/.test(r)) && !/^(\s{2,}|[-–•]\s)/.test(rows[i - 1]))
+  return names.find((n) => HOLDER.test(n)) ?? (names.some((n) => NATIONS.test(n)) ? names.find((n) => UK.test(n)) : undefined) ?? (deep > 0 ? names[deep - 1] : null)
 }
 
 /** Rows in the order they are drawn, without the ones that are left out. */
@@ -864,12 +873,13 @@ export function render(input: Spec, o: Options = {}): string {
           ? `M${p0},${q}H${p1 - sg * r}Q${p1},${q} ${p1},${q + r}V${q + th - r}Q${p1},${q + th} ${p1 - sg * r},${q + th}H${p0}Z`
           : `M${q},${p0}V${p1 - sg * r}Q${q},${p1} ${q + r},${p1}H${q + th - r}Q${q + th},${p1} ${q + th},${p1 - sg * r}V${p0}Z`
         spots.set(spotKey(cat, c.name), horizontal ? [p1, q + th / 2] : [q + th / 2, p1])
-        const tip = tipAttr(`${cat}\n${c.name}: ${num(val)}`), ball = Math.min(thumb ? 2 : mk.dot, th / 2 + 2)
+        const told = isShare(s.type) && published(s, cols.map((x) => x.name), totals[k]) ? c.raw[k]! : val
+        const tip = tipAttr(`${cat}\n${c.name}: ${num(told)}`), ball = Math.min(thumb ? 2 : mk.dot, th / 2 + 2)
         let g = stick ? `<line x1="${p0}" y1="${q + th / 2}" x2="${p1}" y2="${q + th / 2}" stroke="${esc(color)}" stroke-width="${thumb ? 1 : mk.line}"/><circle cx="${p1}" cy="${q + th / 2}" r="${ball}" fill="${esc(color)}"${tip}/>` + (thumb ? '' : hit(Math.min(p0, p1), q, Math.abs(p1 - p0), th))
           : `<path d="${path}" fill="${esc(color)}"${tip}/>`
         if (steps && k < cats.length - 1 && !thumb) g += rule(val ? q + th : q, p1, q + band, p1, mix(st.muted, st.background, 0.4))
         if (showNumbers()) {
-          const label = (steps && val > 0 && k < steps.length - (mk.total.trim() ? 1 : 0) ? '+' : '') + num(val), lw = w(label, fs, 600), mid = (p0 + p1) / 2, len = Math.abs(p1 - p0)
+          const label = (steps && val > 0 && k < steps.length - (mk.total.trim() ? 1 : 0) ? '+' : '') + num(told), lw = w(label, fs, 600), mid = (p0 + p1) / 2, len = Math.abs(p1 - p0)
           const within = mk.place === 'inside' && !stacked && !stick && (horizontal ? len > lw + 16 && th > fs * 1.05 : len > fs + 10 && th > lw + 4)
           // Where the number would start and end along the values, and how far a target line pushes it.
           const inner = horizontal ? (sg > 0 ? [p1 - 8 - lw, p1 - 8] : [p1 + 8, p1 + 8 + lw]) : sg < 0 ? [p1 + 4, p1 + fs + 4] : [p1 - fs - 8, p1 - 8]
@@ -1470,16 +1480,16 @@ export function render(input: Spec, o: Options = {}): string {
     const cx = (L + R) / 2, cy = (T + B) / 2
     const make = arc<{ a: number; b: number }>().innerRadius(rad * (mk.hole / 100)).outerRadius(rad)
       .startAngle((q) => q.a).endAngle((q) => q.b).cornerRadius(thumb ? 0 : Math.min(mk.radius, 8))
-    const share = (n: number) => percent(s.format.locale, n)
+    const share = (n: number) => percent(s.format.locale, n), own = published(s, [cols[0].name], total)
     let a = 0
     const tags: { cat: string; y: number; right: boolean; txt: string; ax: number; ay: number }[] = []
     vals.forEach((val, k) => {
       if (!val) return
       const b = a + (val / total) * Math.PI * 2, mid = (a + b) / 2
-      out.push(part('series:' + names[k], `<path transform="translate(${cx},${cy})" d="${make({ a, b })}" fill="${esc(shade(k))}" stroke="${esc(st.background)}" stroke-width="${thumb ? 0.6 : 2}"${tipAttr(`${names[k]}: ${num(val)}\n${share(val / total)} of total`)}/>`))
+      out.push(part('series:' + names[k], `<path transform="translate(${cx},${cy})" d="${make({ a, b })}" fill="${esc(shade(k))}" stroke="${esc(st.background)}" stroke-width="${thumb ? 0.6 : 2}"${tipAttr(`${names[k]}: ${num(val)}${own ? '' : `\n${share(val / total)} of total`}`)}/>`))
       if (!thumb && k < kept.length) spots.set(spotKey(names[k], cols[0].name), [cx + Math.sin(mid) * rad * 0.8, cy - Math.cos(mid) * rad * 0.8])
       const ax = cx + Math.sin(mid) * (rad + 4), ay = cy - Math.cos(mid) * (rad + 4)
-      tags.push({ cat: names[k], right: Math.sin(mid) >= 0, y: cy - Math.cos(mid) * (rad + 16), ax, ay, txt: mk.numbers === 'off' ? '' : mk.numbers === 'on' ? num(val) : share(val / total) })
+      tags.push({ cat: names[k], right: Math.sin(mid) >= 0, y: cy - Math.cos(mid) * (rad + 16), ax, ay, txt: mk.numbers === 'off' ? '' : mk.numbers === 'on' || own ? num(val) : share(val / total) })
       a = b
     })
     if (!labelled) return
