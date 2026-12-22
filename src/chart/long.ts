@@ -19,7 +19,13 @@ export interface Facing {
 }
 
 /** What a chart of this table is about, for the line under its title. */
-export const topicOf = ({ about, latest }: Pick<Facing, 'about' | 'latest'>) => [about, latest].filter(Boolean).join(', ')
+const topicOf = ({ about, latest }: Pick<Facing, 'about' | 'latest'>) => [about, latest].filter(Boolean).join(', ')
+
+/** That, with what stood above the table about its numbers, such as € million. The title need not be said again. */
+export const aboutOf = (f: Pick<Facing, 'about' | 'latest'>, { title, about }: { title: string; about: string }) => {
+  const topic = topicOf(f), known = !f.latest && title.toLowerCase().includes(topic.toLowerCase()) ? '' : topic
+  return about ? [known, about].filter(Boolean).join(about.length < 50 ? ', ' : '. ') : topic
+}
 
 /** Columns about the numbers, which databases add. */
 const NOTES = /^(obs[\s_]?(flag|status)|conf(identiality)?[\s_]?status|flags?|flag codes?|footnotes?|status|symbol|last[\s_]update|dataflow|structure([\s_](id|name))?|action|decimals|unit[\s_]?mult(iplier)?)$/i

@@ -131,7 +131,7 @@ function nth(st: Style, i: number) {
 /** Waterfalls colour a fall apart from a rise. Other bars do so when asked. */
 function sided(s: Spec, d: Data, name: string) {
   const at = d.cats.indexOf(name), falls = s.type === 'column-waterfall' || (s.marks.split && isBar(s.type))
-  if (s.type === 'column-waterfall' && at < 0) return mix(s.style.muted, s.style.background, 0.2)
+  if (s.type === 'column-waterfall' && (at < 0 || (s.marks.sums && closes(d.series[0]?.values ?? [])[at]))) return mix(s.style.muted, s.style.background, 0.2)
   return s.style.palette[falls && (d.series[0]?.values[at] ?? 0) < 0 ? 1 : 0] ?? s.style.palette[0]
 }
 
@@ -167,7 +167,7 @@ const limited = (s: Spec) => s.marks.limit > 0 && canSort(s.type)
 /** The table without hidden series. Scatters and donuts colour rows, so nothing is hidden there. */
 const visible = (s: Spec, table: Data): Data => {
   // A waterfall adds up its own total, and parts of a whole are the whole, so a total at the end of the table would count twice.
-  const sum = totalRow(table), d = (s.type === 'column-waterfall' || isParts(s.type)) && sum !== null ? { cats: table.cats.filter((_, i) => i !== sum), series: table.series.map((x) => ({ ...x, values: x.values.filter((_, i) => i !== sum) })) } : table
+  const sum = totalRow(table), own = s.type === 'column-waterfall' && (!s.marks.sums || sum === table.cats.length - 1), d = (s.type === 'column-waterfall' || isParts(s.type)) && sum !== null && !own ? { cats: table.cats.filter((_, i) => i !== sum), series: table.series.map((x) => ({ ...x, values: x.values.filter((_, i) => i !== sum) })) } : table
   if (isMap(s.type)) {
     const sides = s.panels ? sidesOf(s) : null, every = sides && !sides.words ? d.series.filter((c) => sides.names.includes(c.name)) : []
     if (every.length > 1) return { cats: d.cats, series: every }
@@ -178,7 +178,7 @@ const visible = (s: Spec, table: Data): Data => {
   return { cats: d.cats, series: plain(s, d.series).filter((x) => s.type === 'scatter' || isParts(s.type) || !s.series[x.name]?.hidden).slice(0, s.type === 'butterfly' ? 2 : isSingle(s.type) && s.type !== 'donut' ? 1 : undefined) }
 }
 
-const TOTAL = /\b(total|totale|totaal|sum|summe|gesamt|suma|net|netto|result|resultado|saldo|balance)\b/i
+export const TOTAL = /\b(total|totale|totaal|sum|summe|gesamt|suma|net|netto|result|resultado|saldo|balance)\b/i
 /** A column called a total that is the sum of the ones before it, by name. */
 export function totalColumn({ series }: Data): string | null {
   const last = series.at(-1), before = series.slice(0, -1)
@@ -272,9 +272,19 @@ export function drawn(s: Spec): Data {
 }
 
 /** Where each bar of a waterfall starts and ends: every value picks up where the last one stopped. */
-function walk(values: (number | null)[]): [number, number][] {
+function walk(values: (number | null)[], sums: boolean): [number, number][] {
   let at = 0
-  return values.map((v) => { const from = at; at = +(at + (v ?? 0)).toPrecision(14); return [from, at] })
+  const closing = sums ? closes(values) : []
+  return values.map((v, i) => { const from = closing[i] ? 0 : at; at = +(from + (v ?? 0)).toPrecision(14); return [from, at] })
+}
+/** The rows of a waterfall that say where it stands, such as a gross profit or a closing balance. They are what the rows above them add up to, whatever they are called. */
+export function closes(values: (number | null)[]): boolean[] {
+  let at = 0, steps = 0
+  return values.map((v) => {
+    if (v && steps > 1 && Math.abs(v - at) <= Math.abs(v) * 2e-3) { at = v; return true }
+    if (v !== null) { at += v; steps++ }
+    return false
+  })
 }
 
 /** The average of some series over every row, also the rows that are left out. Stacks average their totals. */
@@ -296,7 +306,7 @@ export function reach(s: Spec, d: Data): number[] {
     const all = visible(s, plotData(s))
     targets.push(average(s, all), ...(isStacked(s.type) ? [] : all.series.map((x) => average(s, all, [x.name]))))
   }
-  if (s.type === 'column-waterfall') return [0, ...walk(d.series[0]?.values ?? []).flat()]
+  if (s.type === 'column-waterfall') return [0, ...walk(d.series[0]?.values ?? [], s.marks.sums).flat()]
   if (s.type === 'scatter') return [...(d.series[1] ?? d.series[0])?.values ?? [], ...targets].filter((v) => v !== null)
   if (!isStacked(s.type)) return [...d.series.flatMap((x) => x.values), ...targets].filter((v) => v !== null)
   const sums = d.cats.flatMap((_, k) => [1, -1].map((sg) => d.series.reduce((a, x) => a + Math.max(0, (x.values[k] ?? 0) * sg), 0) * sg))
@@ -561,8 +571,10 @@ export function render(input: Spec, o: Options = {}): string {
     : domain(s, reach(s, { cats, series: cols.map((c) => ({ name: c.name, col: 0, values: c.v })) }))
   const log = !thumb && logs(s, flatVals.length ? reach(s, { cats, series: cols.map((c) => ({ name: c.name, col: 0, values: c.v })) }) : [])
   /** Start and end of each bar in a waterfall, with a last one for the sum. */
-  const steps = s.type === 'column-waterfall' && cols.length ? walk(cols[0].raw) : null
-  if (steps && mk.total.trim()) {
+  const steps = s.type === 'column-waterfall' && cols.length ? walk(cols[0].raw, mk.sums) : null, closing = steps && mk.sums ? closes(cols[0].raw) : []
+  // A table that ends in its own total needs no second one.
+  const adds = !!steps && !!mk.total.trim() && !closing.at(-1)
+  if (steps && adds) {
     const sum = steps.at(-1)![1]
     cats.push(mk.total.trim()); cols[0].v.push(sum); steps.push([0, sum])
   }
@@ -879,7 +891,7 @@ export function render(input: Spec, o: Options = {}): string {
           : `<path d="${path}" fill="${esc(color)}"${tip}/>`
         if (steps && k < cats.length - 1 && !thumb) g += rule(val ? q + th : q, p1, q + band, p1, mix(st.muted, st.background, 0.4))
         if (showNumbers()) {
-          const label = (steps && val > 0 && k < steps.length - (mk.total.trim() ? 1 : 0) ? '+' : '') + num(told), lw = w(label, fs, 600), mid = (p0 + p1) / 2, len = Math.abs(p1 - p0)
+          const label = (steps && val > 0 && !closing[k] && k < steps.length - (adds ? 1 : 0) ? '+' : '') + num(told), lw = w(label, fs, 600), mid = (p0 + p1) / 2, len = Math.abs(p1 - p0)
           const within = mk.place === 'inside' && !stacked && !stick && (horizontal ? len > lw + 16 && th > fs * 1.05 : len > fs + 10 && th > lw + 4)
           // Where the number would start and end along the values, and how far a target line pushes it.
           const inner = horizontal ? (sg > 0 ? [p1 - 8 - lw, p1 - 8] : [p1 + 8, p1 + 8 + lw]) : sg < 0 ? [p1 + 4, p1 + fs + 4] : [p1 - fs - 8, p1 - 8]

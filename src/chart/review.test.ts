@@ -1,10 +1,10 @@
 import { describe, expect, test } from 'vitest'
 import { addCalc, calculated } from './calc'
 import { runChecks } from './checks'
-import { dataOf, headingUnit, mixedUnit, parseText, readPaste, readTable, readUnit, unitsOf } from './data'
+import { dataOf, headingUnit, mixedUnit, parseText, readPaste, readTable, readUnit, skipped, toNumber, transpose, unitsOf } from './data'
 import { draft } from './draft'
 import { findings } from './findings'
-import { facing } from './long'
+import { aboutOf, facing } from './long'
 import { mapReady, siteOf } from './maps'
 import { loadCities } from './places'
 import { drawn, holder, render } from './render'
@@ -46,7 +46,7 @@ test('a calculated column leaves the axes of a scatter alone', () => {
 })
 test('a calculated column that is drawn alone says what it measures', () => {
   const s = newSpec({ type: 'line', table: parseText('Year,Sales\n2020,100\n2021,150\n2022,120') })
-  expect(addCalc(s, { name: '', kind: 'growth', of: 'Sales', by: '', per: 1 }, true).values.title).toBe('Sales, % change')
+  expect(addCalc(s, { name: '', kind: 'growth', of: 'Sales', by: '', per: 1 }, true)).toMatchObject({ description: 'Sales, % change', values: { title: '' } })
 })
 
 describe('one scale or several', () => {
@@ -379,7 +379,7 @@ test('a share of the total knows which row is the total', () => {
   const got = dataOf(next).series[1].values
   expect(got[1]).toBeCloseTo(59.38, 1)
   expect(got[5]).toBe(100)
-  expect(next.description).toBe('Population (m), % of total')
+  expect(next.description).toBe('Population (m), % of its total')
 })
 test('a rank says that it is one, and is no highest value', () => {
   const s = newSpec({ type: 'bar', description: 'Average rent (€)', table: parseText('City,Average rent (€)\nMadrid,1540\nBarcelona,1610\nSevilla,830') }), next = addCalc(s, { name: '', kind: 'rank', of: 'Average rent (€)', by: '', per: 1 }, true)
@@ -407,4 +407,59 @@ test('on a phone a note under the chart says what it is about', () => {
   const s = newSpec({ type: 'bar', table: parseText('City,Rent\nMadrid,1540\nValencia,830') })
   s.notes = [newNote({ id: 'n', text: 'Fastest rise', on: { row: 'Valencia', col: 'Rent' } })]
   expect(render(s, { listed: true, width: 360 })).toContain('Valencia: Fastest rise')
+})
+
+describe('totals, units and years as people write them', () => {
+  const make = (text: string, type?: ChartType) => { const p = readPaste(text), f = facing(p.full); return draft(f.table, type) }
+  const said = (s: Spec) => [...render(s, { tips: true }).matchAll(/<text[^>]*>(.*?)<\/text>/g)].map((m) => m[1].replace(/<[^>]*>/g, ''))
+  test('a row that sums the ones above it closes a waterfall, whatever it is called', () => {
+    for (const [text, last] of [['Item\t2024\nRevenue\t820\nStaff\t-410\nRent\t-95\nOther costs\t-140\nProfit\t175', '175'], ['Step\tStaff\nJanuary 2024\t340\nHired\t62\nRetired\t-18\nLeft\t-29\nJanuary 2025\t355', '355']]) {
+      const s = make(text, 'column-waterfall'), words = said(s)
+      expect(words).toContain(last)
+      expect(words).not.toContain('Total')
+      expect(words).not.toContain('+' + last)
+      const note = runChecks(s).find((c) => c.id === 'closing')!
+      expect(said(note.fix!.apply(s))).toContain('Total')
+    }
+  })
+  test('a subtotal in the middle is not added again', () => {
+    const words = said(make('Item\t2024\nRevenue\t820\nMaterials\t-410\nGross profit\t410\nStaff\t-100\nRent\t-60', 'column-waterfall'))
+    expect(words).toContain('410'); expect(words).toContain('Total'); expect(words).toContain('250')
+  })
+  test('a count with its share in brackets stays a count', () => {
+    const p = readPaste('Symptom\tDrug, n (%)\tPlacebo, n (%)\nHeadache\t45 (12.3%)\t30 (8.1%)\nNausea\t28 (7.7%)\t26 (7.0%)\nFatigue\t61 (16.7%)\t33 (8.9%)'), s = draft(p.table)
+    expect(findings(s).length).toBeGreaterThan(0)
+    for (const f of findings(s)) expect(f.text).not.toMatch(/%/)
+    expect(readTable(readPaste('Sex\tPatients, n (%)\nMen\t120 (48.0)\nWomen\t130 (52.0)').table).series[0].values).toEqual([120, 130])
+  })
+  test('the line that says what the numbers are is kept', () => {
+    for (const unit of ['Thousands of households', '£ million', 'Thousands', '(in millions of euros)', 'Per cent']) {
+      const p = readPaste(`Table 4.2: Homes by who owns them\n${unit}\nTenure\t2022\t2023\nOwned\t2,611\t2,640\nRented\t1,204\t1,260`)
+      expect(p.title).toBe('Homes by who owns them')
+      expect(p.about.toLowerCase()).toBe(unit.replace(/[()]/g, '').toLowerCase())
+    }
+    expect(readPaste('Thousands march in Madrid\nDay\tPeople\nMon\t20\nTue\t30').title).toBe('Thousands march in Madrid')
+  })
+  test('the unit stands beside what the numbers are', () => {
+    const p = readPaste('Spending in 2024\n€ million\nItem\t2024\nStaff\t290\nRent\t95')
+    expect(aboutOf({ about: '2024' }, p)).toBe('€ million')
+    expect(aboutOf({ about: 'Budget' }, p)).toBe('Budget, € million')
+    expect(aboutOf({ about: 'Budget' }, { title: 'Budget', about: '' })).toBe('Budget')
+  })
+  test('a slope of years runs from year to year', () => {
+    const s = make('Party\t2019\t2023\nReds\t34\t29\nBlues\t28\t33\nGreens\t12\t18\nPinks\t9\t5', 'slope')
+    expect(readTable(s.table)).toMatchObject({ cats: ['2019', '2023'], series: [{ name: 'Reds', values: [34, 29] }, { name: 'Blues' }, { name: 'Greens' }, { name: 'Pinks' }] })
+    const old = { ...s, table: transpose(s.table) }, turn = runChecks(old).find((c) => c.id === 'ends')!
+    expect(turn.fix!.apply(old).table).toEqual(s.table)
+  })
+  test('a share of all columns is worked out row by row', () => {
+    const s = make('Year\tHarbour\tCentre\tNorth\n2022\t25\t50\t25\n2023\t43\t40\t17'), next = addCalc(s, { name: '', kind: 'part', of: 'Harbour', by: '', per: 1 }, true)
+    expect(readTable(next.table).series.at(-1)!.values).toEqual([25, 43])
+  })
+  test('small ways to write numbers and bases', () => {
+    expect(toNumber('(0.4)%', '.')).toBe(-0.4); expect(toNumber('2=', '.')).toBe(2)
+    const p = readPaste('Answer\tMen\tWomen\nBase: all adults\t2,014\t1,900\nYes\t40%\t45%\nNo\t60%\t55%')
+    expect(readTable(p.table).cats).toEqual(['Yes', 'No']); expect(p.left.join()).toContain('Base: all adults')
+    expect(skipped({ table: [['Area', 'A', 'B'], ['x', '1', 'c'], ['y', '2', 'c'], ['z', '3', '4']], mark: 'auto' })?.name).toBe('B')
+  })
 })

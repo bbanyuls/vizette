@@ -2,7 +2,7 @@ import { Dialog } from '@base-ui/react/dialog'
 import { ClipboardPaste, Trash2 } from 'lucide-react'
 import { useDeferredValue, useMemo, useRef, useState } from 'react'
 import { decimalMark, MAX_ROWS, readPaste, readTable, skipped, suggestTypes, toNumber, unclear } from '../chart/data'
-import { facing, tally, topicOf, type Facing } from '../chart/long'
+import { aboutOf, facing, tally, type Facing } from '../chart/long'
 import { areCities, isRoutes, mapOfWords, siteOf, siteState } from '../chart/maps'
 import { baseFrom, labelOf, matchPlaces, positions } from '../chart/places'
 import { refit } from '../chart/reuse'
@@ -32,7 +32,7 @@ export function NewChart({ data, onData, shelf, onMade, onExamples }: { onExampl
   const { raw, table, total, named, ready, turned, by, latest, left, choice: several, topic, source, full, title, notes } = useMemo(() => {
     const read = readPaste(settled), ready = isTable(read.table) && (readTable(read.table, mark).series.length > 0 || (mapOfWords(read.table) !== null && !skipped({ table: read.table, mark })) || tally(read.table) !== null)
     const seen: Facing = ready ? facing(read.full, about) : { table: read.table, turned: false }
-    return { ...read, notes: read.left, left: undefined, by: undefined, ...seen, topic: topicOf(seen) || read.about, raw: read.table, ready, table: seen.table.slice(0, MAX_ROWS + 1), total: seen.turned ? seen.table.length - 1 : read.total }
+    return { ...read, notes: read.left, left: undefined, by: undefined, ...seen, topic: aboutOf(seen, read), raw: read.table, ready, table: seen.table.slice(0, MAX_ROWS + 1), total: seen.turned ? seen.table.length - 1 : read.total }
   }, [settled, mark, maps, about])
   const vague = ready && data?.mark !== undefined ? unclear(raw) : null, read = mark === 'auto' ? decimalMark(raw.slice(1).flatMap((r) => r.slice(1))) : mark
   const odd = ready ? null : skipped({ table: raw, mark })

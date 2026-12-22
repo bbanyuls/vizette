@@ -48,11 +48,11 @@ export function findings(s: Spec): Finding[] {
   const format = (x: (typeof d.series)[number]) => {
     if (isShare(s.type)) return formatter({ format: { ...s.format, prefix: '', suffix: '%', compact: false, decimals: '0' } }, [100])
     // The heading may say the unit, as in Inflation (%).
-    const said = headingUnit(x.name), each = unitOf(s, x.name), own = each?.prefix || each?.suffix ? each : (s.format.prefix || s.format.suffix ? null : said === '%' ? { prefix: '', suffix: '%' } : /^\p{Sc}$/u.test(said) ? { prefix: said, suffix: '' } : null)
+    const said = headingUnit(x.name), sized = /^(\p{Sc})\s?(k|m|mn|bn|tn|million|billion|trillion)$/iu.exec(said), each = unitOf(s, x.name), own = each?.prefix || each?.suffix ? each : (s.format.prefix || s.format.suffix ? null : said === '%' ? { prefix: '', suffix: '%' } : /^\p{Sc}$/u.test(said) ? { prefix: said, suffix: '' } : sized ? { prefix: sized[1], suffix: (sized[2].length > 2 ? '\u00a0' : '') + sized[2] } : null)
     return formatter({ format: own?.prefix || own?.suffix ? { ...s.format, prefix: own.prefix, suffix: own.suffix } : s.format }, x.values.filter((v) => v !== null))
   }
   // Dates are written the way the chart writes them.
-  const said = sayCats(d.cats, s.labels.dates, s.format.locale), row = (i: number) => bare(said[i]), called = (x: { name: string }) => bare(x.name).replace(/\s*[([][^()[\]]*[)\]]\s*$/, '') || bare(x.name)
+  const said = sayCats(d.cats, s.labels.dates, s.format.locale), row = (i: number) => bare(said[i]), called = (x: { name: string }) => bare(x.name).replace(/\s*[([][^()[\]]*[)\]]\s*$/, '').replace(/,\s*n$/, '') || bare(x.name)
   /** In 2024, but on 25 Apr 2025. */
   const when = (i: number) => `${/^\d{1,2}\.? \p{L}|^\p{L}+ \d{1,2},|^\d{4}-\d\d-\d\d$|^\d{1,2}[/.]\d{1,2}[/.]\d{2,4}$/u.test(row(i)) ? 'on' : 'in'} ${row(i)}`
   const heading = (x: { name: string }) => (PLAIN.test(x.name.trim()) ? '' : called(x))

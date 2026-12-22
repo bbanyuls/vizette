@@ -1,5 +1,5 @@
-import { bare, dataOf, decimalMark, headingUnit, isBlank, readUnit, timesOf, unclear } from './data'
-import { holder, parentRow, totalRow } from './render'
+import { bare, dataOf, decimalMark, headingUnit, isBlank, isRate, readUnit, timesOf, unclear, type Data } from './data'
+import { holder, parentRow, totalColumn, totalRow } from './render'
 import { hasAxis, isMap, isParts, type Calc, type Spec } from './types'
 
 /** Rent 2024 against Rent 2015 is Rent, % change 2015 to 2024. */
@@ -13,7 +13,8 @@ export const CALCS: { kind: Calc['kind']; label: string; two?: true; name: (a: s
   { kind: 'growth', label: '% change from the row before', name: (a) => `${a}, % change`, unit: 'percent' },
   { kind: 'index', label: 'Index, first value = 100', name: (a) => `${a}, index`, unit: 'none' },
   { kind: 'running', label: 'Running total', name: (a) => `${a}, running total`, unit: 'same' },
-  { kind: 'share', label: 'Share of the total', name: (a) => `${a}, % of total`, unit: 'percent' },
+  { kind: 'share', label: 'Share of its own total, down the column', name: (a) => `${a}, % of its total`, unit: 'percent' },
+  { kind: 'part', label: 'Share of all columns, row by row', name: (a) => `${a}, % of all together`, unit: 'percent' },
   { kind: 'rank', label: 'Rank, largest first', name: (a) => `${a}, rank`, unit: 'none' },
   { kind: 'minus', label: 'One column minus another', two: true, name: (a, b) => `${a} minus ${b}`, unit: 'same' },
   { kind: 'versus', label: '% difference from another column', two: true, name: between, unit: 'percent' },
@@ -37,9 +38,17 @@ export function work(c: Calc, cats: string[], a: (number | null)[], b: (number |
     case 'rank': return each((v) => 1 + has.filter((x) => x > v).length)
     case 'minus': return both((v, w) => v - w)
     case 'versus': return both((v, w) => (w > 0 ? (v / w - 1) * 100 : null))
+    case 'part': return both((v, w) => (w > 0 ? (v / w) * 100 : null))
     case 'of': return both((v, w) => (w ? (v / w) * 100 : null))
     case 'per': return both((v, w) => (w ? (v / w) * c.per : null))
   }
+}
+
+/** What the columns in the unit of `a` add up to in each row. A row with a gap or a loss has no whole. */
+function together(s: Spec, d: Data, a: Data['series'][number]): (number | null)[] {
+  const plain = d.series.filter((x) => !s.calcs.some((q) => q.name === x.name)), total = totalColumn({ ...d, series: plain })
+  const all = isRate(s, a) ? [] : plain.filter((x) => x.name !== total && headingUnit(x.name) === headingUnit(a.name))
+  return d.cats.map((_, i) => (all.length < 2 || all.some((x) => x.values[i] === null || x.values[i]! < 0) ? null : all.reduce((n, x) => n + x.values[i]!, 0)))
 }
 
 /** Fills the calculated columns of a chart. One whose source is gone is no longer kept up, and its numbers stay. */
@@ -60,7 +69,7 @@ export function calculated(s: Spec): Spec {
       const text = String(+(Math.abs(v) < 1 ? v.toPrecision(3) : v.toFixed(2)))
       return (text.startsWith('-') ? '-' : '') + before + (/e/.test(text) ? '0' : text.replace('-', '').replace('.', mark)) + after
     }
-    const done = work(c, d.cats, a.values, b?.values)
+    const done = work(c, d.cats, a.values, c.kind === 'part' ? together(s, d, a) : b?.values)
     // A row that holds the others is the whole, and not one of its parts.
     const one = { cats: d.cats, series: [a] }, top = c.kind === 'share' ? totalRow(one) ?? parentRow(one)?.row ?? d.cats.findIndex((x) => bare(x) === holds) : -1, whole = top < 0 ? null : a.values[top]
     if (whole && a.values.every((v) => v === null || (v >= 0 && v <= whole))) a.values.forEach((v, i) => { done[i] = v === null ? null : (v / whole) * 100 })
@@ -89,6 +98,6 @@ export function addCalc(s: Spec, c: Calc, alone: boolean): Spec {
   const type = s.type.replace(/^area-stacked$/, 'line').replace(/-(stacked|share)$/, '') as Spec['type']
   // What stood above the chart was about the column that is hidden now.
   const description = !s.description || s.table[0].some((h) => h.trim() === s.description.trim()) ? name : s.description, marks = c.kind === 'rank' && s.marks.sort === 'desc' ? { ...s.marks, sort: 'asc' as const } : s.marks
-  return { ...next, type, description, marks, format: { ...s.format, prefix: unit.prefix, suffix: unit.suffix, compact: false }, map: isMap(s.type) ? { ...s.map, value: name } : s.map, values: hasAxis(s.type) && !isMap(s.type) ? { ...s.values, title: s.values.title || name } : s.values, series: { ...next.series, ...Object.fromEntries(others.map((x) => [x, { ...next.series[x], hidden: true }])), [name]: {} } }
+  return { ...next, type, description, marks, format: { ...s.format, prefix: unit.prefix, suffix: unit.suffix, compact: false }, map: isMap(s.type) ? { ...s.map, value: name } : s.map, values: hasAxis(s.type) && !isMap(s.type) ? { ...s.values, title: s.values.title || (description === name ? '' : name) } : s.values, series: { ...next.series, ...Object.fromEntries(others.map((x) => [x, { ...next.series[x], hidden: true }])), [name]: {} } }
 }
 export const emptyIn = (s: Spec, name: string) => { const x = dataOf(s).series.find((q) => q.name === name); return !x || x.values.every((v) => v === null) || s.table.slice(1).every((r) => isBlank(r[x.col] ?? '')) }

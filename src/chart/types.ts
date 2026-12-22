@@ -51,7 +51,7 @@ export interface SeriesStyle {
 }
 
 /** A column worked out from others. It is written into the table under `name` and kept up when the table changes. */
-export interface Calc { name: string; kind: 'change' | 'growth' | 'index' | 'running' | 'share' | 'rank' | 'minus' | 'versus' | 'of' | 'per'; of: string; by: string; per: number }
+export interface Calc { name: string; kind: 'change' | 'growth' | 'index' | 'running' | 'share' | 'part' | 'rank' | 'minus' | 'versus' | 'of' | 'per'; of: string; by: string; per: number }
 
 /** A reference line. `value` is a number as typed, or `average`. */
 /** `of` is the column an average is about, empty for all of them. */
@@ -153,6 +153,8 @@ export interface Spec {
     all: boolean
     /** Name of the last bar of a waterfall. Empty leaves it out. */
     total: string
+    /** Rows of a waterfall that sum the ones above them stand on zero. */
+    sums: boolean
     /** Steps of a histogram. Zero chooses. */
     bins: number
     /** Shade each column of a heatmap on its own. */

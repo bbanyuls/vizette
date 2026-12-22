@@ -41,14 +41,16 @@ function parts(raw: string, short = false): Parts | null {
   // After money a letter is a size, as in $1.2 b, and no note.
   let c = (money && /[a-z]\s*$/i.test(raw) ? raw : raw.replace(MARKED, '$1'))
     // A share or a margin of error beside the number is said about it, as in 45 (12%) and 34 ± 2.
-    .replace(/(\d)\s*\([\d.,]+\s?%\)\s*$/, '$1').replace(/(\d)\s*±\s*[\d.,]+\s*(%?)\s*$/, '$1$2')
+    .replace(/(\d)\s*\((?:[\d.,]+\s?%|\d+[.,]\d{1,2})\)\s*$/, '$1').replace(/(\d)\s*±\s*[\d.,]+\s*(%?)\s*$/, '$1$2')
     // In Turkey the percent sign comes first.
     .replace(/^\s*([-−–+]?)\s*%\s*(\d.*)$/, '$1$2%')
     .replace(MONEY, '').replace(/[\s\u00a0\u202f'’]/g, '').replace(/^[−–—](?=\d)|−/, '-')
   // Shortened words end in a stop, as in 12 Mio. and 3 Mrd.
   c = c.replace(/([a-z])\.(?=\)?$)/i, '$1')
   // Accounting tables write negatives in brackets.
-  if (/^\([\d.,]+[a-zó%]{0,9}\)$/i.test(c)) c = '-' + c.slice(1, -1)
+  if (/^\([\d.,]+[a-zó%]{0,9}\)%?$/i.test(c)) c = '-' + c.replace(/[()]/g, '')
+  // Two share the second place, as in 2= or =2.
+  if (/^(=\d+|\d+=)$/.test(c)) c = c.replace('=', '')
   const m = /^([-+]?[\d.,]*\d[\d.,]*?)(?:e([-+]?\d+))?(%|[\p{Script=Latin}µ°²³/]{0,9})$/iu.exec(c)
   if (!m || month(m[3].toLowerCase()) >= 0) return null
   const [, digits, e, word] = m
@@ -195,6 +197,9 @@ export function unread(s: { table: string[][]; mark: Mark | 'auto' }): string[] 
 export function skipped(s: { table: string[][]; mark: Mark | 'auto' }): { name: string; cell: string } | null {
   for (const { name, col } of wordColumns(s)) {
     const cells = s.table.slice(1).map((r) => (r[col] ?? '').trim()).filter((c) => !isBlank(c)), mark = s.mark === 'auto' ? '.' : s.mark
+    // A sign for numbers that were held back stands in most cells.
+    const words = new Set(cells.filter((c) => toNumber(c, mark) === null))
+    if (words.size === 1 && cells.some((c) => /\d/.test(c)) && [...words][0].length < 4 && cells.length > 2) return { name, cell: [...words][0] }
     if (cells.filter((c) => /^[^\p{L}\d]*\d/u.test(c) || toNumber(c, mark) !== null).length <= cells.length / 2 || isTime([...new Set(cells), cells[0]])) continue
     return { name, cell: cells.find((c) => toNumber(c, mark) === null) ?? cells[0] }
   }
@@ -221,7 +226,7 @@ export const inOrder = (cats: string[]) => isTime(cats) || isWeek(cats) || cats.
 export const MAX_ROWS = 2000
 
 /** What polls call the row or column with the number of people asked. */
-const BASE = /^((un)?weighted\s+)?(bases?|n|sample( size)?|respondents|sample base)\s*(\((n|(un)?weighted|=?\s*100%)\))?$/i
+const BASE = /^((un)?weighted\s+)?(bases?|n|sample( size)?|respondents|sample base)\s*(\((n|(un)?weighted|=?\s*100%)\))?$|^(un)?(weighted )?base\s*[:,–-]/i
 /** (p) provisional, [note 2] Definition changed, .. not available. */
 const FOOT = /^([([](\p{L}|\d{1,2}|notes?\b[^)\]]*)[)\]]|\.{2,3}|\*+)\s*\p{L}{3}/iu
 /** Pasted or imported text as a table with a header row, no longer than a chart can use. */
@@ -247,13 +252,15 @@ export function readPaste(text: string): { left: string[]; table: string[][]; to
   }
   // The number of people asked is no answer to the question above it.
   const told = (r: string[]) => r.slice(1).filter((c) => c.trim())
-  for (let i = rows.length - 1; i > 1; i--) if (BASE.test(rows[i][0].trim()) && told(rows[i]).length && told(rows[i]).every((c) => !c.includes('%') && toNumber(c, '.') !== null) && rows.slice(1).filter((r) => told(r).length && told(r).every((c) => c.includes('%'))).length >= 2) notes.push(rows.splice(i, 1)[0].filter((c) => c.trim()).join(' '))
+  for (let i = rows.length - 1; i > 0; i--) if (BASE.test(rows[i][0].trim()) && told(rows[i]).length && told(rows[i]).every((c) => !c.includes('%') && toNumber(c, '.') !== null) && rows.slice(1).filter((r) => told(r).length && told(r).every((c) => c.includes('%'))).length >= 2) notes.push(rows.splice(i, 1)[0].filter((c) => c.trim()).join(' '))
   // Skip titles and empty rows above the table: only their first cell is filled.
   const lone = (row: string[]) => row.slice(1).every((c) => !c.trim())
   const top = rows[0]?.length > 1 ? rows.findIndex((row) => !lone(row)) : 0
   // The first line above the table is its name, and a line that says what the numbers are goes with it.
-  const above = rows.slice(0, Math.max(0, top)).map((r) => r[0].trim()).filter(Boolean), said = (t: string) => t.replace(/\s*\[[\w$.-]+\]\s*$/, '').replace(/^(table|figure|chart|tabla|cuadro|gráfico|tabelle|abbildung|tableau|graphique)\s+[A-Z]?\d+(?:[.-]\d+)*[a-z]?\s*[:.–-]?\s+/i, ''), unit = above.map((t) => /^(?:unit(?: of measure)?|units|unidad(?:es)?|einheit|unité)\s*[:.]\s*(.+)/i.exec(t)?.[1]).find(Boolean) ?? ''
-  const title = above.map(said).find((t) => /\p{L}{3}/u.test(t) && t.length < 200 && !/^[^:]{2,30}:\s/.test(t)) ?? ''
+  const above = rows.slice(0, Math.max(0, top)).map((r) => r[0].trim()).filter(Boolean), said = (t: string) => t.replace(/\s*\[[\w$.-]+\]\s*$/, '').replace(/^(table|figure|chart|tabla|cuadro|gráfico|tabelle|abbildung|tableau|graphique)\s+[A-Z]?\d+(?:[.-]\d+)*[a-z]?\s*[:.–-]?\s+/i, ''), unit = above.map((t) => /^(?:unit(?: of measure)?|units|unidad(?:es)?|einheit|unité)\s*[:.]\s*(.+)/i.exec(t)?.[1] ?? (isUnitLine(t) ? t.replace(/^\((.*)\)$/, '$1').replace(/^./, (c) => c.toUpperCase()) : undefined)).find(Boolean) ?? ''
+  const title = above.map(said).find((t) => /\p{L}{3}/u.test(t) && t.length < 200 && !/^[^:]{2,30}:\s/.test(t) && !isUnitLine(t)) ?? ''
+  // Another line under the title explains it, when it does not give the unit.
+  const below = above.slice(above.findIndex((t) => said(t) === title) + 1).find((t) => title && /\p{L}{3}/u.test(t) && t.length < 200 && !/^[^:]{2,30}:\s/.test(t) && !isUnitLine(t)) ?? ''
   const kept = square(rows.slice(Math.max(0, top))), filled = (kept[0] ?? []).map((_, i) => !i || kept.some((r) => r[i].trim()))
   const all = oneHeading(kept.map((r) => r.filter((_, i) => filled[i])))
   // Eurostat's names for these two are longer than any chart has room for.
@@ -263,10 +270,12 @@ export function readPaste(text: string): { left: string[]; table: string[][]; to
   const mark = decimalMark(all.flatMap((r) => r.slice(1)))
   const head = (all[0] ?? []).slice(1)
   const year = (c: string) => /^(1\d|20|21)\d\d$/.test(c.trim().replace(UNSURE, ''))
+  // 45 (12%) under Drug, n (%) is read as 45, which is the n and not the %.
+  for (const i of (all[0] ?? []).keys()) if (i && all.slice(1).filter((r) => /\d\s*\([\d.,]+\s?%?\)\s*$/.test(r[i])).length > all.slice(1).filter((r) => !isBlank(r[i])).length / 2) all[0][i] = all[0][i].replace(/\s*(?:\(\s*%\s*\)|\[\s*%\s*\]|,\s*%)\s*$/, '')
   // Numbers over numbers are data, not names. Years are the exception: they often head columns.
   const unnamed = head.length > 0 && head.every((c) => toNumber(c, mark) !== null && !/[a-z]/i.test(c)) && !head.every(year)
   const table = unnamed ? [['', ...head.map((_, i) => (head.length === 1 ? 'Value' : `Series ${i + 1}`))], ...all] : all
-  return { left: notes, table: table.slice(0, MAX_ROWS + 1), total: Math.max(0, table.length - 1), named: unnamed, source, full: table, title, about: unit }
+  return { left: notes, table: table.slice(0, MAX_ROWS + 1), total: Math.max(0, table.length - 1), named: unnamed, source, full: table, title, about: unit || below }
 }
 
 /** Some tables have two rows of headings: a unit under each name, or names that span several columns. Charts have room for one. */
@@ -305,10 +314,12 @@ export function readUnit(table: string[][]): { prefix: string; suffix: string; c
 const MEASURE = /^(per|of|in|a|an|and|usd|eur|gbp|chf|jpy|cny|sek|nok|dkk|pln|inr|brl|mxn|cad|aud|percent|percentage|cent|pct|pp|pts?|points?|index|years?|months?|weeks?|days?|hours?|hrs?|h|hr|min|mins|minutes?|s|sec|secs|seconds?|ms|mm|cm|dm|m|km|ft|in|mi|miles?|ha|hectares?|acres?|mg|g|kg|t|kt|mt|gt|tonnes?|tons?|lbs?|oz|ml|cl|l|litres?|liters?|barrels?|w|kw|mw|gw|tw|wh|kwh|mwh|gwh|twh|j|kj|mj|gj|tj|pj|c|f|k|kcal|cal|db|hz|khz|mhz|ghz|kb|mb|gb|tb|people|persons?|inhabitants|capita|households|thousands?|millions?|billions?|trillions?|hundred|mn|bn|tn|mio|mrd|tsd|años|meses|días|horas|minutos|personas|habitantes|miles|millones|jahre?|tage|stunden|personen|einwohner|ans|jours|heures|personnes|habitants|co2|co2e|nm|knots|kn|mph|kph|bar|hpa|ppm|ppb|x|\d[\d,.]*)$/i
 const measures = (u: string) => /[^\d\s.,-]/.test(u) && (/[%‰€$£¥°²³µ/]/.test(u) || (!/\b(1[89]|20)\d\d\b/.test(u) && u.trim().split(/[\s.-]+/).filter(Boolean).every((w) => MEASURE.test(w))))
 const inBrackets = (name: string) => { const u = /[([]([^()[\]]{1,24})[)\]]\s*$/.exec(name)?.[1]; return u && measures(u) ? u : undefined }
+/** A line above a table that says what its numbers are, such as £ million, Thousands of households or (in millions of euros), seasonally adjusted. */
+const isUnitLine = (t: string) => { const u = t.replace(/^\((.*)\)$/, '$1').split(',')[0].trim(); return u.length > 0 && u.length < 50 && u.split(/[\s.-]+/).filter(Boolean).every((w) => MEASURE.test(w) || /^(%|\p{Sc}|\p{Sc}(m|bn|tn|k)|euros?|dollars?|pounds?|units|jobs|homes|dwellings|current|constant|prices)$/iu.test(w)) && !/^\d+$/.test(u) }
 /** Rent, €/m² has a unit, and Smokers, men has not. */
 const afterComma = (name: string) => { const u = /,\s*([^,]{1,16})$/.exec(name)?.[1].trim(); return u && !/^(in|a|an|and|of|per|x|people|persons?|households|\d.*)$/i.test(u) && measures(u) ? u : undefined }
 /** The unit a heading gives, as in Rent (€) or Share of GDP, %. */
-export const headingUnit = (name: string) => (inBrackets(name) ?? afterComma(name) ?? (/%/.test(name) ? '%' : '')).trim()
+export const headingUnit = (name: string) => /\b(n|no|number|count|frequency)\.?\s*[([]\s*%\s*[)\]]\s*$/i.test(name) ? '' : (inBrackets(name) ?? afterComma(name) ?? (/%/.test(name) ? '%' : '')).trim()
 /** The different units of the columns, each with the first column that has it. Fewer than two when they can share an axis. */
 export function unitsOf(s: { table: string[][]; mark: Mark | 'auto' }, names: string[]): { unit: string; name: string }[] {
   const all = names.flatMap((name) => { const u = unitOf(s, name), unit = headingUnit(name) || (u ? u.prefix + u.suffix : '').trim(); return [{ unit: unit || 'plain numbers', name }] })
@@ -552,6 +563,8 @@ const SEX = /^(men|women|males?|females?|hombres?|mujeres?|varones|hommes?|femme
 /** Two columns that are the same thing at two times. */
 const YEAR = /\b(19|20)\d\d\b/
 const periods = ({ series }: Data) => series.length === 2 && series.every((x) => YEAR.test(x.name)) && series[0].name.replace(YEAR, '').trim() === series[1].name.replace(YEAR, '').trim() && series[0].name !== series[1].name
+/** Two or more years across the top, with something else than time down the side. */
+export const isAcross = (table: string[][]) => { const d = readTable(table), at = d.series.filter((x) => x.name !== changeOf(d)); return !isTime(d.cats) && at.length > 1 && (isTime(at.map((x) => x.name)) || periods({ ...d, series: at })) }
 /** The column that says how much two others before it differ. */
 export function changeOf(d: Data): string | null {
   const [a, b, c] = d.series

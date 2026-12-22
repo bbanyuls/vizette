@@ -4,8 +4,8 @@ import { doubtful, labelOf, positions } from './places'
 import { contrast } from './color'
 import { findings } from './findings'
 import { spread } from './long'
-import { mixedUnit, bare, dataOf, dayOrder, outlier, plainDates, skipped, headingUnit, readUnit, unitOf, unitsOf, wordColumns, inOrder, interval, isRate, isTime, daysOf, unclear, unlike, unread } from './data'
-import { axisEnds, colorOf, drawn, entities, reach, render, spotsOf, spotOf, holder, parentRow, totalColumn, totalRow } from './render'
+import { mixedUnit, bare, dataOf, dayOrder, outlier, plainDates, skipped, headingUnit, readUnit, unitOf, unitsOf, wordColumns, inOrder, interval, isAcross, isRate, isTime, daysOf, transpose, unclear, unlike, unread } from './data'
+import { axisEnds, colorOf, drawn, entities, reach, render, spotsOf, spotOf, closes, holder, parentRow, TOTAL, totalColumn, totalRow } from './render'
 import type { Part } from './settings'
 import { canSplit, isMap, isBar, isFlat, isLine, isParts, isShare, isSingle, isStacked, SIZE, type Spec } from './types'
 
@@ -115,6 +115,10 @@ export function runChecks(s: Spec): Check[] {
   const sums = isStacked(s.type) ? totalColumn({ ...d, series: d.series }) : null
   if (sums)
     out.push({ id: 'sums', part: 'series', serious: true, text: `${sums} is the sum of the other columns, so everything counts twice.`, fix: { label: `Hide ${sums}`, apply: (c) => ({ ...c, series: { ...c.series, [sums]: { ...c.series[sums], hidden: true } } }) } })
+  if (s.type === 'column-waterfall' && s.marks.sums) {
+    const stands = closes(d.series[0]?.values ?? []).flatMap((x, i) => (x && !TOTAL.test(d.cats[i]) ? [bare(d.cats[i])] : []))
+    if (stands.length) out.push({ id: 'closing', part: 'marks', text: `${stands.slice(0, 2).join(' and ')}${stands.length > 2 ? ` and ${stands.length - 2} more` : ''} ${stands.length > 1 ? 'are' : 'is'} what the rows above add up to, so ${stands.length > 1 ? 'they are drawn as totals' : 'it is drawn as a total'}.`, fix: { label: stands.length > 1 ? 'They are more steps' : 'It is one more step', apply: (c) => ({ ...c, marks: { ...c.marks, sums: false } }) } })
+  }
   if ((isBar(s.type) && s.type !== 'column-waterfall') || s.type === 'dots' || s.type === 'histogram' || s.type === 'strip' || s.type === 'scatter' || isMap(s.type))
     if (totalRow(dataOf(s)) !== null) out.push({ id: 'last', part: 'marks', text: `${dataOf(s).cats[totalRow(dataOf(s))!]} is the sum of the other rows and dwarfs them.`, fix: { label: 'Remove that row', apply: (c) => { const name = dataOf(c).cats[totalRow(dataOf(c)) ?? -1], rows = c.table.findIndex((r, i) => i > 0 && (r[0] ?? '').trim() === name); return { ...c, table: c.table.filter((_, i) => i !== rows) } } } })
 
@@ -171,7 +175,9 @@ export function runChecks(s: Spec): Check[] {
   if (specks.length)
     out.push({ id: 'specks', part: 'marks', text: `${specks.length > 1 ? `${specks[0]} and ${specks.length - 1} more are` : `${specks[0]} is`} too small to see.`, fix: { label: 'Use sorted bars', apply: as('bar', { sort: 'desc' }) } })
 
-  if (s.type === 'slope' && dataOf(s).cats.length > 2)
+  if (s.type === 'slope' && isAcross(s.table))
+    out.push({ id: 'ends', part: 'marks', serious: true, text: `Each line is a year and runs from ${bare(d.cats[0])} to ${bare(d.cats.at(-1)!)}.`, fix: { label: 'Turn the table', apply: (c) => ({ ...c, table: transpose(c.table) }) } })
+  else if (s.type === 'slope' && dataOf(s).cats.length > 2)
     out.push({ id: 'ends', part: 'marks', text: `Only ${d.cats[0]} and ${d.cats.at(-1)} are shown.`, fix: { label: 'Use lines', apply: as('line') } })
 
   if (s.type === 'scatter' && total !== 2 && !(total === 3 && s.marks.size))

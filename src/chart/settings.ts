@@ -113,6 +113,7 @@ export const SETTINGS: Setting[] = [
   { part: 'marks', label: 'First place goes to', path: ['marks', 'sort'], control: { kind: 'segment', options: opts(['none', 'Largest'], ['asc', 'Smallest']) }, when: (s) => s.type === 'bump', words: 'order rank' },
   { part: 'marks', label: 'Steps', path: ['marks', 'bins'], control: { kind: 'slider', min: 0, max: 60, zero: 'Auto' }, when: (s) => s.type === 'histogram', words: 'bins width groups' },
   { part: 'marks', label: 'Shade each column on its own', path: ['marks', 'each'], control: { kind: 'switch' }, when: (s) => s.type === 'heatmap' || (s.type === 'table' && dataOf(s).series.some((x) => s.series[x.name]?.show === 'shade')), words: 'scale color range' },
+  { part: 'marks', label: 'Totals from zero', path: ['marks', 'sums'], control: { kind: 'switch' }, when: (s) => s.type === 'column-waterfall', words: 'subtotal closing balance gross profit sum' },
   { part: 'marks', label: 'Last bar', path: ['marks', 'total'], control: { kind: 'text', placeholder: 'No total' }, when: (s) => s.type === 'column-waterfall', words: 'total sum' },
   { part: 'marks', label: 'One panel per series', path: ['panels'], control: { kind: 'switch' }, when: (s) => canSplit(s.type) && !isMap(s.type) && dataOf(s).series.length > 1, words: 'small multiples split facet grid' },
   { part: 'marks', label: 'Maps side by side', path: ['panels'], control: { kind: 'switch' }, when: (s) => sidesOf(s).names.length > 1, words: 'compare small multiples panels before after' },

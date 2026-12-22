@@ -231,7 +231,10 @@ describe('charts tell the truth', () => {
     expect(out.filter((t) => t === 'Total')).toHaveLength(1)
     expect(out).toContain('165')
     expect(out).not.toContain('330')
-    expect(words(chart('column-waterfall', 'p,v\na,5\nb,5\nc,10'))).toContain('20')
+    // Without a name for it, the author can say that it is one more step.
+    const c = chart('column-waterfall', 'p,v\na,5\nb,5\nc,10')
+    expect(words(c)).not.toContain('20')
+    expect(words({ ...c, marks: { ...c.marks, sums: false } })).toContain('20')
   })
   it('makes bars wider all the way to full thickness', () => {
     const wide = (thickness: number) => { const x = /M([\d.]+),[\d.]+V[^H]*H([\d.]+)/.exec(render(chart('column-stacked', 'p,x,y\na,1,2\nb,2,3\nc,3,4', { marks: { ...base.marks, thickness, radius: 0 } })))!; return +x[2] - +x[1] }
