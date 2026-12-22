@@ -5,11 +5,11 @@ import { Switch } from '@base-ui/react/switch'
 import { Check, ChevronDown } from 'lucide-react'
 import { useId, useState, type ReactNode } from 'react'
 import { HexColorInput, HexColorPicker } from 'react-colorful'
-import { dataOf } from '../chart/data'
+import { dataOf, wordColumns } from '../chart/data'
 import type { Control } from '../chart/settings'
 import { useChart } from '../store'
 
-interface Props { label: string; value: any; onChange: (v: any) => void }
+interface Props { label: string; value: any; onChange: (v: any) => void; disabled?: boolean }
 
 export function ColorButton({ label, value, onChange, children, className = 'swatch', shown = value }: Props & { children?: ReactNode; className?: string; shown?: string }) {
   const palette = useChart().style.palette
@@ -78,21 +78,21 @@ function Range({ label, value, onChange, min, max, step = 1, unit = '', zero }: 
   )
 }
 
-/** Columns of numbers beyond the two that place the dots. */
-function ColumnPick(p: Props) {
-  const { series } = dataOf(useChart())
-  return <Pick {...p} options={[{ value: '', label: 'Same size' }, ...series.map((x) => ({ value: x.name, label: x.name }))]} />
+/** One column of the table, or none. */
+function ColumnPick({ control, ...p }: Props & { control: Extract<Control, { none: string }> }) {
+  const spec = useChart(), found = control.kind === 'words' ? wordColumns(spec) : dataOf(spec).series
+  return <Pick {...p} options={[{ value: '', label: control.none }, ...found.map((x) => ({ value: x.name, label: x.name }))]} />
 }
 
 export function Field({ control, error, ...p }: Props & { control: Control; error?: string }) {
   switch (control.kind) {
-    case 'switch': return <Switch.Root className="switch" checked={p.value} onCheckedChange={p.onChange} aria-label={p.label}><Switch.Thumb className="switch-thumb" /></Switch.Root>
+    case 'switch': return <Switch.Root className="switch" disabled={p.disabled} checked={p.value} onCheckedChange={p.onChange} aria-label={p.label}><Switch.Thumb className="switch-thumb" /></Switch.Root>
     case 'text': return <input className="field" aria-invalid={!!error || undefined} aria-label={p.label} value={p.value} placeholder={control.placeholder} onChange={(e) => p.onChange(e.target.value)} />
     case 'area': return <textarea className="field" rows={3} aria-label={p.label} value={p.value} placeholder={control.placeholder} onChange={(e) => p.onChange(e.target.value)} />
     case 'slider': return <Range {...p} {...control} />
     case 'segment': return <Segment {...p} options={control.options} />
     case 'select': return <Pick {...p} options={control.options} />
-    case 'column': return <ColumnPick {...p} />
+    case 'column': case 'words': return <ColumnPick {...p} control={control} />
     case 'color': return <ColorButton {...p} className="color"><i /><span>{String(p.value).slice(1)}</span></ColorButton>
   }
 }

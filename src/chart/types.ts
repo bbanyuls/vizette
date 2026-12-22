@@ -4,6 +4,7 @@ export type ChartType =
   | 'line' | 'area' | 'area-stacked' | 'slope'
   | 'dots' | 'scatter' | 'donut'
   | 'bar-lollipop' | 'column-waterfall' | 'butterfly' | 'heatmap' | 'treemap' | 'waffle' | 'histogram' | 'bump'
+  | 'strip' | 'calendar' | 'table'
 
 /** Smallest and largest sheet, in pixels. */
 export const SIZE = { width: [320, 2400], height: [240, 2400] } as const
@@ -36,10 +37,20 @@ export interface SeriesStyle {
   width?: number
   dash?: 'solid' | 'dashed' | 'dotted'
   hidden?: boolean
+  /** How a table shows this column. */
+  show?: 'number' | 'bar' | 'shade'
 }
 
 /** A reference line. `value` is a number as typed, or `average`. */
 export interface RefLine { id: string; value: string; label: string }
+
+/** A mark on every bar, read from another column: a line at one value, or the stretch between two. */
+export interface Overlay { id: string; column: string; to: string; look: 'shade' | 'error'; label: string; color: string }
+
+/** The space between two lines. An empty `to` is zero. `below` colors the parts where the first is lower, empty for no difference. */
+export interface Fill { id: string; from: string; to: string; label: string; color: string; below: string; strength: number }
+
+export type Shape = 'circle' | 'square' | 'diamond' | 'triangle'
 
 /** A stretch of the label axis with a shade behind it, from one label to another. */
 export interface Band { id: string; from: string; to: string; label: string }
@@ -81,9 +92,9 @@ export interface Spec {
   series: Record<string, SeriesStyle>
   /** Names kept in colour while the rest go grey. Empty means no emphasis. */
   highlight: string[]
-  values: { axis: Tri; grid: boolean; title: string; min: string; max: string; ticks: number; scale: Scale; line: 'solid' | 'dashed' | 'dotted' }
+  values: { axis: Tri; grid: boolean; title: string; min: string; max: string; ticks: number; scale: Scale; line: 'solid' | 'dashed' | 'dotted'; /** Numbers to mark, as typed. Empty chooses. */ at: string }
   /** `spacing` places dates by when they happened, or evenly. A scatter has numbers here, so it can set the ends and the scale. */
-  labels: { place: 'beside' | 'above'; min: string; max: string; scale: Scale; show: boolean; title: string; line: boolean; spacing: 'auto' | 'even'; dates: 'typed' | 'year' | 'month' | 'day' | 'full' }
+  labels: { place: 'beside' | 'above'; min: string; max: string; scale: Scale; show: boolean; title: string; line: boolean; spacing: 'auto' | 'even'; dates: 'typed' | 'year' | 'month' | 'day' | 'full'; grid: boolean; edge: 'left' | 'right' }
   format: { locale: string; decimals: string; prefix: string; suffix: string; compact: boolean }
   marks: {
     thickness: number
@@ -115,6 +126,28 @@ export interface Spec {
     bins: number
     /** Shade each column of a heatmap on its own. */
     each: boolean
+    /** Column of words that puts rows under headings. */
+    group: string
+    /** Column of words that colors rows. */
+    tint: string
+    /** A line between rows. */
+    rules: boolean
+    /** A pale bar behind each bar, as long as the axis. */
+    track: boolean
+    /** Dot ranges point from the first column to the last. */
+    arrow: boolean
+    /** Lines run on across missing values. */
+    join: boolean
+    /** A dot spread marks the middle value of each row. */
+    middle: boolean
+    /** A table ends in a small line across its columns. */
+    spark: boolean
+    /** Scatter dots are joined in the order of the table. */
+    path: boolean
+    symbol: Shape
+    hollow: boolean
+    /** How solid scatter dots are, in percent. */
+    solid: number
   }
   legend: 'auto' | 'direct' | 'top' | 'none'
   /** One small chart per series, all on the same scale. */
@@ -126,7 +159,17 @@ export interface Spec {
   notes: Note[]
   lines: RefLine[]
   bands: Band[]
+  overlays: Overlay[]
+  fills: Fill[]
 }
+
+/** The types by what they are for, as the picker shows them. */
+export const KINDS: [string, ChartType[]][] = [
+  ['Compare', ['bar', 'column', 'bar-lollipop', 'dots', 'butterfly', 'table']],
+  ['Over time', ['line', 'area', 'slope', 'bump', 'column-waterfall', 'calendar']],
+  ['Parts of a whole', ['bar-stacked', 'column-stacked', 'area-stacked', 'bar-share', 'column-share', 'donut', 'treemap', 'waffle']],
+  ['Spread and patterns', ['scatter', 'strip', 'histogram', 'heatmap']],
+]
 
 export const TYPES: { id: ChartType; name: string; words: string }[] = [
   { id: 'bar', name: 'Bars', words: 'horizontal grouped ranking' },
@@ -148,6 +191,9 @@ export const TYPES: { id: ChartType; name: string; words: string }[] = [
   { id: 'bump', name: 'Ranking', words: 'bump rank position places time' },
   { id: 'heatmap', name: 'Heatmap', words: 'table matrix grid shaded color' },
   { id: 'histogram', name: 'Histogram', words: 'distribution frequency bins spread' },
+  { id: 'strip', name: 'Dot spread', words: 'strip beeswarm distribution every value median jitter' },
+  { id: 'calendar', name: 'Calendar', words: 'days heatmap daily weeks year date' },
+  { id: 'table', name: 'Table', words: 'rows columns numbers bars sparkline trend list' },
   { id: 'treemap', name: 'Treemap', words: 'parts whole area rectangles' },
   { id: 'waffle', name: 'Waffle', words: 'parts whole squares hundred percent' },
 ]
@@ -158,14 +204,20 @@ export const hasLines = (t: ChartType) => (isBar(t) && !isShare(t) && t !== 'col
 export const hasBands = (t: ChartType) => (isLine(t) && t !== 'slope') || (t.startsWith('column') && t !== 'column-waterfall')
 /** Types that divide one column of numbers into parts of a whole. */
 export const isParts = (t: ChartType) => t === 'donut' || t === 'treemap' || t === 'waffle'
-export const hasAxis = (t: ChartType) => !isParts(t) && t !== 'heatmap' && t !== 'bump'
+export const hasAxis = (t: ChartType) => !isParts(t) && t !== 'heatmap' && t !== 'bump' && t !== 'calendar' && t !== 'table'
 /** Types that draw only the first column of numbers. */
-export const isSingle = (t: ChartType) => isParts(t) || t === 'column-waterfall' || t === 'histogram'
+export const isSingle = (t: ChartType) => isParts(t) || t === 'column-waterfall' || t === 'histogram' || t === 'calendar'
 /** Types whose rows can be put in order of size, and cut off after some. */
-export const canSort = (t: ChartType) => (isBar(t) && t !== 'column-waterfall') || t === 'dots' || t === 'butterfly' || t === 'heatmap'
+export const canSort = (t: ChartType) => (isBar(t) && t !== 'column-waterfall') || t === 'dots' || t === 'butterfly' || t === 'heatmap' || t === 'table'
 export const canSplit = (t: ChartType) => t === 'bar' || t === 'bar-lollipop' || t === 'column' || t === 'line' || t === 'area'
 export const isBar = (t: ChartType) => t.startsWith('bar') || t.startsWith('column')
 export const isFlat = (t: ChartType) => t.startsWith('bar') || t === 'dots'
 export const isStacked = (t: ChartType) => t.endsWith('stacked') || t.endsWith('share')
 export const isShare = (t: ChartType) => t.endsWith('share')
 export const isLine = (t: ChartType) => t === 'line' || t.startsWith('area') || t === 'slope'
+/** Types whose bars can carry marks from another column. */
+export const hasOverlays = (t: ChartType) => isBar(t) && !isShare(t) && t !== 'column-waterfall'
+/** Types with lines that can be filled between. */
+export const hasFills = (t: ChartType) => t === 'line' || t === 'area'
+/** Types that give every row a color, so a column of words can choose it. */
+export const hasTint = (t: ChartType) => t === 'scatter' || t === 'strip' || (isBar(t) && !isStacked(t) && t !== 'column-waterfall')

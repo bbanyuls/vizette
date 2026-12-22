@@ -76,6 +76,21 @@ export function readTable(table: string[][], told: Mark | 'auto' = 'auto'): Data
   }
   return { cats: body.map((r) => (r[0] ?? '').trim()), series }
 }
+export interface Words { name: string; col: number; values: string[]; of: Map<string, string>; distinct: string[] }
+const known = new WeakMap<string[][], Words[]>()
+/** Columns that hold words instead of numbers, such as a region or a kind. `of` finds the word by the row's name. */
+export function wordColumns(s: { table: string[][]; mark: Mark | 'auto' }): Words[] {
+  const had = known.get(s.table)
+  if (had) return had
+  const [head = [], ...rows] = s.table, body = rows.filter((r) => r.some((c) => c.trim())), nums = new Set(dataOf(s).series.map((x) => x.col))
+  const out = head.flatMap((h, col) => {
+    const values = body.map((r) => (r[col] ?? '').trim())
+    if (!col || nums.has(col) || !values.some(Boolean)) return []
+    return [{ name: h.trim() || `Column ${col + 1}`, col, values, of: new Map(body.map((r, i) => [(r[0] ?? '').trim(), values[i]])), distinct: [...new Set(values.filter(Boolean))] }]
+  })
+  known.set(s.table, out)
+  return out
+}
 /** The numbers of a chart, read the way its table is written. */
 export const dataOf = (s: { table: string[][]; mark: Mark | 'auto' }) => readTable(s.table, s.mark)
 
@@ -255,6 +270,12 @@ export function timesOf(cats: string[]): number[] | null {
   return new Set(ts).size === ts.length ? ts : null
 }
 
+/** The day of each label, counted from 1970, for a calendar. Days may repeat, but without a year their weekday is unknown. */
+export function daysOf(cats: string[]): number[] | null {
+  const ts = moments(cats)
+  return ts && !ts.some((t) => new Date(t).getUTCFullYear() === NO_YEAR) ? ts.map((t) => Math.floor(t / 864e5)) : null
+}
+
 /** Two columns so far apart in size that one axis cannot show both, such as income and age. */
 export function unlike({ series }: Pick<Data, 'series'>): [string, string] | null {
   const mid = (x: Data['series'][number]) => { const v = x.values.filter((n) => n !== null && n !== 0).map((n) => Math.abs(n!)).sort((a, b) => a - b); return v[v.length >> 1] ?? 0 }
@@ -275,6 +296,9 @@ export function facing(table: string[][]): { table: string[][]; turned: boolean 
   return { table: transpose(table.map((r) => [r[0], ...series.map((x) => r[x.col] ?? '')])), turned: true }
 }
 
+/** Whether most dates follow the one before by a single day. */
+const isDaily = (cats: string[]) => { const t = daysOf(cats); return !!t && t.filter((v, i) => i && Math.abs(v - t[i - 1]) === 1).length > cats.length * 0.6 }
+
 /** Chart types that suit this data, best first. */
 export function suggestTypes(table: string[][]): ChartType[] {
   const { cats, series } = readTable(table)
@@ -285,10 +309,10 @@ export function suggestTypes(table: string[][]): ChartType[] {
   if (isWeek(cats)) return n === 1 ? ['column', 'line', 'bar'] : ['line', 'column', 'heatmap', 'column-stacked']
   if (isTime(cats)) {
     if (rows === 2) return n > 1 ? ['slope', 'dots', 'column', 'bar'] : ['column', 'bar']
-    return n === 1 ? ['line', 'column', 'area', 'bar'] : positive ? rows > 3 && n > 3 ? ['line', 'bump', 'area-stacked', 'heatmap'] : ['line', 'area-stacked', 'column-stacked', 'column'] : ['line', 'column', 'bar']
+    return n === 1 ? rows > 27 && isDaily(cats) ? ['line', 'calendar', 'column', 'area'] : ['line', 'column', 'area', 'bar'] : positive ? rows > 3 && n > 3 ? ['line', 'bump', 'area-stacked', 'heatmap'] : ['line', 'area-stacked', 'column-stacked', 'column'] : ['line', 'column', 'bar']
   }
   if (n > 1 && rows > 2 && unlike({ series })) return ['scatter', 'bar', 'column', 'dots']
-  if (n === 1) return rows > 40 ? ['histogram', 'bar', 'treemap'] : positive ? rows <= 6 ? ['bar', 'column', 'donut', 'waffle'] : ['bar', 'bar-lollipop', 'treemap', 'column'] : ['bar', 'column', 'column-waterfall']
+  if (n === 1) return rows > 40 ? ['histogram', 'strip', 'bar', 'treemap'] : positive ? rows <= 6 ? ['bar', 'column', 'donut', 'waffle'] : ['bar', 'bar-lollipop', 'treemap', 'column'] : ['bar', 'column', 'column-waterfall']
   if (n === 2) return rows >= 8 ? ['scatter', 'dots', 'butterfly', 'bar'] : ['dots', 'bar', 'column', 'scatter']
   if (n > 3 && rows > 3) return positive && !apart ? ['heatmap', 'bar-stacked', 'bar-share', 'dots'] : ['heatmap', 'bar', 'column', 'dots']
   return positive && !apart ? ['bar-stacked', 'bar-share', 'column', 'dots'] : ['bar', 'column', 'dots']

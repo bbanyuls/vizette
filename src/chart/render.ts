@@ -1,9 +1,10 @@
 import { scaleLinear, scaleLog } from 'd3-scale'
 import { arc, area, curveLinear, curveMonotoneX, curveStep, line } from 'd3-shape'
 import { mix, onColor } from './color'
-import { calendar, decimalMark, dataOf, isTime, timesOf, writeDates, toNumber, type Data } from './data'
+import { calendar, decimalMark, dataOf, isTime, timesOf, wordColumns, writeDates, toNumber, type Data } from './data'
 import { bump, butterfly, heatmap, histogram, treemap, waffle, type Kit } from './more'
-import { canSort, canSplit, hasBands, hasLines, isBar, isFlat, isLine, isParts, isShare, isSingle, isStacked, type Spec, type Style } from './types'
+import { days, strip, table } from './rows'
+import { canSort, canSplit, hasBands, hasFills, hasLines, hasOverlays, hasTint, isBar, isFlat, isLine, isParts, isShare, isSingle, isStacked, type Spec, type Style } from './types'
 
 interface Options {
   /** Marks only, for the chart type picker. */
@@ -59,9 +60,28 @@ function tickFormatter(f: Spec['format'], ticks: number[]) {
   }
 }
 
+/** Columns drawn as marks on the bars, not as bars. One column always stays. */
+function plain<T extends { name: string }>(s: Spec, series: T[]): T[] {
+  if (!hasOverlays(s.type) || !s.overlays.length) return series
+  const used = new Set(s.overlays.flatMap((x) => [x.column, x.to])), left = series.filter((x) => !used.has(x.name))
+  return left.length ? left : series
+}
+
+/** The column of words that colors rows, with its words in order of appearance. */
+export function tinted(s: Spec): { name: string; of: Map<string, string>; words: string[] } | null {
+  if (!s.marks.tint || !hasTint(s.type)) return null
+  const col = wordColumns(s).find((x) => x.name === s.marks.tint)
+  return col ? { name: col.name, of: col.of, words: col.distinct } : null
+}
+/** The color of one of those words. */
+export const tintOf = (s: Spec, words: string[], word: string) => s.series[word]?.color ?? (word ? nth(s.style, words.indexOf(word)) : s.style.muted)
+/** The column of words that puts rows under headings. */
+const grouped = (s: Spec) => (s.marks.group && isFlat(s.type) && !s.panels ? wordColumns(s).find((x) => x.name === s.marks.group) ?? null : null)
+
 /** Rows are the coloured things in single-series bars, scatters and donuts; columns elsewhere. */
-export function entities(s: Spec, d: Data): { names: string[]; byRow: boolean } {
-  const byRow = isParts(s.type) || s.type === 'column-waterfall' || s.type === 'scatter' || (isBar(s.type) && !isStacked(s.type) && d.series.length === 1)
+export function entities(s: Spec, table: Data): { names: string[]; byRow: boolean } {
+  const d = { cats: table.cats, series: plain(s, table.series) }
+  const byRow = isParts(s.type) || s.type === 'column-waterfall' || s.type === 'scatter' || s.type === 'strip' || (isBar(s.type) && !isStacked(s.type) && d.series.length === 1)
   return { names: byRow ? d.cats : d.series.map((x) => x.name), byRow }
 }
 
@@ -81,8 +101,10 @@ function sided(s: Spec, d: Data, name: string) {
 
 export function colorOf(s: Spec, d: Data, name: string): string {
   const { names, byRow } = entities(s, d)
-  const base = s.series[name]?.color
-    ?? (byRow && !(isParts(s.type) && !(s.type === 'treemap' && names.length > 8)) ? sided(s, d, name) : nth(s.style, names.indexOf(name)))
+  const tint = byRow ? tinted(s) : null
+  const base = s.series[name]?.color ?? (tint ? tintOf(s, tint.words, tint.of.get(name) ?? '') : null)
+    ?? (byRow && !(isParts(s.type) && !(s.type === 'treemap' && names.length > 8)) ? sided(s, d, name) : nth(s.style, s.type === 'table' ? 0 : names.indexOf(name)))
+  // Headings already tell the columns of a table apart, so they share one color.
   // Emphasis on names this chart type does not colour is kept, but has no effect.
   return s.highlight.some((h) => names.includes(h)) && !s.highlight.includes(name) ? mix(s.style.muted, s.style.background, 0.55) : base
 }
@@ -95,7 +117,7 @@ const limited = (s: Spec) => s.marks.limit > 0 && canSort(s.type)
 const visible = (s: Spec, table: Data): Data => {
   // A waterfall adds up its own total, so one already at the end of the table would count twice.
   const d = s.type === 'column-waterfall' && hasTotal(table) ? { cats: table.cats.slice(0, -1), series: table.series.map((x) => ({ ...x, values: x.values.slice(0, -1) })) } : table
-  return { cats: d.cats, series: d.series.filter((x) => s.type === 'scatter' || isParts(s.type) || !s.series[x.name]?.hidden).slice(0, s.type === 'butterfly' ? 2 : isSingle(s.type) && s.type !== 'donut' ? 1 : undefined) }
+  return { cats: d.cats, series: plain(s, d.series).filter((x) => s.type === 'scatter' || isParts(s.type) || !s.series[x.name]?.hidden).slice(0, s.type === 'butterfly' ? 2 : isSingle(s.type) && s.type !== 'donut' ? 1 : undefined) }
 }
 
 const TOTAL = /\b(total|totale|totaal|sum|summe|gesamt|suma|net|netto|result|resultado|saldo|balance)\b/i
@@ -117,7 +139,10 @@ function rowOrder(s: Spec, d: Data): number[] {
     const key = (i: number) => isStacked(s.type) ? d.series.reduce((a, x) => a + (x.values[i] ?? 0), 0) : d.series[0].values[i] ?? -Infinity
     order.sort((a, b) => (s.marks.sort === 'desc' ? key(b) - key(a) : key(a) - key(b)))
   }
-  return limited(s) ? order.slice(0, s.marks.limit) : order
+  const kept = limited(s) ? order.slice(0, s.marks.limit) : order, group = grouped(s)
+  if (!group) return kept
+  const heads = [...new Set(group.values)]
+  return heads.flatMap((h) => kept.filter((i) => group.values[i] === h))
 }
 
 /** What the chart draws, for advice and settings that must agree with it. */
@@ -143,6 +168,8 @@ function average(s: Spec, d: Data, names = d.series.map((x) => x.name)): number 
 /** Every number the value axis has to reach: marks, stacks and target lines. `d` is what is drawn. */
 export function reach(s: Spec, d: Data): number[] {
   const targets = targetsOf(s)
+  const more = hasOverlays(s.type) ? s.overlays.flatMap((x) => [x.column, x.to]) : hasFills(s.type) ? s.fills.flatMap((x) => [x.from, x.to]) : []
+  if (more.length) targets.push(...dataOf(s).series.filter((x) => more.includes(x.name)).flatMap((x) => x.values.filter((v) => v !== null)))
   // The average counts rows that are not drawn, so it can lie beyond the ones that are.
   if (limited(s) && hasLines(s.type) && s.lines.some((x) => x.value === 'average')) {
     const all = visible(s, dataOf(s))
@@ -194,7 +221,7 @@ export function domain(s: Spec, values: number[]): [number, number] {
     ;[lo, hi] = [ends.min ?? near(lo, -1), ends.max ?? near(hi, 1)]
     return hi > lo ? [lo, hi] : [lo, lo * 10]
   }
-  if (isBar(s.type) || s.type.startsWith('area') || (lo > 0 && lo < hi * 0.5)) { lo = Math.min(0, lo); hi = Math.max(0, hi) }
+  if (isBar(s.type) || s.type.startsWith('area') || (s.type !== 'strip' && lo > 0 && lo < hi * 0.5)) { lo = Math.min(0, lo); hi = Math.max(0, hi) }
   if (lo === hi) { if (lo > 0) lo = 0; else hi = lo < 0 ? 0 : 1 }
   ;[lo, hi] = scaleLinear().domain([lo, hi]).nice(s.values.ticks).domain()
   // A sliver on the far side of zero gets the room it needs, not a whole step.
@@ -356,7 +383,7 @@ export function render(input: Spec, o: Options = {}): string {
   // ---- data in drawing order
   let order = rowOrder(s, d)
   const when = isLine(s.type) ? timesOf(d.cats) : null
-  if (thumb) order = isLine(s.type) ? order : order.slice(0, isBar(s.type) && !isStacked(s.type) && d.series.length > 1 ? 3 : isFlat(s.type) ? 4 : s.type === 'scatter' ? 12 : s.type === 'histogram' ? undefined : s.type === 'heatmap' ? 5 : 6)
+  if (thumb) order = isLine(s.type) ? order : order.slice(0, isBar(s.type) && !isStacked(s.type) && d.series.length > 1 ? 3 : isFlat(s.type) ? 4 : s.type === 'scatter' ? 12 : s.type === 'histogram' || s.type === 'strip' || s.type === 'calendar' ? undefined : s.type === 'heatmap' ? 5 : 6)
   const cats = order.map((i) => d.cats[i])
   const totals = order.map((i) => d.series.reduce((a, x) => a + Math.abs(x.values[i] ?? 0), 0) || 1)
   if (thumb && (s.type === 'heatmap' || s.type === 'bump')) d.series = d.series.slice(0, 5)
@@ -399,9 +426,22 @@ export function render(input: Spec, o: Options = {}): string {
   /** Off when a column is too narrow for its number, so the axis takes over. */
   let roomy = true
 
+  // ---- marks and areas read from other columns
+  const column = (name: string) => { const c = all.series.find((x) => x.name === name); return c ? order.map((i) => c.values[i]) : null }
+  const overlays = thumb || !hasOverlays(s.type) ? [] : s.overlays.flatMap((x) => {
+    const a = column(x.column), b = x.to ? column(x.to) : null
+    return a && !cols.some((c) => c.name === x.column) ? [{ x, a, b, name: x.label || (b ? `${x.column} to ${x.to}` : x.column), color: x.color || st.text }] : []
+  })
+  const fills = thumb || !hasFills(s.type) ? [] : s.fills.flatMap((x) => {
+    const a = column(x.from), b = x.to ? column(x.to) : a?.map(() => 0)
+    const near = cols.find((c) => c.name === x.from) ?? cols.find((c) => c.name === x.to) ?? cols[0]
+    return a && b ? [{ x, a, b, color: x.color || near?.color || st.muted }] : []
+  })
+  const group = grouped(s)
+
   // ---- legend
   const direct = !thumb && !split && isLine(s.type) && (s.legend === 'direct' || (s.type === 'slope' && s.legend !== 'top') || (s.legend === 'auto' && cols.length > 1 && cols.length <= 9))
-  if (!thumb && s.legend !== 'none' && !direct && !split && !byRow && !['heatmap', 'bump', 'butterfly', 'histogram'].includes(s.type) && (cols.length > 1 || s.legend === 'top')) {
+  if (!thumb && s.legend !== 'none' && !direct && !split && !byRow && !['heatmap', 'bump', 'butterfly', 'histogram', 'calendar', 'table'].includes(s.type) && (cols.length > 1 || s.legend === 'top')) {
     let x = L, y = T + fs
     const items = cols.map((c) => {
       const name = clip(c.name, R - L - fs * 1.4), box = fs * 0.85, ww = w(name) + fs * 1.4
@@ -415,10 +455,28 @@ export function render(input: Spec, o: Options = {}): string {
     T = y + 16 * unit
   }
 
-  const own = { butterfly, histogram, bump, heatmap, treemap, waffle }[s.type as 'bump']
-  if (own) own({ s, d, thumb, live: !!live, box: [L, T, R, B], cats, cols, w, text, fitted, clip, part, num, writer: (values) => formatter(s, values), gridline, thin,
+  // Colors that stand for a word, and marks that come from another column, are explained above the plot.
+  if (!thumb && s.legend !== 'none') {
+    const tint = byRow ? tinted(s) : null, box = fs * 0.85
+    const keys: { id: string; name: string; mark: (x: number, y: number) => string }[] = [
+      ...(tint?.words ?? []).map((word) => ({ id: 'legend', name: word, mark: (x: number, y: number) => s.type === 'scatter' ? symbol(x + box / 2, y - fs * 0.35, box / 2, tintOf(s, tint!.words, word)) : `<rect x="${x}" y="${y - fs * 0.78}" width="${box}" height="${box}" rx="${box / 4}" fill="${esc(tintOf(s, tint!.words, word))}"/>` })),
+      ...overlays.map((q) => ({ id: 'overlay:' + q.x.id, name: q.name, mark: (x: number, y: number) => overlay(q, x, x + box, q.b ? x + box : x + box / 2, y - fs * 0.35, box, true) })),
+      ...(split ? [] : fills.filter((q) => q.x.label).map((q) => ({ id: 'fill:' + q.x.id, name: q.x.label, mark: (x: number, y: number) => `<rect x="${x}" y="${y - fs * 0.78}" width="${box}" height="${box}" fill="${esc(q.color)}" fill-opacity="${Math.max(0.15, q.x.strength / 100)}"/>` }))),
+    ]
+    let x = L, y = T + fs
+    for (const q of keys) {
+      const name = clip(q.name, R - L - fs * 1.4), ww = w(name) + fs * 1.4
+      if (x > L && x + ww > R) { x = L; y += fs * 1.7 }
+      out.push(part(q.id, hit(x, y - fs, ww, fs * 1.4) + q.mark(x, y) + text(x + fs * 1.25, y, name, { fill: st.text })))
+      x += ww + fs * 1.2
+    }
+    if (keys.length) T = y + 16 * unit
+  }
+
+  const own = { butterfly, histogram, bump, heatmap, treemap, waffle, strip, calendar: days, table }[s.type as 'bump']
+  if (own) own({ s, d, dom, thumb, live: !!live, box: [L, T, R, B], cats, cols, w, text, fitted, clip, part, num, writer: (values) => formatter(s, values), gridline, thin,
     put: (...x) => { out.push(...x) }, tip: tipAttr, paint: (name) => colorOf(s, d, name),
-    ticksFor: (scale, count, across, plain) => ticksFor(scale, count, across, plain ? { ...s.format, prefix: '', suffix: '', decimals: 'auto' } : format) } satisfies Kit)
+    ticksFor: (scale, count, across, plain) => ticksFor(scale, count, across, plain ? { ...s.format, prefix: '', suffix: '', decimals: 'auto' } : format, !plain) } satisfies Kit)
   else if (split) panels()
   else if (s.type === 'donut') donut()
   else if (s.type === 'scatter') scatter()
@@ -444,6 +502,25 @@ export function render(input: Spec, o: Options = {}): string {
   }
 
   // ---- shared pieces
+  function symbol(x: number, y: number, r: number, color: string, look: { shape?: Spec['marks']['symbol']; hollow?: boolean; edge?: number; opacity?: number } = {}) {
+    const f = (n: number) => n.toFixed(1), shape = look.shape ?? mk.symbol, edge = look.edge ?? 0
+    const paint = look.hollow ? `fill="${esc(st.background)}" stroke="${esc(color)}" stroke-width="${Math.max(1.5, r * 0.4).toFixed(1)}"` : `fill="${esc(color)}"${look.opacity ? ` fill-opacity="${look.opacity}"` : ''}${edge ? ` stroke="${esc(st.background)}" stroke-width="${edge}"` : ''}`
+    // Shapes are sized to weigh the same as a circle.
+    if (shape === 'square') return `<rect x="${f(x - r * 0.89)}" y="${f(y - r * 0.89)}" width="${f(r * 1.78)}" height="${f(r * 1.78)}" ${paint}/>`
+    if (shape === 'diamond') return `<path d="M${f(x)},${f(y - r * 1.25)}L${f(x + r * 1.25)},${f(y)}L${f(x)},${f(y + r * 1.25)}L${f(x - r * 1.25)},${f(y)}Z" ${paint}/>`
+    if (shape === 'triangle') return `<path d="M${f(x)},${f(y - r * 1.3)}L${f(x + r * 1.3)},${f(y + r * 0.95)}L${f(x - r * 1.3)},${f(y + r * 0.95)}Z" ${paint}/>`
+    return `<circle cx="${f(x)}" cy="${f(y)}" r="${f(r)}" ${paint}/>`
+  }
+  /** One mark over a bar that runs sideways, from `a` to `b` at height `at`. `turn` swaps the two for columns. */
+  function overlay(q: (typeof overlays)[number], from: number, a: number, b: number, at: number, thick: number, flat: boolean) {
+    const box = (p: number, o: number, pp: number, oo: number, more: string) => (flat ? `<rect x="${p.toFixed(1)}" y="${o.toFixed(1)}" width="${pp.toFixed(1)}" height="${oo.toFixed(1)}"${more}/>` : `<rect x="${o.toFixed(1)}" y="${p.toFixed(1)}" width="${oo.toFixed(1)}" height="${pp.toFixed(1)}"${more}/>`)
+    const ink = ` fill="${esc(q.color)}"`, halo = ` stroke="${esc(st.background)}" stroke-width="1"`, thin = 1.5 * unit
+    if (!q.b) return box(b - thin, at - thick / 2, thin * 2, thick, ink + halo)
+    const [lo, hi] = [Math.min(a === b ? from : a, b), Math.max(a === b ? from : a, b)]
+    if (q.x.look === 'shade') return box(lo, at - thick * 0.3, Math.max(1.5, hi - lo), thick * 0.6, `${ink} fill-opacity="0.38"`)
+    const cap = Math.min(thick * 0.5, 12 * unit)
+    return box(lo, at - thin / 2, hi - lo, thin, ink) + box(lo - thin / 2, at - cap / 2, thin, cap, ink) + box(hi - thin / 2, at - cap / 2, thin, cap, ink)
+  }
   /** From the side of the words that faces the point, to the point. */
   function arrow([l, t, r, b]: number[], [x, y]: number[], bend: boolean, color: string) {
     if (x > l && x < r && y > t && y < b) return ''
@@ -456,7 +533,9 @@ export function render(input: Spec, o: Options = {}): string {
     return `<path d="${d}" fill="none" stroke="${esc(color)}" stroke-width="${(fs * 0.12).toFixed(1)}" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>`
   }
   /** As many ticks as were asked for, or fewer when their labels would touch. */
-  function ticksFor(scale: { ticks: (n: number) => number[]; domain: () => number[]; base?: unknown; (v: number): number }, count: number, across: boolean, fmt: Spec['format'] = format) {
+  function ticksFor(scale: { ticks: (n: number) => number[]; domain: () => number[]; base?: unknown; (v: number): number }, count: number, across: boolean, fmt: Spec['format'] = format, own = true) {
+    const asked = own && !split ? s.values.at.split(/;|,\s+|\s+/).flatMap((x) => (x ? typedNumber(x) ?? [] : [])).filter((n) => n >= scale.domain()[0] && n <= scale.domain()[1]) : []
+    if (asked.length) { const ticks = [...new Set(asked)].sort((p, q) => p - q); return { ticks, say: tickFormatter(fmt, ticks) } }
     // A panel with its own scale has to name its baseline, or readers assume the one next to it.
     if (split && s.free && !across && !scale.base) {
       const [lo, hi] = scale.domain()
@@ -552,7 +631,7 @@ export function render(input: Spec, o: Options = {}): string {
   }
 
   /** Bars in either direction: `pos` walks the labels, `v` the values. */
-  function bars(v: (n: number) => number, dom: [number, number], whole: number, start: number, horizontal: boolean, head = 0) {
+  function bars(v: (n: number) => number, dom: [number, number], whole: number, start: (k: number) => number, horizontal: boolean, head = 0) {
     const stacked = isStacked(s.type), stick = s.type === 'bar-lollipop', band = whole - head
     const n = stacked ? 1 : cols.length
     const room = band * (mk.thickness / 100)
@@ -560,7 +639,8 @@ export function render(input: Spec, o: Options = {}): string {
     const th = Math.min((room - gap * (n - 1)) / n, widest(band))
     const used = th * n + gap * (n - 1)
     const zero = v(Math.max(dom[0], Math.min(0, dom[1])))
-    const across = thumb || !hasLines(s.type) ? [] : s.lines.flatMap((x) => { const n = refValue(x, averaged()); return n === null ? [] : [v(n)] })
+    const fixed = thumb || !hasLines(s.type) ? [] : s.lines.flatMap((x) => { const n = refValue(x, averaged()); return n === null ? [] : [v(n)] })
+    let across = fixed
     /** Moves a stretch of text past every target line that would run through it. */
     const clear = (lo: number, hi: number, way: number) => {
       let by = 0
@@ -569,6 +649,26 @@ export function render(input: Spec, o: Options = {}): string {
     }
     const beyond = (x: number, sg: number, lw: number) => { const by = sg > 0 ? clear(x, x + lw, 1) : clear(x - lw, x, -1), to = x + by; return to + lw > W - 4 && sg > 0 ? x : to - lw < 4 && sg < 0 ? x : to }
     cats.forEach((cat, k) => {
+      const middle = start(k) + head + band / 2, marked: string[] = []
+      across = fixed
+      if (mk.track && !thumb && !stick) {
+        const [a, z] = [v(dom[0]), v(dom[1])].sort((p, q) => p - q), wide = stacked ? used : used + 2, fill = esc(mix(st.background, st.muted, 0.1))
+        out.push(horizontal ? `<rect x="${a}" y="${middle - wide / 2}" width="${z - a}" height="${wide}" rx="${mk.radius}" fill="${fill}"/>` : `<rect x="${middle - wide / 2}" y="${a}" width="${wide}" height="${z - a}" rx="${mk.radius}" fill="${fill}"/>`)
+      }
+      for (const q of overlays) {
+        const a = q.a[k], b = q.b ? q.b[k] : a
+        if (a === null || b === null) continue
+        across = [...across, v(a), v(b)]
+        const says = tipAttr(`${cat}\n${q.name}: ${num(a)}${q.b ? ` to ${num(b)}` : ''}`)
+        marked.push(part('overlay:' + q.x.id, `<g${says}>${overlay(q, v(a), v(a), v(b), middle, q.b ? used : used + 6 * unit, horizontal)}</g>`))
+      }
+      /** Numbers stand past a range that starts on or near the end of the bar. */
+      const past = (end: number, sg: number, room: number) => overlays.reduce((at, q) => {
+        const a = q.a[k], b = q.b?.[k]
+        if (a === null || b === null || b === undefined) return at
+        const [near, far] = [v(a), v(b)].sort((p, q) => (p - q) * sg)
+        return (near - at) * sg < room && (far - at) * sg > 0 ? far : at
+      }, end)
       const acc = { up: 0, down: 0 }
       cols.forEach((c, j) => {
         const val = c.v[k]
@@ -581,7 +681,7 @@ export function render(input: Spec, o: Options = {}): string {
         // Zero has no direction, so its number goes where a small rise would put it.
         const sg = Math.sign(p1 - p0) || (horizontal ? 1 : -1)
         if (stacked && from !== 0 && Math.abs(p1 - p0) > 3) p0 += sg * (thumb ? 0.75 : 1.5)
-        const q = start + whole * k + head + (band - used) / 2 + (stacked ? 0 : j * (th + gap))
+        const q = start(k) + head + (band - used) / 2 + (stacked ? 0 : j * (th + gap))
         const last = !stacked || !cols.slice(j + 1).some((x) => (x.v[k] ?? 0) * val > 0)
         const r = last ? Math.min(thumb ? 1 : mk.radius, th / 2, Math.abs(p1 - p0)) : 0
         const name = byRow ? cat : c.name
@@ -603,11 +703,12 @@ export function render(input: Spec, o: Options = {}): string {
           else if (stacked) {
             if (horizontal ? len > lw + 10 && th > fs : len > fs + 6 && th > lw + 4)
               g += text(horizontal ? mid : q + th / 2, (horizontal ? q + th / 2 : mid) + fs * 0.35, label, { anchor: 'middle', weight: 600, fill: onColor(color) })
-          } else if (horizontal) late.push(part('series:' + name, text(beyond(p1 + sg * (stick ? ball + 6 : 7 * unit), sg, lw), q + th / 2 + fs * 0.35, label, { anchor: sg > 0 ? 'start' : 'end', weight: strong(name) ? 700 : 500, fill: st.text, halo: true })))
-          else if (lw <= (n > 1 ? th + gap : band) * 1.02) late.push(part('series:' + name, text(q + th / 2, steps && sg > 0 && p1 - 2 < zero && p1 + fs * 1.3 + 4 * unit > zero ? p0 - 7 * unit : sg < 0 ? p1 - 7 * unit + clear(p1 - 7 * unit - fs * 0.8, p1 - 7 * unit, -1) : p1 + fs + 4 * unit + clear(p1 + 4 * unit, p1 + fs + 4 * unit, 1), label, { anchor: 'middle', weight: strong(name) ? 700 : 500, fill: st.text, halo: true })))
+          } else if (horizontal) late.push(part('series:' + name, text(beyond(past(p1, sg, lw + 14) + sg * (stick ? ball + 6 : 7 * unit), sg, lw), q + th / 2 + fs * 0.35, label, { anchor: sg > 0 ? 'start' : 'end', weight: strong(name) ? 700 : 500, fill: st.text, halo: true })))
+          else if (lw <= (n > 1 ? th + gap : band) * 1.02) late.push(part('series:' + name, text(q + th / 2, steps && sg > 0 && p1 - 2 < zero && p1 + fs * 1.3 + 4 * unit > zero ? p0 - 7 * unit : (() => { const e = past(p1, sg, fs + 12); return sg < 0 ? e - 7 * unit + clear(e - 7 * unit - fs * 0.8, e - 7 * unit, -1) : e + fs + 4 * unit + clear(e + 4 * unit, e + fs + 4 * unit, 1) })(), label, { anchor: 'middle', weight: strong(name) ? 700 : 500, fill: st.text, halo: true })))
         }
         out.push(part('series:' + name, g))
       })
+      out.push(...marked)
     })
   }
 
@@ -696,25 +797,40 @@ export function render(input: Spec, o: Options = {}): string {
       }).join('')
       out.push(part('values', hit(l, b, r - l, fs * 1.7) + g + (s.values.title && !split ? text(r, b + fs * 2.9, s.values.title, { anchor: 'end' }) : '')))
     }
-    const band = (b - T) / cats.length
+    // Rows under a heading leave room for it, so every row knows where it starts.
+    const heads = group ? order.map((i, k) => (k === 0 || group.values[i] !== group.values[order[k - 1]] ? group.values[i] || 'Other' : null)) : []
+    const said = heads.filter((x) => x !== null).length, tall = thumb ? 2 : fs * 2.1
+    const band = (b - T - said * tall) / cats.length
+    const place = (k: number) => T + band * k + heads.slice(0, k + 1).filter((x) => x !== null).length * tall
+    if (!thumb) {
+      heads.forEach((x, k) => { if (x !== null) out.push(part('labels', text(L, place(k) - fs * 0.45, clip(x, R - L, 700), { fill: st.text, weight: 700 }) + (k ? rule(L, place(k) - tall + fs * 0.25, R, place(k) - tall + fs * 0.25, mix(st.muted, st.background, 0.6)) : ''))) })
+      if (mk.rules) cats.forEach((_, k) => { if (k && !heads[k]) out.push(rule(L, place(k), R, place(k))) })
+    }
     // Names above the bars start at the baseline, so the line leaves room for them.
     if (s.labels.line && !thumb && isBar(s.type) && dom[0] <= 0)
-      for (const [y1, y2] of above ? cats.map((_, k) => [T + band * k + head, T + band * (k + 1)]) : [[T, b]]) out.push(rule(v(0), y1, v(0), y2, mix(st.muted, st.background, 0.4)))
+      for (const [y1, y2] of above ? cats.map((_, k) => [place(k) + head, place(k) + band]) : said ? cats.map((_, k) => [place(k), place(k) + band]) : [[T, b]]) out.push(rule(v(0), y1, v(0), y2, mix(st.muted, st.background, 0.4)))
     const every = Math.ceil((fs * 1.15) / band)
     if (lab) out.push(part('labels', hit(L, T, lab, b - T) + cats.map((c, k) => {
       if (k % every) return ''
       const lines = fitted(c, lab - 10, Math.max(1, Math.min(3, Math.floor(band / (fs * 1.1)))))
-      return lines.map((t, i) => text(L, T + band * (k + 0.5) + fs * 0.35 + (i - (lines.length - 1) / 2) * fs * 1.1, t, { fill: st.text, weight: strong(c) ? 700 : 400 })).join('')
+      return lines.map((t, i) => text(s.labels.edge === 'right' ? L + lab - 10 : L, place(k) + band / 2 + fs * 0.35 + (i - (lines.length - 1) / 2) * fs * 1.1, t, { fill: st.text, weight: strong(c) ? 700 : 400, anchor: s.labels.edge === 'right' ? 'end' : 'start' })).join('')
     }).join('')))
-    if (above) out.push(part('labels', cats.map((c, k) => text(L, T + band * k + head * 0.85, clip(c, R - L), { fill: st.text, weight: strong(c) ? 700 : 500 })).join('')))
-    if (isBar(s.type)) { bars(v, dom, band, T, true, head); return refs(line, [l, T, r, b], false, averaged()) }
+    if (above) out.push(part('labels', cats.map((c, k) => text(L, place(k) + head * 0.85, clip(c, R - L), { fill: st.text, weight: strong(c) ? 700 : 500 })).join('')))
+    if (isBar(s.type)) { bars(v, dom, band, place, true, head); return refs(line, [l, T, r, b], false, averaged()) }
 
     cats.forEach((cat, k) => {
-      const y = T + band * (k + 0.5)
+      const y = place(k) + band / 2
       const xs = cols.flatMap((c) => (c.v[k] === null ? [] : [v(c.v[k]!)]))
       if (!xs.length) return
       // Many rows get smaller dots, so none covers the row next to it.
       const dot = thumb ? 2 : Math.max(1, Math.min(mk.dot, band * 0.42)), ring = thumb ? 0.5 : Math.min(2, dot * 0.3)
+      const ends = mk.arrow && cols.length > 1 ? [cols[0].v[k], cols.at(-1)!.v[k]] : [null, null]
+      if (ends[0] !== null && ends[1] !== null) {
+        const [a, z] = [v(ends[0]), v(ends[1])], way = Math.sign(z - a), size = thumb ? 2 : Math.min(band * 0.3, 5 + mk.dot * 0.5), c = esc(cols.at(-1)!.color), tail = Math.min(size, Math.abs(z - a))
+        out.push(part('series:' + cols.at(-1)!.name, `<path d="M${a.toFixed(1)},${y.toFixed(1)}H${(z - way * tail * 0.6).toFixed(1)}" stroke="${c}" stroke-width="${thumb ? 1 : Math.max(2, dot * 0.45).toFixed(1)}"/>${way ? `<path d="M${z.toFixed(1)},${y.toFixed(1)}l${(-way * tail * 1.5).toFixed(1)},${(-size).toFixed(1)}v${(size * 2).toFixed(1)}Z" fill="${c}"/>` : ''}<circle cx="${a}" cy="${y}" r="${thumb ? 1 : Math.max(2, dot * 0.5)}" fill="${esc(cols[0].color)}"/>` + hit(Math.min(a, z) - 6, y - band / 2, Math.abs(z - a) + 12, band, `${cat}\n${cols[0].name}: ${num(ends[0])}\n${cols.at(-1)!.name}: ${num(ends[1])}`)))
+        if (showNumbers() && band > fs * 1.05) out.push(text(a - way * (dot * 0.5 + 6), y + fs * 0.35, num(ends[0]), { anchor: way < 0 ? 'start' : 'end' }), text(z + (way || 1) * 7, y + fs * 0.35, num(ends[1]), { anchor: way < 0 ? 'end' : 'start', fill: st.text, weight: 600 }))
+        return
+      }
       out.push(rule(Math.min(...xs), y, Math.max(...xs), y, mix(st.muted, st.background, 0.55), thumb ? 1.5 : Math.min(3, dot)))
       const [lo, hi] = [Math.min(...xs), Math.max(...xs)]
       // Dots that would hide each other stand one above the other.
@@ -728,7 +844,7 @@ export function render(input: Spec, o: Options = {}): string {
       cols.forEach((c, j) => {
         if (c.v[k] === null) return
         const x = v(c.v[k]!), label = num(c.v[k]!)
-        let g = `<circle cx="${x}" cy="${y + (beside.get(j) ?? 0)}" r="${dot}" fill="${esc(c.color)}" stroke="${esc(st.background)}" stroke-width="${ring}"${tipAttr(`${cat}\n${c.name}: ${label}`)}/>`
+        let g = `<g${tipAttr(`${cat}\n${c.name}: ${label}`)}>${symbol(x, y + (beside.get(j) ?? 0), dot, c.color, { hollow: mk.hollow && !thumb, edge: ring })}</g>`
         if (showNumbers() && band > fs * 1.05 && (x === lo || x === hi)) g += text(x === hi ? x + mk.dot + 5 : x - mk.dot - 5, y + fs * 0.35, label, { anchor: x === hi ? 'start' : 'end', fill: st.text })
         out.push(part('series:' + c.name, g))
       })
@@ -811,6 +927,7 @@ export function render(input: Spec, o: Options = {}): string {
         if (turned) return shown[k].map((t, i) => text(pos(k) + fs * 0.35 + (i - (shown[k].length - 1) / 2) * fs * 1.15, b + 8, t, { ...style, turn: true })).join('')
         return shown[k].map((t, i) => text(pos(k), b + fs * 1.45 + i * fs * 1.2, t, style)).join('')
       }).join('')
+      if (s.labels.grid) out.push((plan ? plan.map((q) => q.x) : cats.flatMap((_, k) => (keep[k] ? pos(k) : []))).map((x) => gridline(x, T, x, b)).join(''))
       out.push(part('labels', hit(l, b + 2, r - l, B - b) + g + (s.labels.title && !split ? text(r, B, s.labels.title, { anchor: 'end' }) : '')))
     }
     b = Math.max(b, T + 8)
@@ -840,12 +957,26 @@ export function render(input: Spec, o: Options = {}): string {
     }
     if (slope && !thumb) out.push(rule(l, T, l, b) + rule(r, T, r, b))
     const line0 = v.copy()
-    if (colsType) { bars(v.clamp(true), dom, step, l, false); return refs(line0, [l, T, r, b], true, averaged(), num, beside) }
+    if (colsType) { bars(v.clamp(true), dom, step, (k) => l + step * k, false); return refs(line0, [l, T, r, b], true, averaged(), num, beside) }
 
     const curve = { straight: curveLinear, smooth: curveMonotoneX, step: curveStep }[mk.curve]
     const acc = { up: cats.map(() => 0), down: cats.map(() => 0) }
     const ends: { c: (typeof cols)[number]; x: number; y: number }[] = []
     const front: string[] = [], edges: string[] = []
+    if (!split) for (const q of fills) {
+      // Where the lines cross, a point is added, so each side can have its own color.
+      const pts = cats.flatMap((_, k) => {
+        const a = q.a[k], z = q.b[k], a0 = q.a[k - 1], z0 = q.b[k - 1]
+        const here = [{ x: pos(k), a, b: z }]
+        if (a == null || z == null || a0 == null || z0 == null || (a - z) * (a0 - z0) >= 0) return here
+        const share = (a0 - z0) / (a0 - z0 - (a - z)), at = a0 + (a - a0) * share
+        return [{ x: pos(k - 1) + (pos(k) - pos(k - 1)) * share, a: at, b: at }, ...here]
+      })
+      const shape = (keep: (d: number) => boolean) => area<(typeof pts)[number]>().defined((p) => p.a !== null && p.b !== null && keep(p.a - p.b)).curve(curve).x((p) => p.x).y0((p) => v(p.b!)).y1((p) => v(p.a!))(pts) ?? ''
+      const paint = (d: string, color: string) => `<path d="${d}" fill="${esc(color)}" fill-opacity="${q.x.strength / 100}"/>`
+      const tiny = (n: number, sign: number) => n * sign >= -1e-9
+      out.push(part('fill:' + q.x.id, q.x.below ? paint(shape((n) => tiny(n, 1)), q.color) + paint(shape((n) => tiny(n, -1)), q.x.below) : paint(shape(() => true), q.color)))
+    }
     for (const c of others) out.push(`<path d="${line<number | null>().defined((x) => x !== null).curve(curve).x((_, k) => pos(k)).y((x) => v(x!))(c.v)}" fill="none" stroke="${esc(mix(st.muted, st.background, 0.65))}" stroke-width="1"/>`)
     for (const c of cols) {
       const stacked = s.type === 'area-stacked'
@@ -865,7 +996,7 @@ export function render(input: Spec, o: Options = {}): string {
         // Below zero is stacked on its own side, so layers never cross.
         const sides = !stacked || !c.v.some((x) => x !== null && x < 0) ? [pts]
           : ([[1, 'up'], [-1, 'down']] as const).map(([sg, side]) => pts.map((p) => (p.val === null || p.val * sg >= 0 ? p : { ...p, y0: before[side][p.k], y1: before[side][p.k] })))
-        g += `<path d="${sides.map((x) => a(x)).join('')}" fill="${esc(c.color)}"${stacked ? '' : ` fill-opacity="${mk.fill / 100}"`}/>`
+        g += `<path d="${sides.map((x) => a(mk.join && !stacked ? x.filter(ok) : x)).join('')}" fill="${esc(c.color)}"${stacked ? '' : ` fill-opacity="${mk.fill / 100}"`}/>`
         if (stacked) {
           // Layers are told apart by a line in their own colour. A line in the background colour would eat into narrow peaks.
           const top = line<(typeof pts)[number]>().defined((p) => ok(p) && [p.k - 1, p.k, p.k + 1].some((i) => !!c.v[i])).curve(curve).x((p) => pos(p.k)).y((p) => v(p.y1!))
@@ -875,14 +1006,14 @@ export function render(input: Spec, o: Options = {}): string {
         }
       }
       if (!stacked) {
-        const p = line<(typeof pts)[number]>().defined(ok).curve(curve).x((q) => pos(q.k)).y((q) => v(q.y1!))(pts)
+        const p = line<(typeof pts)[number]>().defined(ok).curve(curve).x((q) => pos(q.k)).y((q) => v(q.y1!))(mk.join ? pts.filter(ok) : pts)
         const dash = own.dash === 'dashed' ? `${lw * 3} ${lw * 2.4}` : own.dash === 'dotted' ? `0.1 ${lw * 2.2}` : ''
         g += `<path d="${p}" fill="none" stroke="${esc(c.color)}" stroke-width="${lw}" stroke-linecap="round" stroke-linejoin="round"${dash ? ` stroke-dasharray="${dash}"` : ''}/>`
         if (o.edit) g += `<path d="${p}" fill="none" stroke="transparent" stroke-width="16"/>`
       }
       for (const q of pts) if (q.y1 !== null && q.val !== null && !thumb) {
         const alone = c.v[q.k - 1] == null && c.v[q.k + 1] == null, end = mk.ends && c.v.slice(q.k + 1).every((n) => n === null)
-        if ((mk.points || slope || alone || end) && !stacked) g += `<circle cx="${pos(q.k)}" cy="${v(q.y1)}" r="${lw + (end ? 3 : 2)}" fill="${esc(c.color)}" stroke="${esc(st.background)}" stroke-width="1.5"/>`
+        if ((mk.points || slope || alone || end) && !stacked) g += symbol(pos(q.k), v(q.y1), lw + (end ? 3 : 2), c.color, { hollow: mk.hollow, edge: 1.5 })
         if (live) g += `<circle cx="${pos(q.k)}" cy="${v(q.y1)}" r="9" fill="transparent"${tipAttr(`${cats[q.k]}\n${c.name}: ${num(q.val)}`)}/>`
       }
       const lastPt = pts.findLast(ok)
@@ -984,7 +1115,7 @@ export function render(input: Spec, o: Options = {}): string {
     const ys = ticksFor(y, s.values.ticks, false)
     if (!thumb && s.values.axis !== 'off') l += Math.max(...ys.ticks.map((t) => w(ys.say(t)))) + 10
     x.range([l + edge, R - Math.max(edge, thumb ? 0 : 8)])
-    const xs = ticksFor(x, 6, true)
+    const xs = ticksFor(x, 6, true, format, false)
     if (!thumb && s.values.axis !== 'off') out.push(part('values', hit(L, T, l - L, b - T) + ys.ticks.map((t) =>
       (s.values.grid ? gridline(l, y(t), R, y(t)) : '') + text(l - 10, y(t) + fs * 0.35, ys.say(t), { anchor: 'end' })).join('')))
     if (!thumb && s.labels.show) out.push(part('labels', hit(l, b, R - l, B - b) + xs.ticks.map((t) =>
@@ -998,11 +1129,11 @@ export function render(input: Spec, o: Options = {}): string {
       if (vx === null || vy === null) return []
       const size = cr?.v[k] ?? 0, hollow = !!cr && size <= 0
       const rad = (thumb ? (cr ? 0.2 : 0.3) : 1) * (hollow ? 3 : cr ? radius(size) : mk.dot)
-      const p = { cat, hollow, X: x(vx), Y: y(vy), rad, tip: `${cat}\n${cx.name}: ${fx(vx)}\n${cy.name}: ${fy(vy)}${cr && cr.v[k] !== null ? `\n${cr.name}: ${num(cr.v[k]!)}` : ''}` }
+      const p = { k, cat, hollow, X: x(vx), Y: y(vy), rad, tip: `${cat}\n${cx.name}: ${fx(vx)}\n${cy.name}: ${fy(vy)}${cr && cr.v[k] !== null ? `\n${cr.name}: ${num(cr.v[k]!)}` : ''}` }
       taken.push([p.X - rad, p.Y - rad, p.X + rad, p.Y + rad])
       return [p]
     }).sort((p, q) => q.rad - p.rad)
-    const labels: string[] = []
+    const labels: string[] = [], walked: [number, number][] = []
     // The straight line closest to all points, over the range they cover.
     if (mk.trend && pts.length > 2) {
       // Measured on the sheet, so the line is straight and closest on either kind of scale.
@@ -1018,16 +1149,24 @@ export function render(input: Spec, o: Options = {}): string {
         out.push(part('marks', `<line x1="${a}" y1="${at(a)}" x2="${z}" y2="${at(z)}" stroke="${esc(st.text)}" stroke-width="${thumb ? 0.75 : 2}" stroke-linecap="round"/>`))
       }
     }
+    if (mk.path && pts.length > 1 && !thumb) {
+      const at = new Map(pts.map((p) => [p.k, p])), run = d.cats.flatMap((_, i) => at.get(order.indexOf(i)) ?? [])
+      run.slice(1).forEach((p, i) => { const q = run[i], n = Math.ceil(Math.hypot(p.X - q.X, p.Y - q.Y) / 4); for (let j = 0; j <= n; j++) walked.push([q.X + ((p.X - q.X) * j) / n, q.Y + ((p.Y - q.Y) * j) / n]) })
+      out.push(part('marks', `<path d="${run.map((p, i) => `${i ? 'L' : 'M'}${p.X.toFixed(1)},${p.Y.toFixed(1)}`).join('')}" fill="none" stroke="${esc(mix(st.muted, st.background, 0.35))}" stroke-width="${Math.max(1.5, unit * 1.5)}" stroke-linejoin="round"/>`))
+    }
     for (const p of pts) {
       const c = colorOf(s, d, p.cat)
-      let g = `<circle cx="${p.X}" cy="${p.Y}" r="${p.rad}" fill="${p.hollow ? 'none' : esc(c)}" fill-opacity="${cr ? 0.75 : 0.9}" stroke="${esc(p.hollow ? c : st.background)}" stroke-width="${thumb ? 0.4 : 1.5}"/>`
+      let g = p.hollow ? `<circle cx="${p.X}" cy="${p.Y}" r="${p.rad}" fill="none" stroke="${esc(c)}" stroke-width="${thumb ? 0.4 : 1.5}"/>` : symbol(p.X, p.Y, p.rad, c, { hollow: mk.hollow && !thumb, edge: thumb ? 0.4 : 1.5, opacity: (mk.solid / 100) * (cr ? 0.83 : 1) })
       if (live) g += `<circle cx="${p.X}" cy="${p.Y}" r="${Math.max(12, p.rad)}" fill="transparent"${tipAttr(p.tip)}/>`
       out.push(part('series:' + p.cat, g))
       if (thumb || mk.numbers === 'off') continue
       const off = p.rad + 5
-      const spots = [...new Set([p.cat, clip(p.cat, fs * 12, 500)])].flatMap((name) => { const ww = w(name, fs, 500); return [[p.X + off, p.Y], [p.X - off - ww, p.Y], [p.X - ww / 2, p.Y - off - fs * 0.4], [p.X - ww / 2, p.Y + off + fs * 0.5]]
+      const spots = [...new Set([p.cat, clip(p.cat, fs * 12, 500)])].flatMap((name) => { const ww = w(name, fs, 500); return [[p.X + off, p.Y], [p.X - off - ww, p.Y], [p.X - ww / 2, p.Y - off - fs * 0.4], [p.X - ww / 2, p.Y + off + fs * 0.5],
+        ...[[0, -1], [0, 1], [-ww, -1], [-ww, 1]].map(([dx, dy]) => [p.X + dx + Math.sign(dx || 1) * off * 0.6, p.Y + dy * (off * 0.6 + fs * 0.45)])]
         .map(([lx, ly]) => ({ lx, ly, name, box: [lx, ly - fs * 0.6, lx + ww, ly + fs * 0.5] as [number, number, number, number] })) })
-      const spot = spots.find(({ box }) => box[0] > l && box[2] < R && box[1] > T - fs * 0.6 && box[3] < b + 3 && free(box)) ?? (strong(p.cat) ? spots[0] : null)
+      const open = spots.filter(({ box }) => box[0] > l && box[2] < R && box[1] > T - fs * 0.6 && box[3] < b + 3 && free(box))
+      // A name beside the joining line is easier to read than one on it.
+      const spot = open.find(({ box }) => !walked.some(([X, Y]) => X > box[0] - 1 && X < box[2] + 1 && Y > box[1] && Y < box[3])) ?? open[0] ?? (strong(p.cat) ? spots[0] : null)
       if (spot && (strong(p.cat) || !s.highlight.length)) {
         const { lx, ly, name } = spot
         taken.push(spot.box)

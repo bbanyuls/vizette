@@ -1,16 +1,14 @@
 import { Menu } from '@base-ui/react/menu'
-import { Popover } from '@base-ui/react/popover'
 import { ChevronDown, Redo2, Search, Undo2, X } from 'lucide-react'
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { isTable, readFile, typed, type Incoming } from '../import'
 import { facing, MAX_ROWS, nameOf, readPaste, readTable } from '../chart/data'
 import { copyPng, saveBackup, saveCsv, savePng, saveSvg } from '../export'
-import { add, draft, openPart, pick, redo, restore, undo, useChart, useStore } from '../store'
+import { add, draft, isTool, openPart, pick, redo, restore, undo, useChart, useStore } from '../store'
 import { Canvas, removeBand, removeLine, removeNote } from './Canvas'
 import { Strip } from './Charts'
 import { DataGrid, MarkPicker, SwapButton } from './DataGrid'
-import { Sizes, Types } from './Inspector'
-import { Themes } from './Looks'
+import { dropFrom, TOOLS } from './Inspector'
 import { addThemes, useMine } from './mine'
 import { toggleMode, useMode } from './mode'
 import { Library } from './Library'
@@ -51,6 +49,8 @@ export function App() {
         const p = useStore.getState().picked
         if (p?.startsWith('note:')) removeNote(p.slice(5))
         if (p?.startsWith('ref:')) removeLine(p.slice(4))
+        if (p?.startsWith('overlay:')) dropFrom('overlays', p.slice(8))
+        if (p?.startsWith('fill:')) dropFrom('fills', p.slice(5))
         if (p?.startsWith('band:')) removeBand(p.slice(5))
       }
     }
@@ -115,11 +115,9 @@ function Bar({ onNew, onAll, onSearch, onWeb, data, onData }: Actions) {
         {failed && <span className="bad" role="alert">Not saved, browser storage is full</span>}
       </div>
       <nav className="tools" aria-label="Chart tools">
-        <Drop name="Type"><Types spec={spec} /></Drop>
-        <Drop name="Theme"><Themes spec={spec} /></Drop>
-        <Drop name="Size"><Sizes spec={spec} /></Drop>
+        {(['type', 'theme', 'size'] as const).map((t) => <button key={t} className="tool" aria-pressed={part === t} onClick={() => openPart(part === t ? null : t)}>{TOOLS[t]}</button>)}
         <button className="tool" aria-pressed={data} onClick={onData}>Data</button>
-        <button className="tool" aria-pressed={part !== null} onClick={() => openPart(part === null ? 'all' : null)}>Settings</button>
+        <button className="tool" aria-pressed={part !== null && !isTool(part)} onClick={() => openPart(part === null || isTool(part) ? 'all' : null)}>Settings</button>
       </nav>
       <div>
         <button className="icon" aria-label="Search" title="Search ⌘K" onClick={onSearch}><Search /></button>
@@ -142,14 +140,6 @@ function Bar({ onNew, onAll, onSearch, onWeb, data, onData }: Actions) {
     </header>
   )
 }
-
-/** A tool that opens under its own name, for choices made by looking. */
-const Drop = ({ name, children }: { name: string; children: ReactNode }) => (
-  <Popover.Root>
-    <Popover.Trigger className="tool">{name}</Popover.Trigger>
-    <Popover.Portal><Popover.Positioner className="layer" sideOffset={8}><Popover.Popup className="popup drop" aria-label={name}>{children}</Popover.Popup></Popover.Positioner></Popover.Portal>
-  </Popover.Root>
-)
 
 function Brand({ onNew, onAll }: { onNew: () => void; onAll: () => void }) {
   const file = useRef<HTMLInputElement>(null)

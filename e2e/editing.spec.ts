@@ -198,10 +198,8 @@ test('a look with a logo is saved as a theme and used on another chart', async (
   await editor.tool('Theme')
   await page.getByLabel('Name for your theme').fill('House style')
   await page.keyboard.press('Enter')
-  await page.keyboard.press('Escape')
   await editor.charts.nth(1).locator('.tile').click()
   await expect(editor.sheet.locator('image')).toHaveCount(0)
-  await editor.tool('Theme')
   await page.getByRole('button', { name: 'House style', exact: true }).click()
   await expect(editor.sheet.locator('image')).toHaveCount(1)
   await page.reload()
@@ -233,12 +231,22 @@ test('every chart type can be chosen and exported', async ({ editor, page }) => 
   await editor.newChart('Year\tNorth\tSouth\tEast\n2021\t5\t3\t8\n2022\t6\t4\t7\n2023\t9\t2\t6')
   await editor.tool('Type')
   const types = page.locator('.types button')
-  await expect(types).toHaveCount(21)
-  for (let i = 0; i < 21; i++) {
+  await expect(types).toHaveCount(24)
+  for (let i = 0; i < 24; i++) {
     await types.nth(i).click()
     await expect(types.nth(i)).toHaveAttribute('aria-pressed', 'true')
     expect(await editor.sheet.locator('svg').innerHTML()).not.toMatch(/NaN|undefined|Infinity/)
   }
+})
+
+test('the type picker leaves the chart in view and follows to the next chart', async ({ editor, page }) => {
+  await editor.tool('Type')
+  await expect(page.locator('.types').getByRole('button', { name: 'Lines', exact: true })).toBeInViewport()
+  const sheet = (await editor.sheet.boundingBox())!, card = (await editor.panel.boundingBox())!
+  expect(card.x).toBeGreaterThanOrEqual(sheet.x + sheet.width)
+  await editor.charts.nth(1).locator('.tile').click()
+  await page.locator('.types').getByRole('button', { name: 'Lollipop', exact: true }).click()
+  await editor.expectChart({ type: 'bar-lollipop' })
 })
 
 test('point a note at something with an arrow', async ({ editor, page }) => {

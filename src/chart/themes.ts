@@ -64,11 +64,11 @@ export function newSpec(patch: Partial<Spec> = {}): Spec {
     id: crypto.randomUUID(), type: 'bar', shelf: '', edited: 0, title: '', description: '', source: '', alt: '',
     table: [['', 'Value'], ['', '']], mark: 'auto', cut: 0, width: 720, height: 460,
     style: structuredClone(THEMES[0].style), series: {}, highlight: [],
-    values: { axis: 'auto', grid: true, title: '', min: '', max: '', ticks: 5, scale: 'linear', line: 'solid' },
-    labels: { place: 'beside', min: '', max: '', scale: 'linear', show: true, title: '', line: true, spacing: 'auto', dates: 'typed' },
+    values: { axis: 'auto', grid: true, title: '', min: '', max: '', ticks: 5, scale: 'linear', line: 'solid', at: '' },
+    labels: { place: 'beside', min: '', max: '', scale: 'linear', show: true, title: '', line: true, spacing: 'auto', dates: 'typed', grid: false, edge: 'left' },
     format: { locale: 'en-US', decimals: 'auto', prefix: '', suffix: '', compact: false },
-    marks: { thickness: 68, radius: 3, sort: 'none', numbers: 'auto', line: 2.5, curve: 'straight', points: false, fill: 14, hole: 58, dot: 6, limit: 0, size: '', trend: false, place: 'outside', split: false, ends: false, all: false, total: 'Total', bins: 0, each: false },
-    legend: 'auto', panels: false, across: 0, free: false, notes: [], lines: [], bands: [], ...patch,
+    marks: { thickness: 68, radius: 3, sort: 'none', numbers: 'auto', line: 2.5, curve: 'straight', points: false, fill: 14, hole: 58, dot: 6, limit: 0, size: '', trend: false, place: 'outside', split: false, ends: false, all: false, total: 'Total', bins: 0, each: false, group: '', tint: '', rules: false, track: false, arrow: false, join: false, middle: true, spark: true, path: false, symbol: 'circle', hollow: false, solid: 90 },
+    legend: 'auto', panels: false, across: 0, free: false, notes: [], lines: [], bands: [], overlays: [], fills: [], ...patch,
   }
 }
 
@@ -77,7 +77,7 @@ const CHOICES: Record<string, unknown[]> = {
   type: TYPES.map((t) => t.id), font: FONTS.map((f) => f.value), locale: ['en-US', 'es-ES', 'fr-FR', 'de-CH'],
   align: ['left', 'center'], logoAt: ['bottom', 'top'], line: ['solid', 'dashed', 'dotted'], place: ['outside', 'inside', 'beside', 'above'],
   curve: ['straight', 'smooth', 'step'], sort: ['none', 'desc', 'asc'], numbers: ['auto', 'on', 'off'], axis: ['auto', 'on', 'off'],
-  legend: ['auto', 'direct', 'top', 'none'], spacing: ['auto', 'even'], scale: ['linear', 'log'], mark: ['auto', '.', ','], dates: ['typed', 'year', 'month', 'day', 'full'], decimals: ['auto', '0', '1', '2'],
+  legend: ['auto', 'direct', 'top', 'none'], spacing: ['auto', 'even'], scale: ['linear', 'log'], mark: ['auto', '.', ','], dates: ['typed', 'year', 'month', 'day', 'full'], decimals: ['auto', '0', '1', '2'], symbol: ['circle', 'square', 'diamond', 'triangle'], edge: ['left', 'right'],
 }
 const isObj = (v: unknown): v is Record<string, any> => typeof v === 'object' && v !== null && !Array.isArray(v)
 
@@ -113,7 +113,7 @@ export function readSpec(raw: unknown): Spec | null {
     style: { ...spec.style, logo: /^data:image\/(png|jpeg|webp);base64,[a-z0-9+/=]+$/i.test(spec.style.logo) ? spec.style.logo : '', logoRatio: Math.min(20, Math.max(0.1, spec.style.logoRatio)), palette: palette.length ? palette : spec.style.palette },
     series: isObj(raw.series) ? Object.fromEntries(Object.entries(raw.series).filter(([, v]) => isObj(v)).map(([k, v]) => [k, {
       ...(HEX.test(v.color) && { color: v.color }), ...(typeof v.width === 'number' && { width: num(v.width, 2.5) }),
-      ...(['solid', 'dashed', 'dotted'].includes(v.dash) && { dash: v.dash }), ...(v.hidden === true && { hidden: true }),
+      ...(['solid', 'dashed', 'dotted'].includes(v.dash) && { dash: v.dash }), ...(v.hidden === true && { hidden: true }), ...(['number', 'bar', 'shade'].includes(v.show) && { show: v.show }),
     }])) : {},
     highlight: Array.isArray(raw.highlight) ? raw.highlight.filter((h: unknown) => typeof h === 'string') : [],
     notes: list(raw.notes, (n) => newNote({
@@ -122,6 +122,8 @@ export function readSpec(raw: unknown): Spec | null {
       to: isObj(n.to) ? { x: num(n.to.x, 0.5), y: num(n.to.y, 0.5), bend: n.to.bend !== false } : null,
     })),
     lines: list(raw.lines, (n) => ({ id: str(n.id) || crypto.randomUUID(), value: str(n.value), label: str(n.label) })),
+    overlays: list(raw.overlays, (n) => ({ id: str(n.id) || crypto.randomUUID(), column: str(n.column), to: str(n.to), look: n.look === 'error' ? 'error' : 'shade', label: str(n.label), color: HEX.test(str(n.color)) ? n.color : '' })),
+    fills: list(raw.fills, (n) => ({ id: str(n.id) || crypto.randomUUID(), from: str(n.from), to: str(n.to), label: str(n.label), color: HEX.test(str(n.color)) ? n.color : '', below: HEX.test(str(n.below)) ? n.below : '', strength: Math.min(100, Math.max(0, num(n.strength, 20))) })),
     bands: list(raw.bands, (n) => ({ id: str(n.id) || crypto.randomUUID(), from: str(n.from), to: str(n.to), label: str(n.label) })),
   }
 }
