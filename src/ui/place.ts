@@ -34,7 +34,7 @@ export function clearSpot(spec: Spec, note: Note, to: { x: number; y: number } |
   const cost = (x: number, y: number) => {
     // A note stands on the baseline of its first line.
     const own: Box = [x - 6, y - fs - 4, x + wide + 6, y - fs + tall + 6]
-    let sum = words.reduce((a, b) => a + share(own, b), 0) * 3 + marks.reduce((a, b) => a + share(own, b), 0) + dots.filter(([a, b]) => a > own[0] && a < own[2] && b > own[1] && b < own[3]).length * fs * fs
+    let sum = words.reduce((a, b) => a + share(own, b), 0) * 3 + marks.reduce((a, b) => a + share(own, b), 0) + dots.filter(([a, b]) => a > own[0] && a < own[2] && b > own[1] && b < own[3]).length * fs * fs * 6
     if (!to) return sum + Math.hypot(x + wide / 2 - aim[0], y - aim[1]) * 0.5
     const way = arrowWay(own, aim, note.to?.bend ?? true)
     if (!way) return sum + fs * fs * 40
@@ -46,6 +46,8 @@ export function clearSpot(spec: Spec, note: Note, to: { x: number; y: number } |
       const on = (q: Box) => a > q[0] - 2 && a < q[2] + 2 && b > q[1] && b < q[3]
       if (Math.hypot(aim[0] - a, aim[1] - b) > 4 && words.some(on)) sum += fs * fs * 2
       if (marks.some(on)) sum += fs * fs * 0.4
+      // The line the arrow points at is met at its head. Any other line on the way is crossed.
+      if (Math.hypot(aim[0] - a, aim[1] - b) > fs && dots.some(([p, q]) => Math.hypot(p - a, q - b) < 5)) sum += fs * fs * 2
     }
     return sum + far * fs * 0.8
   }
