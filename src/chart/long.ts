@@ -137,7 +137,7 @@ export function facing(pasted: string[][], pick?: string): Facing {
   if (long) return { ...long, turned: true }
   const { cats, series } = readTable(table), names = series.map((x) => x.name)
   if (series.length < 3 || !isTime(names)) {
-    const at = totalRow({ cats, series }), own = series.length === 1 && !PLAIN.test(series[0].name) && !/^(column|series) \d+$/i.test(series[0].name) && series[0].name.length > 5 ? series[0].name : undefined
+    const at = totalRow({ cats, series }), own = series.length === 1 && !PLAIN.test(series[0].name) && !/^(column|series) \d+$/i.test(series[0].name) && series[0].name.length > 1 ? series[0].name : undefined
     // One column has no key, so its heading is said under the title.
     const about = subject(table) ?? own
     let row = -1

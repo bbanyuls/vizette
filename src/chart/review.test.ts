@@ -1,15 +1,15 @@
 import { describe, expect, test } from 'vitest'
 import { addCalc, calculated } from './calc'
 import { runChecks } from './checks'
-import { dataOf, mixedUnit, parseText, readPaste, readTable, readUnit, unitsOf } from './data'
+import { dataOf, headingUnit, mixedUnit, parseText, readPaste, readTable, readUnit, unitsOf } from './data'
 import { draft } from './draft'
 import { findings } from './findings'
 import { facing } from './long'
 import { mapReady, siteOf } from './maps'
 import { loadCities } from './places'
 import { drawn, holder, render } from './render'
-import { makeSet } from './reuse'
-import { newSpec } from './themes'
+import { makeSet, refit } from './reuse'
+import { newNote, newSpec } from './themes'
 import type { ChartType, Spec } from './types'
 
 const SPANISH = 'Provincia\tPoblación\tRenta media (€)\tVariación anual\nMadrid\t6.751.251\t18.142,50 €\t1,2 %\nBarcelona\t5.714.730\t16.750,10 €\t-0,4 %\nValencia\t2.589.312\t13.120,00 €\t0,8 %\nSevilla\t1.948.393\t11.870,30 €\ts/d\nAlicante\t1.881.762\t11.450,90 €\t2,1 %'
@@ -356,4 +356,55 @@ test('the row with the number of people asked is left out and told', () => {
 })
 test('Arabic digits are digits', () => {
   expect(readTable(parseText('a\tb\nx\t١٢٫٥\ny\t٣')).series[0].values).toEqual([12.5, 3])
+})
+
+test('a word after a comma is no unit', () => {
+  for (const [a, b] of [['Unemployment, men', 'Unemployment, women'], ['Trust, UK', 'Trust, France'], ['Exports, EU', 'Exports, rest of world']]) {
+    const s = draft(parseText(`Country\t${a}\t${b}\nSpain\t9.8\t13.1\nItaly\t6.2\t8.1\nGreece\t7.4\t13.9`))
+    expect(s.panels, a).toBe(false)
+  }
+  expect(['Rent, €/m²', 'Share of GDP, %', 'Weight, kg', 'Smokers, men', 'Aid, US'].map(headingUnit)).toEqual(['€/m²', '%', 'kg', '', ''])
+})
+test('sizes after money are read in every spacing and case', () => {
+  const size: Record<string, number> = { k: 1e3, K: 1e3, M: 1e6, m: 1e6, mn: 1e6, B: 1e9, b: 1e9, bn: 1e9, T: 1e12, tn: 1e12, ' million': 1e6, ' billion': 1e9 }
+  for (const sign of ['$', '€', '£', 'US$']) for (const gap of ['', ' ', '\u00a0']) for (const [word, by] of Object.entries(size)) {
+    const got = readTable([['a', 'b'], ['x', `${sign}1.2${gap}${word}`], ['y', `${sign}3${gap}${word}`]]).series[0]?.values
+    expect(got?.[1], `${sign}3${gap}${word}`).toBeCloseTo(3 * by, 0)
+  }
+  expect(readTable(parseText('a\tb\nx\t1.2 B\ny\t2.4 B')).series[0].values).toEqual([1.2e9, 2.4e9])
+  expect(readTable(parseText('a\tb\nx\t0.4 b\ny\t2.4 p')).series[0].values).toEqual([0.4, 2.4])
+})
+test('a share of the total knows which row is the total', () => {
+  const s = newSpec({ type: 'bar', description: 'Population (m)', table: parseText('Region,Population (m)\nAfrica,1400\nAsia,4700\nEurope,740\nAmericas,1030\nOceania,45\nWorld,7915') }), next = addCalc(s, { name: '', kind: 'share', of: 'Population (m)', by: '', per: 1 }, true)
+  const got = dataOf(next).series[1].values
+  expect(got[1]).toBeCloseTo(59.38, 1)
+  expect(got[5]).toBe(100)
+  expect(next.description).toBe('Population (m), % of total')
+})
+test('a rank says that it is one, and is no highest value', () => {
+  const s = newSpec({ type: 'bar', description: 'Average rent (€)', table: parseText('City,Average rent (€)\nMadrid,1540\nBarcelona,1610\nSevilla,830') }), next = addCalc(s, { name: '', kind: 'rank', of: 'Average rent (€)', by: '', per: 1 }, true)
+  expect(next.description).toBe('Average rent (€), rank')
+  expect(findings(next)).toEqual([])
+  expect(addCalc({ ...s, description: 'My own words' }, { name: '', kind: 'rank', of: 'Average rent (€)', by: '', per: 1 }, true).description).toBe('My own words')
+})
+test('nothing is the lowest while a cell cannot be read', () => {
+  expect(told('bar', 'Metal,Level\nLead,<5\nZinc,120\nIron,300\nCopper,45')).toBe('')
+  expect(told('bar', 'Metal,Level\nLead,n/a\nZinc,120\nIron,300\nCopper,45')).toContain('Copper')
+})
+test('a unit in the heading is said in sentences', () => {
+  expect(told('dots', 'City,Rent 2020 (€),Rent 2024 (€)\nMadrid,1080,1610\nSoria,400,450')).toContain('€1,080 against €1,610')
+})
+test('one column of numbers is enough', () => {
+  const p = readPaste('Score\n12\n15\n9\n22\n17\n14')
+  expect(p.table.slice(0, 2)).toEqual([['', 'Score'], ['Row 1', '12']])
+  expect(draft(p.table).type).toBe('histogram')
+})
+test('new data takes its own heading along', () => {
+  const s = newSpec({ type: 'bar', description: 'Average pay (€)', table: parseText('City,Average pay (€)\nMadrid,1540\nSevilla,830') })
+  expect(refit(s, parseText('City,Average pay ($)\nMadrid,2900\nSevilla,1900')).spec.description).toBe('Average pay ($)')
+})
+test('on a phone a note under the chart says what it is about', () => {
+  const s = newSpec({ type: 'bar', table: parseText('City,Rent\nMadrid,1540\nValencia,830') })
+  s.notes = [newNote({ id: 'n', text: 'Fastest rise', on: { row: 'Valencia', col: 'Rent' } })]
+  expect(render(s, { listed: true, width: 360 })).toContain('Valencia: Fastest rise')
 })
