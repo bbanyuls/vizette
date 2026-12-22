@@ -1,0 +1,106 @@
+import { Dialog } from '@base-ui/react/dialog'
+import { useDeferredValue, useMemo, useRef, useState } from 'react'
+import { dataOf, MAX_ROWS, readPaste, readTable } from '../chart/data'
+import { makeSet, MOST, refit, splitsOf } from '../chart/reuse'
+import type { Spec } from '../chart/types'
+import { isTable, readFile, typed, type Incoming } from '../import'
+import { addAll, edit, useChart } from '../store'
+import { Mini } from './Chart'
+import { Field, Pick, Segment } from './controls'
+import { toast } from './toast'
+
+const toSheet = () => document.querySelector<HTMLElement>('.paper-svg')
+const count = (n: number, one: string) => `${n.toLocaleString('en-US')} ${one}${n === 1 ? '' : 's'}`
+
+/** New numbers in a finished chart, seen before they are used. */
+export function ReplaceData({ onClose }: { onClose: () => void }) {
+  const spec = useChart()
+  const [data, setData] = useState<Incoming>(() => typed('')), file = useRef<HTMLInputElement>(null)
+  const settled = useDeferredValue(data)
+  const made = useMemo(() => {
+    const { table, total } = readPaste(settled.text)
+    return isTable(table) && readTable(table, settled.mark).series.length ? refit(spec, table, settled.mark, Math.max(0, total - MAX_ROWS)) : null
+  }, [settled, spec])
+  const size = (s: Spec) => `${count(s.table.length - 1, 'row')}, ${count(s.table[0].length - 1, 'column')}`
+  const use = () => { edit((s) => ({ ...made!.spec, id: s.id, shelf: s.shelf })); onClose(); toast('Data replaced, ⌘Z to undo') }
+  return (
+    <Dialog.Root open onOpenChange={(v) => v || onClose()}>
+      <Dialog.Portal>
+        <Dialog.Backdrop className="scrim" />
+        <Dialog.Popup className="popup dialog" finalFocus={toSheet}>
+          <Dialog.Title>Replace data</Dialog.Title>
+          <Dialog.Description>The design stays. Colors, notes and labels follow the names in your table</Dialog.Description>
+          <div className="make">
+            <div>
+              {data.sheets.length > 1 && <Pick label="Sheet to use" value={data.sheets.find((x) => x.text === data.text)?.name ?? data.sheets[0].name} options={data.sheets.map((x) => ({ value: x.name, label: x.name }))} onChange={(n) => setData({ ...data, text: data.sheets.find((x) => x.name === n)!.text })} />}
+              <textarea className="field data" aria-label="New data" value={data.text} spellCheck={false} placeholder="Paste cells from Excel or Google Sheets" onChange={(e) => setData(typed(e.target.value))} />
+              <p className="hint" role="status">{made ? `${size(made.spec)}. Before: ${size(spec)}` : settled.text.trim() ? 'Needs a column of labels and a column of numbers' : `Now: ${size(spec)}`}</p>
+            </div>
+            <div className="refit">
+              <Mini spec={made?.spec ?? spec} />
+              {made && (made.lost.length ? <p role="status"><strong>Not in the new data: {made.lost.slice(0, 6).join(', ')}{made.lost.length > 6 ? ` and ${made.lost.length - 6} more` : ''}.</strong> What was tied to {made.lost.length === 1 ? 'it' : 'them'}, such as a color or a label, does not show.</p>
+                : <p role="status">Every name the design uses was found.</p>)}
+              {made && (spec.title || spec.description) && <p className="hint">Check that the title and description are still true.</p>}
+            </div>
+          </div>
+          <input ref={file} type="file" accept=".csv,.tsv,.txt,.xlsx" hidden aria-label="New data file" onChange={async (e) => { const f = e.target.files?.[0]; e.target.value = ''; const t = await readFile(f); if (t) setData(t) }} />
+          <div className="dialog-foot">
+            <button className="btn" onClick={() => file.current?.click()}>Choose a file</button>
+            <button className="btn primary" disabled={!made} onClick={use}>Replace data</button>
+          </div>
+        </Dialog.Popup>
+      </Dialog.Portal>
+    </Dialog.Root>
+  )
+}
+
+/** A title that names one of the parts, such as "Rents in Madrid", with the name left open. */
+function openTitle(s: Spec, by: string): string {
+  const d = dataOf(s), names = by === 'column' ? d.series.map((x) => x.name) : by === 'row' ? d.cats : []
+  const found = names.filter((n) => n.length > 2 && s.title.includes(n)).sort((a, b) => b.length - a.length)[0]
+  return found ? s.title.replace(found, '{name}') : s.title ? `${s.title}: {name}` : '{name}'
+}
+
+/** One chart for each column, row or group, all in the look of this one. */
+export function MakeSet({ onClose, onMade }: { onClose: () => void; onMade: () => void }) {
+  const spec = useChart(), splits = useMemo(() => splitsOf(spec), [spec])
+  const [by, setBy] = useState(splits[0]?.id ?? ''), [own, setOwn] = useState<string | null>(null), [together, setTogether] = useState(true)
+  const title = own ?? openTitle(spec, by), late = useDeferredValue(title)
+  const made = useMemo(() => (by ? makeSet(spec, by, late, together) : []), [spec, by, late, together])
+  const all = splits.find((x) => x.id === by)?.count ?? 0
+  const make = () => {
+    const shelf = (spec.title || 'New set').slice(0, 60)
+    addAll(made.map((c) => ({ ...c, shelf })))
+    toast(`${count(made.length, 'chart')} made, ⌘Z to undo`)
+    onMade()
+  }
+  return (
+    <Dialog.Root open onOpenChange={(v) => v || onClose()}>
+      <Dialog.Portal>
+        <Dialog.Backdrop className="scrim" />
+        <Dialog.Popup className="popup dialog" finalFocus={toSheet}>
+          <Dialog.Title>Make a set</Dialog.Title>
+          <Dialog.Description>{splits.length ? 'Many charts from one table, all with the look of this one' : 'This table has one column of numbers, so there is nothing to split. Add columns, or a column of words such as a region'}</Dialog.Description>
+          {splits.length > 0 && <div className="make">
+            <div className="set">
+              <h3>One chart for each</h3>
+              <Segment label="One chart for each" value={by} options={splits.slice(0, 4).map((x) => ({ value: x.id, label: x.name }))} onChange={(v) => { setBy(v); setOwn(null) }} />
+              <h3>Title</h3>
+              <textarea className="field" rows={3} aria-label="Title of each chart" value={title} onChange={(e) => setOwn(e.target.value)} />
+              <p className="hint">{'{name}'} becomes the name of each part, {'{value}'} its last number</p>
+              <div className="setting"><span>Same scale in every chart</span><Field label="Same scale in every chart" control={{ kind: 'switch' }} value={together} onChange={setTogether} /></div>
+            </div>
+            <div className="set-view">
+              {made.slice(0, 4).map((c) => <Mini key={c.id} spec={c} />)}
+              <p className="hint" role="status">{made.length > 4 ? `And ${made.length - 4} more` : ''}{all > MOST ? `. A set has at most ${MOST} charts, so ${all - MOST} are left out` : ''}</p>
+            </div>
+          </div>}
+          <div className="dialog-foot">
+            <span className="hint">{made.length > 0 && 'They go on a shelf of their own'}</span>
+            <button className="btn primary" disabled={!made.length} onClick={make}>{made.length ? `Make ${count(made.length, 'chart')}` : 'Make charts'}</button>
+          </div>
+        </Dialog.Popup>
+      </Dialog.Portal>
+    </Dialog.Root>
+  )
+}

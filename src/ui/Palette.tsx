@@ -11,6 +11,7 @@ import { addFill, addLine, addBand, addEvent, addOverlay, addNote, copyStyle, pa
 import { applyTheme } from './Looks'
 import { useMine } from './mine'
 import { toggleMode } from './mode'
+import { keepTemplate, useTemplates } from './templates'
 import { toast } from './toast'
 
 /** Names that start with what was typed come first, then other words in the name, then related words. */
@@ -22,7 +23,7 @@ export function rank(value: string, search: string, keywords: string[] = []) {
   return Math.min(...scores)
 }
 
-export function Palette({ open, onOpen, onNew, onWeb, onData, onAll }: { open: boolean; onOpen: (v: boolean) => void; onNew: () => void; onWeb: () => void; onData: () => void; onAll: () => void }) {
+export function Palette({ open, onOpen, onNew, onWeb, onData, onAll, onReplace, onSet }: { open: boolean; onOpen: (v: boolean) => void; onNew: () => void; onWeb: () => void; onData: () => void; onAll: () => void; onReplace: () => void; onSet: () => void }) {
   const spec = useChart()
   const [query, setQuery] = useState('')
   useEffect(() => { if (!open) setQuery('') }, [open])
@@ -36,7 +37,7 @@ export function Palette({ open, onOpen, onNew, onWeb, onData, onAll }: { open: b
   }
   const names = [...new Set(entities(spec, dataOf(spec)).names)].filter(Boolean).slice(0, 30)
   const actions: [string, string, () => unknown][] = [
-    ['New chart', 'create paste data', onNew], ['Edit data', 'table numbers rows columns spreadsheet rename', onData], ['Swap rows and columns', 'transpose turn flip table data', () => edit((s) => ({ ...s, table: transpose(s.table) }))], ['Duplicate this chart', 'copy', () => duplicate(spec.id)],
+    ['New chart', 'create paste data', onNew], ['Edit data', 'table numbers rows columns spreadsheet rename', onData], ['Replace data', 'update refresh new numbers paste keep design', onReplace], ['Make a set of charts', 'many batch one per column row region small multiples series', onSet], ['Save as template', 'reuse start keep design', () => keepTemplate(spec)], ['Swap rows and columns', 'transpose turn flip table data', () => edit((s) => ({ ...s, table: transpose(s.table) }))], ['Duplicate this chart', 'copy', () => duplicate(spec.id)],
     ...(charts.length > 1 ? [['Delete this chart', 'remove trash', () => { remove(spec.id); toast('Chart deleted, ⌘Z to undo') }]] as [string, string, () => unknown][] : []),
     ['See all charts', 'browse overview list grid library shelf shelves folder project', onAll], ['Suggestions', 'check problems advice improve', () => openPart('checks')], ['Add a note', 'annotation text', addNote],
     ...(hasLines(spec.type) ? [['Add a target line', 'goal limit reference threshold', () => addLine('')], ['Add an average line', 'mean reference', () => addLine('average')]] as [string, string, () => unknown][] : []),
@@ -47,7 +48,7 @@ export function Palette({ open, onOpen, onNew, onWeb, onData, onAll }: { open: b
     ['Put on a website', 'embed html publish interactive iframe phone mobile responsive web', onWeb],
     ['Copy style', 'theme', () => copyStyle(spec)], ['Paste style', 'theme', pasteStyle],
     ['Copy as PNG', 'export image clipboard', async () => { await copyPng(spec); toast('Copied as PNG') }], ['Download PNG', 'export image', () => savePng(spec)], ['Download PNG for print', 'export image large 4x', () => savePng(spec, 4)], ['Download PNG, no background', 'export image transparent', () => savePng(spec, 2, true)], ['Download SVG', 'export vector', () => saveSvg(spec)], ['Download CSV', 'export data table', () => saveCsv(spec)],
-    ['Download a backup', 'save export all charts json', () => saveBackup(charts, mine)],
+    ['Download a backup', 'save export all charts json', () => saveBackup(charts, mine, useTemplates.getState().list)],
     ['Use light or dark interface', 'mode theme night', toggleMode], ['Undo', '', undo], ['Redo', '', redo],
   ]
   // Before anything is typed, what can be done is more use than a list of settings.

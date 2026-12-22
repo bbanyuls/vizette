@@ -1,13 +1,16 @@
 import { Dialog } from '@base-ui/react/dialog'
-import { ClipboardPaste } from 'lucide-react'
+import { ClipboardPaste, Trash2 } from 'lucide-react'
 import { useDeferredValue, useMemo, useRef, useState } from 'react'
 import { facing, MAX_ROWS, readPaste, readTable, suggestTypes } from '../chart/data'
 import { matchPlaces, positions } from '../chart/places'
+import { refit } from '../chart/reuse'
 import { render } from '../chart/render'
 import { TYPES, type ChartType } from '../chart/types'
 import { isTable, readFile, typed, type Incoming } from '../import'
 import { Pick } from './controls'
-import { add, draft, write } from '../store'
+import { add, draft, useStore, write } from '../store'
+import { removeTemplate, returnTemplate, useTemplates } from './templates'
+import { toast } from './toast'
 
 const MAP = 'State\tSample visits\nCA\t940\nTX\t620\nNY\t590\nWA\t480\nOR\t280\nAZ\t320\nFL\t520\nCO\t360\nIL\t490\nNV\t180\nUT\t260\nMA\t410\nGA\t290\nNC\t340\nVA\t430'
 const EXAMPLE = 'Month\tMadrid\tBarcelona\tValencia\nJan\t10\t14\t16\nFeb\t12\t15\t17\nMar\t16\t17\t19\nApr\t18\t19\t21\nMay\t23\t22\t24\nJun\t29\t26\t28\nJul\t33\t29\t30\nAug\t32\t29\t31\nSep\t27\t26\t28\nOct\t20\t22\t24\nNov\t14\t17\t20\nDec\t10\t14\t17'
@@ -18,7 +21,7 @@ export function NewChart({ data, onData, shelf, onMade }: { data: Incoming | nul
   const file = useRef<HTMLInputElement>(null)
   /** A chart was just made, so its title is next and the window must not take the focus back. */
   const made = useRef(false)
-  const [choice, setChoice] = useState<ChartType | null>(null)
+  const [choice, setChoice] = useState<string | null>(null)
   const settled = useDeferredValue(text ?? '')
   const { raw, table, total, named, ready, turned } = useMemo(() => {
     const read = readPaste(settled), ready = isTable(read.table) && readTable(read.table, mark).series.length > 0
@@ -34,13 +37,18 @@ export function NewChart({ data, onData, shelf, onMade }: { data: Incoming | nul
     // Positions have no other use than a map. A long list of places reads best as one too.
     const best: ChartType[] = positions(series) ? ['symbol-map'] : first === 'histogram' && found > cats.length * 0.9 ? [...maps, first, ...others] : [first, ...maps, ...others]
     return [...best.slice(0, 5), 'table' as const].map((type) => {
-      const spec = draft(facingFor(type), type, mark)
-      return { type, name: TYPES.find((t) => t.id === type)!.name, html: { __html: render({ ...spec, style: { ...spec.style, padding: 16 } }, { width: 400, height: 260 }) } }
+      const spec = draft(facingFor(type), type, mark, total)
+      return { id: type as string, name: TYPES.find((t) => t.id === type)!.name, spec, html: { __html: render({ ...spec, style: { ...spec.style, padding: 16 } }, { width: 400, height: 260 }) } }
     })
-  }, [table, raw, ready, mark])
-  const type = options.some((o) => o.type === choice) ? choice! : options[0]?.type
+  }, [table, raw, ready, mark, total])
+  const templates = useTemplates((s) => s.list)
+  const kept = useMemo(() => (ready ? templates.map((t) => {
+    const { spec } = refit(t.spec, raw, mark, Math.max(0, total - MAX_ROWS))
+    return { id: 'own:' + t.id, name: t.name, spec: { ...spec, id: crypto.randomUUID() }, html: { __html: render(spec) } }
+  }) : []), [templates, raw, ready, mark, total])
+  const every = [...options, ...kept], chosen = every.find((o) => o.id === choice) ?? every[0]
   const close = () => { setChoice(null); onData(null) }
-  const make = (t: ChartType) => { add({ ...draft(facingFor(t), t, mark, total), shelf }); made.current = true; close(); onMade() }
+  const make = (o: (typeof every)[number]) => { add({ ...o.spec, shelf }); made.current = true; close(); onMade() }
 
   return (
     <Dialog.Root open={text !== null} onOpenChange={(v) => v || close()}
@@ -60,7 +68,14 @@ export function NewChart({ data, onData, shelf, onMade }: { data: Incoming | nul
             </div>
             <div className="options" role="group" aria-label="Charts that suit your data">
               {options.map((o) => (
-                <button key={o.type} aria-label={o.name} aria-pressed={o.type === type} onClick={() => setChoice(o.type)} onDoubleClick={() => make(o.type)}><span aria-hidden dangerouslySetInnerHTML={o.html} />{o.name}</button>
+                <button key={o.id} aria-label={o.name} aria-pressed={o === chosen} onClick={() => setChoice(o.id)} onDoubleClick={() => make(o)}><span aria-hidden dangerouslySetInnerHTML={o.html} />{o.name}</button>
+              ))}
+              {kept.length > 0 && <h3>Your templates</h3>}
+              {kept.map((o, i) => (
+                <div key={o.id} className="kept">
+                  <button aria-label={`Template ${o.name}`} aria-pressed={o === chosen} onClick={() => setChoice(o.id)} onDoubleClick={() => make(o)}><span aria-hidden style={{ background: o.spec.style.background }} dangerouslySetInnerHTML={o.html} />{o.name}</button>
+                  <button className="icon" aria-label={`Delete template ${o.name}`} title="Delete template" onClick={() => { const t = templates[i]; if (removeTemplate(t.id)) { useStore.setState({ aside: () => returnTemplate(t, i) }); toast('Template deleted, ⌘Z to undo') } }}><Trash2 /></button>
+                </div>
               ))}
               {!options.length && <div className="waiting"><ClipboardPaste /><p>Charts that suit your data appear here</p><button className="btn" onClick={() => onData(typed(EXAMPLE))}>Try an example</button><button className="btn" onClick={() => { setChoice('region-map'); onData(typed(MAP)) }}>Try a map</button></div>}
             </div>
@@ -68,7 +83,7 @@ export function NewChart({ data, onData, shelf, onMade }: { data: Incoming | nul
           <input ref={file} type="file" accept=".csv,.tsv,.txt,.xlsx" hidden aria-label="Data file" onChange={async (e) => { const f = e.target.files?.[0]; e.target.value = ''; const t = await readFile(f); if (t) onData(t) }} />
           <div className="dialog-foot">
             <button className="btn" onClick={() => file.current?.click()}>Choose a file</button>
-            <button className="btn primary" disabled={!type} onClick={() => type && make(type)}>Create chart</button>
+            <button className="btn primary" disabled={!chosen} onClick={() => chosen && make(chosen)}>Create chart</button>
           </div>
         </Dialog.Popup>
       </Dialog.Portal>

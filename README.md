@@ -19,6 +19,7 @@ npm run build
 - `src/chart/checks.ts` holds the suggestions shown in the Suggestions panel.
 - `src/chart/page.ts` builds the self-contained web page: several layouts, hover values and a table for screen readers.
 - `src/chart/themes.ts` has the chart themes and `readSpec`, which checks saved and restored charts.
+- `src/chart/reuse.ts` puts new data into a finished chart. Replace data, templates and sets all use it.
 - `src/chart/places.ts` matches names, codes and coordinates to places. `src/chart/maps.ts` draws them.
 
 ## Maps

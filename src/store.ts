@@ -110,6 +110,12 @@ export function add(spec: Spec) {
   commit({ charts: place(get().charts, spec), current: spec.id })
   set((s) => ({ picked: null, part: isTool(s.part) ? s.part : s.part && 'all' }))
 }
+/** Several charts at once, as one step to undo. The first one opens. */
+export function addAll(specs: Spec[]) {
+  if (!specs.length) return
+  commit({ charts: [...specs, ...get().charts], current: specs[0].id })
+  set({ picked: null })
+}
 /** A new chart ready to look at, before it is added to the list. */
 export function draft(table: string[][], type: ChartType = suggestTypes(table)[0], mark: Spec['mark'] = 'auto', total = 0): Spec {
   const spec = newSpec({ table, type, mark, cut: Math.max(0, total - MAX_ROWS) })
