@@ -209,6 +209,8 @@ test('a look with a logo is saved as a theme and used on another chart', async (
 
 test('one click on an empty title is enough to write it', async ({ editor, page }) => {
   await editor.newChart('Place\tValue\nMadrid\t5\nParis\t3')
+  await expect(page.getByRole('textbox', { name: 'Edit title' })).toBeFocused()
+  await page.keyboard.press('Escape')
   await editor.sheet.getByText('Add a title').click()
   await page.keyboard.type('Madrid leads')
   await page.keyboard.press('Enter')
@@ -237,6 +239,14 @@ test('every chart type can be chosen and exported', async ({ editor, page }) => 
     await expect(types.nth(i)).toHaveAttribute('aria-pressed', 'true')
     expect(await editor.sheet.locator('svg').innerHTML()).not.toMatch(/NaN|undefined|Infinity/)
   }
+})
+
+test('a new chart asks for its title, on the chart', async ({ editor, page }) => {
+  await editor.newChart('City\tRent\nMadrid\t21\nParis\t31')
+  await expect(page.getByRole('textbox', { name: 'Edit title' })).toBeFocused()
+  await page.keyboard.type('Paris costs most')
+  await page.keyboard.press('Enter')
+  await editor.expectChart({ title: 'Paris costs most' })
 })
 
 test('the type picker leaves the chart in view and follows to the next chart', async ({ editor, page }) => {

@@ -151,6 +151,7 @@ li:hover .more, .more:focus-visible, .more[data-popup-open] { opacity: 1; }
 .outline[data-picked] { opacity: 1; }
 .vertex { position: absolute; width: 8px; height: 8px; margin: -4px; border: 1.5px solid #2f7bf6; border-radius: 2px; background: #fff; pointer-events: none; opacity: .6; }
 .vertex[data-picked] { opacity: 1; }
+.inline-edit::placeholder { color: color-mix(in srgb, currentColor 45%, transparent); }
 .inline-edit { position: absolute; z-index: 4; padding: 6px; border: 1px solid #2f7bf6; border-radius: 4px; resize: none; overflow: hidden; outline: 0; }
 .tip { position: absolute; z-index: 5; pointer-events: none; transform: translate(-50%, -100%); white-space: pre; padding: 8px 12px; border-radius: 8px; background: var(--float); color: var(--t2); box-shadow: 0 0 0 1px var(--line), var(--shadow); font-size: 12px; line-height: 16px; font-variant-numeric: tabular-nums; }
 .tip::first-line { color: var(--t1); }

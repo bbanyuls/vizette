@@ -22,6 +22,8 @@ interface State extends Snapshot {
   part: View
   /** The exact thing picked on the canvas, such as `series:Harbour`. */
   picked: string | null
+  /** The text being written on the sheet itself, by its canvas id. */
+  editing: string | null
   /** A setting to flash after jumping to it from search. */
   flash: string | null
   /** With the size of the sheet it came from, so text can be fitted to another. */
@@ -55,7 +57,7 @@ function load(): Snapshot {
 }
 
 export const useStore = create<State>(() => ({
-  ...load(), past: [], future: [], part: 'all', picked: null, flash: null, copiedStyle: null, saveFailed: false, sight: 'normal', aside: null,
+  ...load(), past: [], future: [], part: 'all', picked: null, editing: null, flash: null, copiedStyle: null, saveFailed: false, sight: 'normal', aside: null,
 }))
 const { getState: get, setState: set } = useStore
 
@@ -158,6 +160,8 @@ export function pick(id: string | null) {
   const kind = id.split(':')[0]
   set({ picked: id, part: ({ note: 'notes', ref: 'refs', band: 'refs', overlay: 'refs', fill: 'refs' }[kind] ?? kind) as Part })
 }
+/** Open a text on the sheet for writing. */
+export const write = (id: string) => { pick(id); set({ editing: id }) }
 export const openPart = (part: View) => set({ part, picked: null })
 export function jump(part: Part, settingId: string) {
   set({ part, picked: null, flash: null })

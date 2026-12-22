@@ -6,7 +6,7 @@ import { render } from '../chart/render'
 import { TYPES, type ChartType } from '../chart/types'
 import { isTable, readFile, typed, type Incoming } from '../import'
 import { Pick } from './controls'
-import { add, draft } from '../store'
+import { add, draft, write } from '../store'
 
 const EXAMPLE = 'Month\tMadrid\tBarcelona\tValencia\nJan\t10\t14\t16\nFeb\t12\t15\t17\nMar\t16\t17\t19\nApr\t18\t19\t21\nMay\t23\t22\t24\nJun\t29\t26\t28\nJul\t33\t29\t30\nAug\t32\t29\t31\nSep\t27\t26\t28\nOct\t20\t22\t24\nNov\t14\t17\t20\nDec\t10\t14\t17'
 
@@ -14,6 +14,8 @@ export function NewChart({ data, onData, shelf, onMade }: { data: Incoming | nul
   const text = data?.text ?? null, mark = data?.mark ?? 'auto'
   const onText = (v: string) => onData({ text: v, mark, sheets: [] })
   const file = useRef<HTMLInputElement>(null)
+  /** A chart was just made, so its title is next and the window must not take the focus back. */
+  const made = useRef(false)
   const [choice, setChoice] = useState<ChartType | null>(null)
   const settled = useDeferredValue(text ?? '')
   const { raw, table, total, named, ready, turned } = useMemo(() => {
@@ -28,13 +30,14 @@ export function NewChart({ data, onData, shelf, onMade }: { data: Incoming | nul
   }) : []), [table, raw, ready, mark])
   const type = options.some((o) => o.type === choice) ? choice! : options[0]?.type
   const close = () => { setChoice(null); onData(null) }
-  const make = (t: ChartType) => { add({ ...draft(facingFor(t), t, mark, total), shelf }); close(); onMade() }
+  const make = (t: ChartType) => { add({ ...draft(facingFor(t), t, mark, total), shelf }); made.current = true; close(); onMade() }
 
   return (
-    <Dialog.Root open={text !== null} onOpenChange={(v) => v || close()}>
+    <Dialog.Root open={text !== null} onOpenChange={(v) => v || close()}
+      onOpenChangeComplete={(open) => { if (open) made.current = false; else if (made.current) write('title') }}>
       <Dialog.Portal>
         <Dialog.Backdrop className="scrim" />
-        <Dialog.Popup className="popup dialog" finalFocus={() => document.querySelector<HTMLElement>('.paper-svg')}>
+        <Dialog.Popup className="popup dialog" finalFocus={() => (made.current ? false : document.querySelector<HTMLElement>('.paper-svg'))}>
           <Dialog.Title>New chart</Dialog.Title>
           <Dialog.Description>Names go in the first row, labels in the first column</Dialog.Description>
           <div className="make">
