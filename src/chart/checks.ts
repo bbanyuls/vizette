@@ -147,6 +147,8 @@ export function runChecks(s: Spec): Check[] {
       ? { label: 'Give each its own panel', apply: (c) => ({ ...c, panels: true }) }
       : { label: `Emphasize ${d.series[0].name}`, apply: (c) => ({ ...c, highlight: [d.series[0].name] }) } })
 
+  if (!s.format.compact && !isShare(s.type) && s.type !== 'calendar' && values.some((v) => Math.abs(v ?? 0) >= 1e7))
+    out.push({ id: 'long-numbers', part: 'format', text: 'Numbers this long are hard to compare.', fix: { label: 'Shorten them', apply: (c) => ({ ...c, format: { ...c.format, compact: true } }) } })
   if (contrast(s.style.text, s.style.background) < 4.5 || contrast(s.style.muted, s.style.background) < 4.5)
     out.push({ id: 'text', part: 'chart', text: 'Some text is hard to read on this background.' })
 
