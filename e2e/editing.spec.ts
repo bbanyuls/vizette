@@ -252,7 +252,8 @@ test('a new chart asks for its title, on the chart', async ({ editor, page }) =>
 
 test('color a word of the title where it is written, and take it back', async ({ editor, page }) => {
   await editor.sheet.locator('[data-part=title]').dblclick()
-  await page.keyboard.press('Home')
+  // On a Mac, Home moves the caret in Chrome only.
+  await page.locator('textarea.inline-edit').evaluate((el: HTMLTextAreaElement) => el.setSelectionRange(0, 0))
   for (let i = 0; i < 'Cycling'.length; i++) await page.keyboard.press('Shift+ArrowRight')
   const bar = page.getByRole('toolbar', { name: 'Style Cycling' })
   await bar.getByRole('button', { name: /^Color/ }).nth(1).click()
