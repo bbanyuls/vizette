@@ -1,16 +1,18 @@
 import { expect, test } from './fixtures'
 
-test('the data grid is one stop, with arrows inside it', async ({ page }) => {
+test('the data grid is one stop, with arrows inside it', async ({ editor, page }) => {
+  await editor.tool('Data')
   const cell = (id: string) => page.locator(`[data-cell="${id}"]`)
   await cell('1-1').focus()
   await page.keyboard.press('ArrowDown')
   await page.keyboard.press('ArrowRight')
   await expect(cell('2-2')).toBeFocused()
   for (let i = 0; i < 4; i++) await page.keyboard.press('Tab')
-  expect(await page.evaluate(() => !!document.activeElement?.closest('.inspector'))).toBe(true)
+  expect(await page.evaluate(() => !!document.activeElement?.closest('.strip'))).toBe(true)
 })
 
 test('Tab moves to the next cell after typing', async ({ editor, page }) => {
+  await editor.tool('Data')
   await page.locator('[data-cell="1-1"]').fill('77')
   await page.keyboard.press('Tab')
   await expect(page.locator('[data-cell="1-2"]')).toBeFocused()
@@ -22,6 +24,7 @@ test('Escape brings back what was there', async ({ editor, page }) => {
   await page.keyboard.type('Oops')
   await page.keyboard.press('Escape')
   await expect(editor.sheet.getByText('Cycling took off')).toBeVisible()
+  await editor.tool('Data')
   const cell = page.locator('[data-cell="1-1"]')
   await cell.fill('999')
   await cell.press('Escape')
@@ -40,7 +43,8 @@ test('parts of the chart are reached and edited without a mouse', async ({ edito
   await expect(page.locator('.paper-svg')).toBeFocused()
 })
 
-test('focus follows into a panel and back out', async ({ page }) => {
+test('focus follows into a panel and back out', async ({ editor, page }) => {
+  await editor.overview()
   const row = page.locator('[data-part-row=values]')
   await row.focus()
   await page.keyboard.press('Enter')
@@ -49,7 +53,8 @@ test('focus follows into a panel and back out', async ({ page }) => {
   await expect(row).toBeFocused()
 })
 
-test('closing search returns to where you were', async ({ page }) => {
+test('closing search returns to where you were', async ({ editor, page }) => {
+  await editor.tool('Data')
   const cell = page.locator('[data-cell="2-1"]')
   await cell.focus()
   await page.keyboard.press('ControlOrMeta+k')

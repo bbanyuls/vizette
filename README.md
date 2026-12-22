@@ -15,7 +15,7 @@ npm run build
 ```
 
 - `src/chart/render.ts` turns a chart document into SVG. The canvas, thumbnails and exports all use it.
-- `src/chart/settings.ts` lists every setting. The settings panel and ⌘K search are built from it.
+- `src/chart/settings.ts` lists every setting. The settings card and ⌘K search are built from it.
 - `src/chart/checks.ts` holds the suggestions shown in the Suggestions panel.
 - `src/chart/page.ts` builds the self-contained web page: several layouts, hover values and a table for screen readers.
 - `src/chart/themes.ts` has the chart themes and `readSpec`, which checks saved and restored charts.

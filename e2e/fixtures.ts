@@ -9,7 +9,7 @@ export class Editor {
   constructor(readonly page: Page) {
     this.sheet = page.locator('.paper')
     this.panel = page.locator('.inspector')
-    this.charts = page.locator('.rail li')
+    this.charts = page.locator('.strip li')
   }
 
   async saved(): Promise<{ charts: Spec[]; current: string } | null> {
@@ -19,7 +19,11 @@ export class Editor {
   async expectChart(match: Record<string, unknown>) {
     await expect.poll(async () => { const s = await this.saved(); return s?.charts.find((c) => c.id === s.current) }).toMatchObject(match)
   }
-  async overview() { await this.page.locator('.desk').click({ position: { x: 5, y: 5 } }) }
+  async tool(name: string) { await this.page.locator('.tools').getByRole('button', { name, exact: true }).click() }
+  async overview() {
+    await this.page.locator('.desk').click({ position: { x: 5, y: 5 } })
+    await this.tool('Settings')
+  }
   async openPart(name: string) { await this.overview(); await this.panel.locator('.row', { hasText: name }).click() }
   async exportAs(name: string) {
     await this.page.getByRole('button', { name: 'Export' }).click()

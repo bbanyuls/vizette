@@ -1,5 +1,5 @@
-import { ArrowLeft, Check, ChevronRight, ClipboardPaste, Copy, Eye, EyeOff, Highlighter, Plus, Trash2 } from 'lucide-react'
-import { Fragment, useEffect, useRef, useState } from 'react'
+import { ArrowLeft, Check, ChevronRight, ClipboardPaste, Copy, Eye, EyeOff, Highlighter, Plus, Trash2, X } from 'lucide-react'
+import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { runChecks } from '../chart/checks'
 import { dataOf } from '../chart/data'
 import { axisEnds, colorOf, drawn, entities, formatter, reach, typedNumber } from '../chart/render'
@@ -22,17 +22,31 @@ export const pasteStyle = () => {
   if (st) edit((s) => ({ ...s, style: structuredClone(st) }))
 }
 
-export function Inspector() {
+/** The settings card. It sits beside the sheet, level with what was picked. */
+export function Inspector({ left, level, onData }: { left: number; level: number; onData: () => void }) {
   const spec = useChart()
   const { part, flash } = useStore()
+  const card = useRef<HTMLElement>(null)
   const body = useRef<HTMLDivElement>(null)
+  const [top, setTop] = useState(16)
+
+  useLayoutEffect(() => {
+    const el = card.current, desk = el?.parentElement
+    if (!el || !desk) return
+    const place = () => setTop(Math.max(16, Math.min(level, desk.clientHeight - el.offsetHeight - 16)))
+    place()
+    const ro = new ResizeObserver(place)
+    ro.observe(el)
+    ro.observe(desk)
+    return () => ro.disconnect()
+  }, [level, part])
 
   const before = useRef(part)
   useEffect(() => {
     body.current?.scrollTo(0, 0)
-    // Opening a panel or going back removes the button that was pressed, so focus follows to where it leads.
+    // Moving between cards removes the button that was pressed, so focus follows to where it leads.
     if (before.current !== part && (!document.activeElement || document.activeElement === document.body))
-      document.querySelector<HTMLElement>(part ? '.inspector > header button' : `.inspector [data-part-row="${before.current}"]`)?.focus()
+      document.querySelector<HTMLElement>(part === null ? '.paper-svg' : (part === 'all' && before.current && `.inspector [data-part-row="${before.current}"]`) || '.inspector > header button')?.focus()
     before.current = part
   }, [part])
   useEffect(() => {
@@ -44,11 +58,16 @@ export function Inspector() {
     return () => clearTimeout(t)
   }, [flash])
 
+  if (part === null) return null
   return (
-    <aside className="inspector" aria-label="Chart settings">
-      {part && <header><button className="icon" aria-label="Back to all settings" onClick={() => openPart(null)}><ArrowLeft /></button><h2>{part === 'checks' ? 'Suggestions' : PARTS[part]}</h2></header>}
-      <div className="panel" ref={body} key={part ?? 'overview'}>
-        {part === null ? <Overview spec={spec} /> : part === 'checks' ? <Checks spec={spec} /> : <Detail spec={spec} part={part} flash={flash} />}
+    <aside className="inspector" ref={card} aria-label="Chart settings" style={{ left, top }}>
+      <header>
+        {part !== 'all' && <button className="icon" aria-label="Back to all settings" onClick={() => openPart('all')}><ArrowLeft /></button>}
+        <h2>{part === 'all' ? 'Settings' : part === 'checks' ? 'Suggestions' : PARTS[part]}</h2>
+        <button className="icon" aria-label="Close settings" title="Close" onClick={() => openPart(null)}><X /></button>
+      </header>
+      <div className="panel" ref={body} key={part}>
+        {part === 'all' ? <Overview spec={spec} /> : part === 'checks' ? <Checks spec={spec} onData={onData} /> : <Detail spec={spec} part={part} flash={flash} />}
       </div>
     </aside>
   )
@@ -73,35 +92,37 @@ function summary(s: Spec, part: Part): string {
   }
 }
 
-const GROUPS: Part[][] = [['title', 'description', 'source'], ['series', 'marks', 'legend'], ['refs', 'notes'], ['values', 'labels', 'format']]
+const GROUPS: Part[][] = [['chart'], ['title', 'description', 'source'], ['series', 'marks', 'legend'], ['refs', 'notes'], ['values', 'labels', 'format']]
 
 function Overview({ spec }: { spec: Spec }) {
-  const [peek, setPeek] = useState<string | null>(null)
   const settings = activeSettings(spec)
   const checks = runChecks(spec).length
   const has = (p: Part) => p === 'series' || p === 'notes' || (p === 'refs' && hasLines(spec.type)) || settings.some((x) => x.part === p)
   const row = (p: Part) => <button key={p} data-part-row={p} className="row" onClick={() => openPart(p)}><span>{PARTS[p]}</span><em>{summary(spec, p)}</em><ChevronRight /></button>
   return <>
-    <section>
-      <h3>Type<em>{peek ?? TYPES.find((t) => t.id === spec.type)!.name}</em></h3>
-      <div className="types" role="group" aria-label="Chart type" onPointerLeave={() => setPeek(null)}>
-        {TYPES.map((t) => <button key={t.id} aria-label={t.name} aria-pressed={t.id === spec.type} onPointerEnter={() => setPeek(t.name)} onFocus={() => setPeek(t.name)} onBlur={() => setPeek(null)} onClick={() => put(['type'], t.id)}><Thumb spec={spec} type={t.id} /></button>)}
-      </div>
-    </section>
-    <section>
-      <h3>Theme</h3>
-      <div className="themes">
-        {THEMES.map((t) => (
-          <button key={t.id} onClick={() => applyTheme(t.id)} aria-pressed={summary(spec, 'chart') === t.name}>
-            <span style={{ background: t.style.background, color: t.style.text, fontFamily: t.style.font }}>Aa<i style={{ background: t.style.palette[0] }} /></span>{t.name}
-          </button>
-        ))}
-      </div>
-      <div className="rows">{row('chart')}</div>
-    </section>
     {GROUPS.map((g, i) => <section key={i} className="rows">{g.filter(has).map(row)}</section>)}
     <section className="rows"><button className="row" data-part-row="checks" onClick={() => openPart('checks')}><span>Suggestions</span><em>{checks || 'None'}</em><ChevronRight /></button></section>
   </>
+}
+
+export function Types({ spec }: { spec: Spec }) {
+  return (
+    <div className="types" role="group" aria-label="Chart type">
+      {TYPES.map((t) => <button key={t.id} aria-label={t.name} aria-pressed={t.id === spec.type} onClick={() => put(['type'], t.id)}><Thumb spec={spec} type={t.id} />{t.name}</button>)}
+    </div>
+  )
+}
+
+export function Themes({ spec }: { spec: Spec }) {
+  return (
+    <div className="themes" role="group" aria-label="Theme">
+      {THEMES.map((t) => (
+        <button key={t.id} onClick={() => applyTheme(t.id)} aria-pressed={summary(spec, 'chart') === t.name}>
+          <span style={{ background: t.style.background, color: t.style.text, fontFamily: t.style.font }}>Aa<i>{t.style.palette.slice(0, 5).map((c) => <b key={c} style={{ background: c }} />)}</i></span>{t.name}
+        </button>
+      ))}
+    </div>
+  )
 }
 
 function Detail({ spec, part, flash }: { spec: Spec; part: Part; flash: string | null }) {
@@ -109,7 +130,6 @@ function Detail({ spec, part, flash }: { spec: Spec; part: Part; flash: string |
   const errors: Record<string, string | undefined> = { 'values.values.min': ends.minError, 'values.values.max': ends.maxError }
   return (
     <section className="settings">
-      {part === 'chart' && <Sizes spec={spec} />}
       {part === 'series' && <Series spec={spec} />}
       {part === 'notes' && <Notes spec={spec} />}
       {part === 'refs' && <Lines spec={spec} />}
@@ -128,12 +148,12 @@ function Detail({ spec, part, flash }: { spec: Spec; part: Part; flash: string |
   )
 }
 
-function Checks({ spec }: { spec: Spec }) {
+function Checks({ spec, onData }: { spec: Spec; onData: () => void }) {
   const checks = runChecks(spec)
   return (
     <section className="settings">
       {checks.length === 0 && <p className="hint">Nothing to fix. The chart has a title, a source, alt text and readable colors.</p>}
-      {checks.map((c) => <div key={c.id} className="check"><p>{c.text}</p><button className="btn" onClick={() => (c.fix ? edit(c.fix.apply) : c.go ? (c.go.cell ? document.querySelector<HTMLElement>('.grid [aria-invalid]')?.focus() : jump(c.part, c.go.setting)) : openPart(c.part))}>{c.fix?.label ?? c.go?.label ?? `Open ${PARTS[c.part].toLowerCase()}`}</button>{c.dismiss && <button className="btn" onClick={() => edit(c.dismiss!.apply)}>{c.dismiss.label}</button>}</div>)}
+      {checks.map((c) => <div key={c.id} className="check"><p>{c.text}</p><button className="btn" onClick={() => (c.fix ? edit(c.fix.apply) : c.go ? (c.go.cell ? (onData(), requestAnimationFrame(() => document.querySelector<HTMLElement>('.grid [aria-invalid]')?.focus())) : jump(c.part, c.go.setting)) : openPart(c.part))}>{c.fix?.label ?? c.go?.label ?? `Open ${PARTS[c.part].toLowerCase()}`}</button>{c.dismiss && <button className="btn" onClick={() => edit(c.dismiss!.apply)}>{c.dismiss.label}</button>}</div>)}
     </section>
   )
 }
@@ -150,17 +170,16 @@ export function resize(width: number, height: number) {
     }
   })
 }
-function Sizes({ spec }: { spec: Spec }) {
-  return <>
-    <h3>Made for</h3>
-    <div className="sizes">
+export function Sizes({ spec }: { spec: Spec }) {
+  return (
+    <div className="sizes" role="group" aria-label="Sheet size">
       {SIZES.map(([name, w, h]) => (
         <button key={name} aria-pressed={spec.width === w && spec.height === h} title={`${w} × ${h}`} onClick={() => resize(w, h)}>
-          <span><i style={{ width: (24 * w) / Math.max(w, h), height: (24 * h) / Math.max(w, h) }} /></span>{name}
+          <span><i style={{ width: (24 * w) / Math.max(w, h), height: (24 * h) / Math.max(w, h) }} /></span>{name}<small>{w} × {h}</small>
         </button>
       ))}
     </div>
-  </>
+  )
 }
 
 function Look({ spec }: { spec: Spec }) {
@@ -184,30 +203,37 @@ function Series({ spec }: { spec: Spec }) {
   const picked = useStore((s) => s.picked)
   const d = dataOf(spec)
   const { names, byRow } = entities(spec, d)
-  const plain = { ...spec, highlight: [] }
   const shown = [...new Set(names)].slice(0, 60)
+  const one = picked?.startsWith('series:') ? picked.slice(7) : null
+  const color = (n: string) => colorOf({ ...spec, highlight: [] }, d, n)
+  const own = one === null ? {} : spec.series[one] ?? {}
   return <>
+    {one !== null && names.includes(one) && <div className="one">
+      <strong>{one || 'Unnamed'}</strong>
+      <div className="setting"><span>Color</span><Field label={`Color for ${one}`} control={{ kind: 'color' }} value={color(one)} onChange={(c) => put(['series', one, 'color'], c)} /></div>
+      <div className="setting"><span>Emphasize</span><Field label={`Emphasize ${one}`} control={{ kind: 'switch' }} value={spec.highlight.includes(one)} onChange={() => toggleEmphasis(one)} /></div>
+      {isLine(spec.type) && spec.type !== 'area-stacked' && <>
+        <div className="setting"><span>Width</span><Field label={`Width of ${one}`} control={{ kind: 'slider', min: 1, max: 16, step: 0.5, unit: 'px' }} value={own.width ?? spec.marks.line} onChange={(v) => put(['series', one, 'width'], v)} /></div>
+        <Segment label="Dash" value={own.dash ?? 'solid'} options={[{ value: 'solid', label: 'Solid' }, { value: 'dashed', label: 'Dashed' }, { value: 'dotted', label: 'Dotted' }]} onChange={(v) => put(['series', one, 'dash'], v)} />
+      </>}
+    </div>}
+    <h3>{byRow ? 'All marks' : 'All series'}<em>{names.length}</em></h3>
     <ul className="series">
       {shown.map((n) => {
-        const own = spec.series[n] ?? {}
-        const on = picked === 'series:' + n
+        const off = spec.series[n]?.hidden
         return (
-          <li key={n} data-on={on || undefined} data-off={own.hidden || undefined}>
+          <li key={n} data-on={one === n || undefined} data-off={off || undefined}>
             <div>
-              <ColorButton label={`Color for ${n}`} value={colorOf(plain, d, n)} onChange={(c) => put(['series', n, 'color'], c)} />
+              <ColorButton label={`Color for ${n}`} value={color(n)} onChange={(c) => put(['series', n, 'color'], c)} />
               <button className="name" onClick={() => pick('series:' + n)}>{n || 'Unnamed'}</button>
               <button className="icon" aria-pressed={spec.highlight.includes(n)} aria-label={`Emphasize ${n}`} title="Emphasize" onClick={() => toggleEmphasis(n)}><Highlighter /></button>
-              {!byRow && <button className="icon" aria-label={own.hidden ? `Show ${n}` : `Hide ${n}`} title={own.hidden ? 'Show' : 'Hide'} onClick={() => put(['series', n, 'hidden'], !own.hidden)}>{own.hidden ? <EyeOff /> : <Eye />}</button>}
+              {!byRow && <button className="icon" aria-label={off ? `Show ${n}` : `Hide ${n}`} title={off ? 'Show' : 'Hide'} onClick={() => put(['series', n, 'hidden'], !off)}>{off ? <EyeOff /> : <Eye />}</button>}
             </div>
-            {on && isLine(spec.type) && spec.type !== 'area-stacked' && <div className="series-more">
-              <Segment label="Dash" value={own.dash ?? 'solid'} options={[{ value: 'solid', label: 'Solid' }, { value: 'dashed', label: 'Dashed' }, { value: 'dotted', label: 'Dotted' }]} onChange={(v) => put(['series', n, 'dash'], v)} />
-              <Field label={`Width of ${n}`} control={{ kind: 'slider', min: 1, max: 10, step: 0.5, unit: 'px' }} value={own.width ?? spec.marks.line} onChange={(v) => put(['series', n, 'width'], v)} />
-            </div>}
           </li>
         )
       })}
     </ul>
-    <p className="hint">{names.length > shown.length ? `First ${shown.length} shown. Click a mark on the chart to reach the others` : 'Emphasize one and the rest turn grey'}</p>
+    {names.length > shown.length && <p className="hint">First {shown.length} shown. Click a mark on the chart to reach the others</p>}
   </>
 }
 

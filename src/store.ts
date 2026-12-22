@@ -8,8 +8,8 @@ import { SAMPLE_SOURCE, samples } from './samples'
 const KEY = 'datahandle.charts.v2'
 const OLD_KEY = 'datahandle.charts.v1'
 
-/** What the settings panel shows. Null is the overview. */
-export type View = Part | 'checks' | null
+/** What the settings card shows. `all` lists every part, null is closed. */
+export type View = Part | 'checks' | 'all' | null
 
 type Snapshot = { charts: Spec[]; current: string }
 interface State extends Snapshot {

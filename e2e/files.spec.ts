@@ -75,12 +75,12 @@ test('an embed works on another page, on desktop and phone', async ({ editor, pa
 })
 
 test('a backup brings back what is missing and nothing twice', async ({ editor, page }, info) => {
-  await page.getByText('Saved in this browser').click()
+  await page.getByRole('button', { name: 'DataHandle menu' }).click()
   const [file] = await Promise.all([page.waitForEvent('download'), page.getByRole('menuitem', { name: 'Download a backup' }).click()])
   const path = info.outputPath('backup.json')
   await file.saveAs(path)
   await editor.charts.first().hover()
-  await page.locator('.rail .more').first().click()
+  await page.locator('.strip .more').first().click()
   await page.getByRole('menuitem', { name: 'Delete' }).click()
   await expect(editor.charts).toHaveCount(5)
   await page.getByLabel('Backup file').setInputFiles(path)
