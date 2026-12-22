@@ -9,6 +9,7 @@ import { draft } from '../chart/draft'
 import { add, asOpened, isTool, peek, openPart, pick, redo, restore, undo, useChart, useStore } from '../store'
 import { Canvas, removeBand, removeLine, removeNote } from './Canvas'
 import { Strip } from './Charts'
+import { CalcButton } from './Calculate'
 import { DataGrid, MarkPicker, SwapButton } from './DataGrid'
 import { dropFrom, TOOLS } from './Inspector'
 import { addThemes, useMine } from './mine'
@@ -218,7 +219,7 @@ function DataDrawer({ tall, onClose, onReuse }: { tall: boolean; onClose: () => 
       <div className="dock-bar">
         <h2>Data</h2>
         <span>{table.length - 1} {table.length === 2 ? 'row' : 'rows'}, {table[0].length - 1} {table[0].length === 2 ? 'column' : 'columns'}</span>
-        <button className="btn quiet" onClick={() => onReuse('replace')}><RefreshCw />Replace data</button><button className="btn quiet" onClick={() => onReuse('set')}><LayoutGrid />Make a set</button><MarkPicker /><SwapButton />
+        <button className="btn quiet" onClick={() => onReuse('replace')}><RefreshCw />Replace data</button><button className="btn quiet" onClick={() => onReuse('set')}><LayoutGrid />Make a set</button><CalcButton /><MarkPicker /><SwapButton />
         <button className="icon" aria-label="Close data" onClick={onClose}><X /></button>
       </div>
       <DataGrid key={id} />

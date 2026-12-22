@@ -1,6 +1,7 @@
 import { ArrowLeft, Check, ChevronRight, ClipboardPaste, Copy, Eye, EyeOff, Highlighter, LayoutTemplate, Plus, Search, Trash2, X } from 'lucide-react'
 import { Fragment, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { runChecks } from '../chart/checks'
+import { findings } from '../chart/findings'
 import { baseOf } from '../chart/maps'
 import { labelOf, mapState, matchPlaces, positions } from '../chart/places'
 import { canPlace, dataOf, isTime, sayCats } from '../chart/data'
@@ -187,6 +188,7 @@ function Detail({ spec, part, flash }: { spec: Spec; part: Part; flash: string |
           {errors[settingId(x)] && <p className="error" role="status">{errors[settingId(x)]}</p>}
         </Fragment>
       ))}
+      {part === 'title' && <Findings spec={spec} titles />}
       {(part === 'title' || part === 'description' || part === 'notes') && <Words spec={spec} />}
       {part === 'marks' && hasPoints(spec.type) && !spec.panels && <Points spec={spec} />}
       {part === 'chart' && <Look spec={spec} />}
@@ -194,10 +196,31 @@ function Detail({ spec, part, flash }: { spec: Spec; part: Part; flash: string |
   )
 }
 
+/** What the numbers say, ready to become the title or a note. */
+function Findings({ spec, titles }: { spec: Spec; titles?: boolean }) {
+  const found = useMemo(() => findings(spec), [spec]), spots = useMemo(() => spotsOf(spec), [spec])
+  if (!found.length) return null
+  return <>
+    <h3>{titles ? 'Ideas from your data' : 'What stands out'}</h3>
+    {found.map((f) => {
+      const near = !titles && f.at && f.note && spotOf(spots, f.at), noted = near && spec.notes.some((n) => n.on?.row === f.at!.row && n.on.col === f.at!.col)
+      return <div key={f.id} className="check">
+        <p>{f.text}</p>
+        <div>
+          <button className="btn" disabled={spec.title === f.text} onClick={() => put(['title'], f.text)}>Use as title</button>
+          {near && <button className="btn" disabled={!!noted} onClick={() => addNote(f.at, f.note)}>Add a note</button>}
+        </div>
+      </div>
+    })}
+  </>
+}
+
 function Checks({ spec, onData }: { spec: Spec; onData: () => void }) {
   const checks = runChecks(spec)
   return (
     <section className="settings">
+      <Findings spec={spec} />
+      <h3>To check</h3>
       {checks.length === 0 && <p className="hint">Nothing to fix. The chart has a title, a source, alt text and readable colors.</p>}
       {checks.map((c) => <div key={c.id} className="check"><p>{c.text}</p><button className="btn" onClick={() => (c.fix ? edit(c.fix.apply) : c.go ? (c.go.cell ? (onData(), requestAnimationFrame(() => { const cell = document.querySelector<HTMLInputElement>('.grid [aria-invalid]'); cell?.focus(); cell?.select() })) : jump(c.part, c.go.setting)) : openPart(c.part))}>{c.fix?.label ?? c.go?.label ?? `Open ${partName(spec, c.part).toLowerCase()}`}</button>{c.dismiss && <button className="btn" onClick={() => edit(c.dismiss!.apply)}>{c.dismiss.label}</button>}</div>)}
     </section>
@@ -362,12 +385,13 @@ export const togglePoint = ({ row, col }: { row: string; col: string }) => edit(
   const same = (q: { row: string; col: string }) => q.row === row && q.col === col
   return { ...s, points: s.points.some(same) ? s.points.filter((q) => !same(q)) : [...s.points, { row, col, text: '' }] }
 })
-export function addNote(on?: { row: string; col: string }) {
+export function addNote(on?: { row: string; col: string }, text = '') {
   // A mark that is picked is what the note is about.
   const { charts, current, picked } = useStore.getState(), spec = charts.find((c) => c.id === current)!, spots = spotsOf(spec)
   const name = picked?.startsWith('series:') ? picked.slice(7) : null, key = on ? spotKey(on.row, on.col) : name === null ? undefined : [...spots.keys()].find((q) => q.split('\0').includes(name))
   const at = key ? spots.get(key) ?? null : null, x = at ? at[0] / spec.width : 0, y = at ? at[1] / spec.height : 0
   const note = newNote(at ? { x: x < 0.55 ? x + 0.12 : x - 0.3, y: y < 0.4 ? y + 0.18 : y - 0.14, wide: 0.28, to: { x, y, bend: true }, on: { row: key!.split('\0')[0], col: key!.split('\0')[1] } } : {})
+  note.text = text
   const clear = clearSpot(spec, note, note.to)
   edit((s) => ({ ...s, notes: [...s.notes, { ...note, ...clear }] }))
   fresh = note.id

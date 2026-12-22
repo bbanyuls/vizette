@@ -1,6 +1,7 @@
-import { ArrowLeftRight, Plus, X } from 'lucide-react'
+import { ArrowLeftRight, Calculator, Plus, X } from 'lucide-react'
 import { useMemo, useRef, useState } from 'react'
 import { isBlank, MAX_ROWS as LIMIT, parseText, readPaste, readTable, square, toNumber, transpose } from '../chart/data'
+import { calcOf } from '../chart/calc'
 import { colorOf, entities } from '../chart/render'
 import { renamed } from '../chart/reuse'
 import type { Spec } from '../chart/types'
@@ -21,6 +22,8 @@ export function DataGrid() {
   const spec = useChart()
   const root = useRef<HTMLDivElement>(null)
   const { table } = spec
+  /** Calculated columns, by their place. Their cells follow the others and cannot be typed in. */
+  const calcs = new Map(spec.calcs.map((c) => [table[0].findIndex((h, i) => i > 0 && h.trim() === c.name), c]))
   const d = useMemo(() => readTable(table, spec.mark), [table, spec.mark])
   const byCol = new Map(d.series.map((x) => [x.col, x.name]))
   const byRow = entities(spec, d).byRow
@@ -78,9 +81,10 @@ export function DataGrid() {
           {table[0].map((h, c) => (
             <th key={c} scope="col" data-num={byCol.has(c) || undefined}>
               <div>
+                {calcs.has(c) && <Calculator aria-label="Calculated"><title>{calcOf(calcs.get(c)!.kind).label}</title></Calculator>}
                 {byCol.has(c) && !byRow && <i style={{ background: colorOf(spec, d, byCol.get(c)!) }} />}
                 <input {...props(0, c, h)} aria-label={`Header, column ${c + 1}`} title={h} placeholder={c ? `Column ${c + 1}` : 'Labels'} />
-                {table[0].length > 2 && c > 0 && <button className="del" tabIndex={cell.r === 0 && cell.c === c ? 0 : -1} aria-label={`Delete column ${h || c + 1}`} onClick={() => setTable(table.map((row) => row.filter((_, j) => j !== c)))}><X /></button>}
+                {table[0].length > 2 && c > 0 && <button className="del" tabIndex={cell.r === 0 && cell.c === c ? 0 : -1} aria-label={`Delete column ${h || c + 1}`} onClick={() => edit((s) => ({ ...s, table: table.map((row) => row.filter((_, j) => j !== c)), calcs: s.calcs.filter((x) => x.name !== h.trim()) }))}><X /></button>}
               </div>
             </th>
           ))}
@@ -91,8 +95,8 @@ export function DataGrid() {
             <tr key={i}>
               <td className="index" aria-hidden>{i + 1}</td>
               {row.map((v, c) => (
-                <td key={c} data-num={byCol.has(c) || undefined} data-bad={(byCol.has(c) && !isBlank(v) && d.series.find((x) => x.col === c)?.values[d.cats.length === table.length - 1 ? i : -1] === null) || undefined}>
-                  <input {...props(i + 1, c, v)} {...(byCol.has(c) && !isBlank(v) && toNumber(v, '.') === null && { 'aria-invalid': true, title: 'Not a number, so the chart leaves it out' })} aria-label={`${row[0] || `Row ${i + 1}`}, ${table[0][c] || `column ${c + 1}`}`} />
+                <td key={c} data-num={byCol.has(c) || undefined} data-calc={calcs.has(c) || undefined} data-bad={(byCol.has(c) && !isBlank(v) && d.series.find((x) => x.col === c)?.values[d.cats.length === table.length - 1 ? i : -1] === null) || undefined}>
+                  <input {...props(i + 1, c, v)} readOnly={calcs.has(c)} {...(byCol.has(c) && !isBlank(v) && toNumber(v, '.') === null && { 'aria-invalid': true, title: 'Not a number, so the chart leaves it out' })} aria-label={`${row[0] || `Row ${i + 1}`}, ${table[0][c] || `column ${c + 1}`}`} />
                 </td>
               ))}
               <td className="add">{table.length > 2 && <button className="del" tabIndex={cell.r === i + 1 ? 0 : -1} aria-label={`Delete row ${row[0] || i + 1}`} onClick={() => setTable(table.filter((_, j) => j !== i + 1))}><X /></button>}</td>
@@ -116,5 +120,5 @@ export function MarkPicker() {
 
 export const SwapButton = () => {
   const { table } = useChart()
-  return <button className="btn quiet" onClick={() => setTable(transpose(table))}><ArrowLeftRight />Swap rows and columns</button>
+  return <button className="btn quiet" onClick={() => edit((s) => ({ ...s, table: transpose(table), calcs: [] }))}><ArrowLeftRight />Swap rows and columns</button>
 }

@@ -1,3 +1,4 @@
+import { CALCS } from './calc'
 import { readTable } from './data'
 import { MAPS, type Base } from './places'
 import { WINDOWS, SIZE, TYPES, type Note, type Spec, type Style } from './types'
@@ -63,12 +64,12 @@ export const newNote = (patch: Partial<Note> = {}): Note => ({ id: crypto.random
 export function newSpec(patch: Partial<Spec> = {}): Spec {
   return {
     id: crypto.randomUUID(), type: 'bar', shelf: '', edited: 0, title: '', description: '', source: '', alt: '',
-    table: [['', 'Value'], ['', '']], mark: 'auto', cut: 0, width: 720, height: 460,
+    table: [['', 'Value'], ['', '']], calcs: [], mark: 'auto', cut: 0, width: 720, height: 460,
     style: structuredClone(THEMES[0].style), series: {}, highlight: [],
     values: { axis: 'auto', grid: true, title: '', min: '', max: '', ticks: 5, scale: 'linear', line: 'solid', at: '' },
     labels: { place: 'beside', min: '', max: '', scale: 'linear', show: true, title: '', line: true, spacing: 'auto', dates: 'typed', grid: false, edge: 'left', flags: false },
     format: { locale: 'en-US', decimals: 'auto', prefix: '', suffix: '', compact: false },
-    marks: { thickness: 68, radius: 3, sort: 'none', numbers: 'auto', line: 2.5, curve: 'straight', points: false, fill: 14, fade: false, hole: 58, dot: 6, limit: 0, size: '', trend: false, place: 'outside', split: false, ends: false, peaks: false, all: false, total: 'Total', bins: 0, each: false, group: '', tint: '', rules: false, track: false, arrow: false, gap: false, gapName: 'Difference', join: false, middle: true, spark: true, path: false, symbol: 'circle', hollow: false, solid: 90 },
+    marks: { thickness: 68, radius: 3, sort: 'none', numbers: 'auto', line: 2.5, curve: 'straight', points: false, fill: 14, fade: false, hole: 58, dot: 6, limit: 0, size: '', trend: false, place: 'outside', split: false, ends: false, peaks: false, all: false, total: 'Total', bins: 0, each: false, group: '', tint: '', rules: false, track: false, arrow: false, gap: false, gapName: 'Difference', forecast: '', join: false, middle: true, spark: true, path: false, symbol: 'circle', hollow: false, solid: 90 },
     map: { base: 'auto', value: '', color: '', steps: 0, even: false, names: 'auto', focus: '', missing: 'No data' }, legend: 'auto', panels: false, across: 0, free: false, notes: [], words: [], points: [], lines: [], bands: [], overlays: [], fills: [], ...patch,
   }
 }
@@ -127,6 +128,7 @@ export function readSpec(raw: unknown): Spec | null {
       to: isObj(n.to) ? { x: num(n.to.x, 0.5), y: num(n.to.y, 0.5), bend: n.to.bend !== false } : null,
       on: isObj(n.on) && isObj(n.to) ? { row: str(n.on.row), col: str(n.on.col) } : null,
     })),
+    calcs: list(raw.calcs, (n) => ({ name: str(n.name), kind: CALCS.find((c) => c.kind === n.kind)?.kind ?? 'change', of: str(n.of), by: str(n.by), per: num(n.per, 1) || 1 })).filter((c) => c.name && c.of),
     points: list(raw.points, (n) => ({ row: str(n.row), col: str(n.col), text: str(n.text) })),
     words: list(raw.words, (n) => ({ text: str(n.text), color: HEX.test(str(n.color)) ? n.color : '', bold: n.bold === true, mark: n.mark === true })).filter((n, i, all) => n.text.trim() && all.findIndex((x) => x.text === n.text) === i),
     lines: list(raw.lines, (n) => ({ id: str(n.id) || crypto.randomUUID(), value: str(n.value), label: str(n.label) })),

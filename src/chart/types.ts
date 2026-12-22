@@ -48,6 +48,9 @@ export interface SeriesStyle {
   show?: 'number' | 'bar' | 'shade'
 }
 
+/** A column worked out from others. It is written into the table under `name` and kept up when the table changes. */
+export interface Calc { name: string; kind: 'change' | 'growth' | 'index' | 'running' | 'share' | 'rank' | 'minus' | 'versus' | 'of' | 'per'; of: string; by: string; per: number }
+
 /** A reference line. `value` is a number as typed, or `average`. */
 export interface RefLine { id: string; value: string; label: string }
 
@@ -98,6 +101,7 @@ export interface Spec {
   alt: string
   /** First row is the header, first column holds the labels. */
   table: string[][]
+  calcs: Calc[]
   /** Which sign separates decimals in the table. */
   mark: 'auto' | '.' | ','
   /** Rows of the pasted table that did not fit. Zero once the user has said that is fine. */
@@ -159,6 +163,8 @@ export interface Spec {
     /** Dot ranges end in a column with the difference between the first and last value. */
     gap: boolean
     gapName: string
+    /** Row where the numbers stop being measured. Lines are dashed from there. */
+    forecast: string
     /** Lines run on across missing values. */
     join: boolean
     /** A dot spread marks the middle value of each row. */
