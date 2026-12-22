@@ -56,3 +56,32 @@ export function reader() {
     }
   })
 }
+
+/** One keyboard stop per chart, even when it contains thousands of marks. */
+export function inspect(show: (event: { target: Element; clientX: number; clientY: number; mark: Element }) => void, clear: () => void) {
+  const chart = document.getElementById('graphic')!
+  if (!chart.querySelector('[data-tip]')) return
+  const status = document.getElementById('announcement')!
+  chart.tabIndex = 0
+  chart.setAttribute('role', 'group')
+  chart.setAttribute('aria-label', 'Explore chart values with the arrow keys. Escape closes the tooltip.')
+  let index = 0
+  function move(key: string) {
+    const active = [...chart.querySelectorAll('.w')].find(el => el.getClientRects().length)
+    const marks = active?.querySelectorAll('[data-tip]')
+    if (!marks?.length) return
+    const step = key === 'ArrowRight' || key === 'ArrowDown' ? 1 : key === 'ArrowLeft' || key === 'ArrowUp' ? -1 : 0
+    index = key === 'Home' ? 0 : key === 'End' ? marks.length - 1 : Math.max(0, Math.min(marks.length - 1, index + step))
+    const mark = marks[index], box = mark.getBoundingClientRect()
+    show({ target: mark, mark, clientX: box.left + box.width / 2, clientY: box.top + box.height / 2 })
+    status.textContent = mark.getAttribute('data-tip')
+  }
+  chart.onfocus = () => { if (chart.matches(':focus-visible')) move('') }
+  chart.onblur = clear
+  chart.onkeydown = e => {
+    if (e.key === 'Escape') { clear(); return }
+    if (!['ArrowRight', 'ArrowDown', 'ArrowLeft', 'ArrowUp', 'Home', 'End'].includes(e.key)) return
+    e.preventDefault()
+    move(e.key)
+  }
+}
