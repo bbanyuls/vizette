@@ -688,3 +688,38 @@ describe('places on a map', () => {
     expect(brazil.room(90, 20)).not.toBeNull()
   })
 })
+
+describe('styled words', () => {
+  const word = (text: string, patch = {}) => ({ text, color: '#c43d3d', bold: false, mark: false, ...patch })
+  const s = (patch: Partial<Spec>) => newSpec({ table: parseText('y,Spain,Japan\n2020,3,9\n2021,8,2\n2022,4,5'), type: 'line', ...patch })
+  it('colors whole words, not parts of others', () => {
+    const svg = render(s({ title: 'US and USA', words: [word('US')] }))
+    expect(svg.match(/<tspan fill="#c43d3d"/g)).toHaveLength(1)
+    expect(svg).toContain('</tspan> and USA')
+  })
+  it('gives the longer phrase its own look', () => {
+    expect(render(s({ title: 'New York beats York', words: [word('York'), word('New York', { color: '#0b84a5' })] }))).toMatch(/#0b84a5">New York<\/tspan> beats <tspan fill="#c43d3d">York</)
+  })
+  it('finds a phrase that runs on to the next line', () => {
+    const svg = render(s({ title: 'Many more people than ever before in history went to the south coast of Spain this year', words: [word('people than ever before in history went to the south coast of Spain')] }))
+    expect(svg.match(/<tspan fill="#c43d3d"/g)!.length).toBeGreaterThan(1)
+  })
+  it('styles descriptions and notes, and escapes what is typed', () => {
+    const svg = render(s({ description: 'In <b> Spain', notes: [newNote({ text: 'Spain + 1 (record)' })], words: [word('Spain', { mark: true }), word('(record)', { bold: true })] }))
+    expect(svg.match(/<rect [^>]*fill="#c43d3d"/g)).toHaveLength(2)
+    expect(svg).toContain('font-weight="700">(record)')
+    expect(svg).not.toContain('<b>')
+  })
+  it('keeps only readable looks from a saved chart', () => {
+    const { words } = readSpec({ ...s({}), words: [word('a'), word('a'), { text: '' }, { text: 'b', color: 'red"/>' }, 5] })!
+    expect(words).toEqual([word('a'), word('b', { color: '' })])
+  })
+  it('writes the highest and lowest value of a line', () => {
+    const base = s({}), svg = render({ ...base, highlight: ['Spain'], marks: { ...base.marks, peaks: true } })
+    expect(svg).toMatch(/font-weight="700"[^>]*>8</)
+    expect(svg).toMatch(/font-weight="700"[^>]*>3</)
+    expect(svg).not.toMatch(/font-weight="700"[^>]*>9</)
+    // At the end of the line, the number stands after the name.
+    expect(render({ ...base, highlight: ['Up'], table: parseText('y,Up,Down\n2020,3,9\n2021,4,2\n2022,8,5'), marks: { ...base.marks, peaks: true } })).toMatch(/Up<tspan[^>]*>8</)
+  })
+})

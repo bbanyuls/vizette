@@ -54,6 +54,9 @@ export interface Overlay { id: string; column: string; to: string; look: 'shade'
 /** The space between two lines. An empty `to` is zero. `below` colors the parts where the first is lower, empty for no difference. */
 export interface Fill { id: string; from: string; to: string; label: string; color: string; below: string; strength: number }
 
+/** A look for a phrase, wherever it stands in the title, the description and the notes. `mark` puts the color behind it. */
+export interface Word { text: string; color: string; bold: boolean; mark: boolean }
+
 export type Shape = 'circle' | 'square' | 'diamond' | 'triangle'
 
 /** A stretch of the label axis with a shade behind it, from one label to another. */
@@ -122,6 +125,8 @@ export interface Spec {
     split: boolean
     /** A dot where each line ends. */
     ends: boolean
+    /** Write the highest and lowest value of each line. */
+    peaks: boolean
     /** Write the value at every point of a line, not only the last. */
     all: boolean
     /** Name of the last bar of a waterfall. Empty leaves it out. */
@@ -173,6 +178,7 @@ export interface Spec {
   /** Whether panels share one scale. */
   free: boolean
   notes: Note[]
+  words: Word[]
   lines: RefLine[]
   bands: Band[]
   overlays: Overlay[]

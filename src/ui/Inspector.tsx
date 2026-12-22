@@ -14,6 +14,7 @@ import { Thumb } from './Chart'
 import { ColorButton, Field, Pick, Segment } from './controls'
 import { Colors, Logo, Themes } from './Looks'
 import { useMine } from './mine'
+import { Words } from './Words'
 import { toast } from './toast'
 
 export const copyStyle = (s: Spec) => { useStore.setState({ copiedStyle: { style: structuredClone(s.style), size: sheetScale(s) } }); toast('Style copied') }
@@ -181,6 +182,7 @@ function Detail({ spec, part, flash }: { spec: Spec; part: Part; flash: string |
           {errors[settingId(x)] && <p className="error" role="status">{errors[settingId(x)]}</p>}
         </Fragment>
       ))}
+      {(part === 'title' || part === 'description' || part === 'notes') && <Words spec={spec} />}
       {part === 'chart' && <Look spec={spec} />}
     </section>
   )
