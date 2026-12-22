@@ -319,3 +319,6 @@ textarea.field { resize: vertical; display: block; }
 .sizes i { border: 1px solid currentColor; border-radius: 2px; }
 .sizes [aria-pressed=true] { background: var(--raised); color: var(--t1); }
 .menu-note { padding: 8px; font-size: 12px; line-height: 16px; color: var(--t3); }
+
+/* In a short window the table takes the place of the strip, so the sheet stays readable. */
+@media (max-height: 800px) { .work:not([data-tall]):has(.dock) ~ .strip { display: none; } }
