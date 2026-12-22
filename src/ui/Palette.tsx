@@ -1,4 +1,5 @@
 import { Command } from 'cmdk'
+import { useEffect, useState } from 'react'
 import { dataOf, nameOf, transpose } from '../chart/data'
 import { drawn, entities } from '../chart/render'
 import { hasBands, hasLines, isLine, TYPES } from '../chart/types'
@@ -23,6 +24,8 @@ export function rank(value: string, search: string, keywords: string[] = []) {
 
 export function Palette({ open, onOpen, onNew, onWeb, onData, onAll }: { open: boolean; onOpen: (v: boolean) => void; onNew: () => void; onWeb: () => void; onData: () => void; onAll: () => void }) {
   const spec = useChart()
+  const [query, setQuery] = useState('')
+  useEffect(() => { if (!open) setQuery('') }, [open])
   const charts = useStore((s) => s.charts), mine = useMine((s) => s.themes)
   const active = activeSettings(spec), has = new Set(active.map((x) => x.label))
   const elsewhere = open ? SETTINGS.filter((x, i, all) => !has.has(x.label) && all.findIndex((q) => q.label === x.label) === i).map((x) => ({ x, types: worksWith(x, spec) })).filter((q) => q.types.length) : []
@@ -41,15 +44,20 @@ export function Palette({ open, onOpen, onNew, onWeb, onData, onAll }: { open: b
     ['See as color blind', 'simulate deutan check', () => useStore.setState({ sight: 'blind' })], ['See as grey print', 'simulate black white check', () => useStore.setState({ sight: 'grey' })], ['See normal colors', '', () => useStore.setState({ sight: 'normal' })],
     ['Put on a website', 'embed html publish interactive iframe phone mobile responsive web', onWeb],
     ['Copy style', 'theme', () => copyStyle(spec)], ['Paste style', 'theme', pasteStyle],
-    ['Copy as PNG', 'export image clipboard', async () => { await copyPng(spec); toast('Copied as PNG') }], ['Download PNG', 'export image', () => savePng(spec)], ['Download SVG', 'export vector', () => saveSvg(spec)], ['Download CSV', 'export data table', () => saveCsv(spec)],
+    ['Copy as PNG', 'export image clipboard', async () => { await copyPng(spec); toast('Copied as PNG') }], ['Download PNG', 'export image', () => savePng(spec)], ['Download PNG for print', 'export image large 4x', () => savePng(spec, 4)], ['Download PNG, no background', 'export image transparent', () => savePng(spec, 2, true)], ['Download SVG', 'export vector', () => saveSvg(spec)], ['Download CSV', 'export data table', () => saveCsv(spec)],
     ['Download a backup', 'save export all charts json', () => saveBackup(charts, mine)],
     ['Use light or dark interface', 'mode theme night', toggleMode], ['Undo', '', undo], ['Redo', '', redo],
   ]
+  // Before anything is typed, what can be done is more use than a list of settings.
+  const doing = (<Command.Group heading="Actions">
+          {actions.map(([label, words, fn]) => <Command.Item key={label} value={label} keywords={words.split(' ')} onSelect={run(fn)}>{label}</Command.Item>)}
+        </Command.Group>)
   return (
     <Command.Dialog open={open} onOpenChange={onOpen} label="Search settings and actions" filter={rank} overlayClassName="scrim" contentClassName="palette-box" loop>
-      <Command.Input placeholder="Search" />
+      <Command.Input placeholder="Search" value={query} onValueChange={setQuery} />
       <Command.List>
         <Command.Empty>No matches. Try gridlines, decimals or donut</Command.Empty>
+        {query === '' && doing}
         <Command.Group heading="Settings">
           {active.map((x) => (
             <Command.Item key={settingId(x)} value={`${x.label} ${partName(spec, x.part)}`} keywords={wordsOf(x)} onSelect={run(() => jump(x.part, settingId(x)))}>{x.label}<small>{partName(spec, x.part)}</small></Command.Item>
@@ -67,9 +75,7 @@ export function Palette({ open, onOpen, onNew, onWeb, onData, onAll }: { open: b
         <Command.Group heading="Sheet size">
           {SIZES.map(([name, w, h]) => <Command.Item key={name} value={`${name} size`} keywords={['sheet', 'format', 'width', 'height', ...(h > w ? ['phone', 'mobile'] : [])]} onSelect={run(() => resize(w, h))}>{name}<small>{w} × {h}</small></Command.Item>)}
         </Command.Group>
-        <Command.Group heading="Actions">
-          {actions.map(([label, words, fn]) => <Command.Item key={label} value={label} keywords={words.split(' ')} onSelect={run(fn)}>{label}</Command.Item>)}
-        </Command.Group>
+        {query !== '' && doing}
         {elsewhere.length > 0 && <Command.Group heading="In other chart types">
           {elsewhere.map(({ x, types }) => <Command.Item key={x.label} value={`${x.label} elsewhere`} keywords={wordsOf(x)} onSelect={run(() => toast(`${x.label} is for ${types.slice(0, 3).join(', ')}${types.length > 3 ? ' and others' : ''}`))}>{x.label}<small>{types.slice(0, 3).join(', ')}{types.length > 3 ? ` and ${types.length - 3} more` : ''}</small></Command.Item>)}
         </Command.Group>}

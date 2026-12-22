@@ -125,6 +125,8 @@ function Bar({ onNew, onSearch, onWeb, data, onData }: Actions) {
           <Menu.Portal><Menu.Positioner className="layer" sideOffset={8} align="end"><Menu.Popup className="popup menu">
             <Menu.Item className="menu-item" onClick={run(() => copyPng(spec), 'Copied as PNG')}>Copy as PNG</Menu.Item>
             <Menu.Item className="menu-item" onClick={run(() => savePng(spec))}>Download PNG</Menu.Item>
+            <Menu.Item className="menu-item" onClick={run(() => savePng(spec, 4))}>Download PNG for print</Menu.Item>
+            <Menu.Item className="menu-item" onClick={run(() => savePng(spec, 2, true))}>Download PNG, no background</Menu.Item>
             <Menu.Item className="menu-item" onClick={run(() => saveSvg(spec))}>Download SVG</Menu.Item>
             <Menu.Item className="menu-item" onClick={run(() => saveCsv(spec))}>Download CSV</Menu.Item>
             <Menu.Separator className="menu-line" />

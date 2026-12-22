@@ -1,7 +1,7 @@
 import { scaleLinear } from 'd3-scale'
 import { curveBumpX, line } from 'd3-shape'
 import { mix, onColor } from './color'
-import type { Data } from './data'
+import { isTime, type Data } from './data'
 import type { Spec } from './types'
 
 type Box = [left: number, top: number, right: number, bottom: number]
@@ -58,9 +58,7 @@ export function heatmap(k: Kit) {
   const lab = thumb || !s.labels.show ? 0 : Math.min(Math.max(...cats.map((c) => k.w(c))) + 12, (R - L) * 0.32)
   const cw = (R - L - lab) / cols.length, gap = cw > 14 ? 2 : 0
   if (!thumb) {
-    const cut = cols.map((c) => k.fitted(c.name, cw - 6, 3)), same = new Set(cut.map(String)).size < new Set(cols.map((c) => c.name)).size
-    // Names that only differ at the end keep their end.
-    const heads = same ? cols.map((c) => { let t = c.name; while (t.length > 1 && k.w('…' + t, fs, 500) > cw - 6) t = t.slice(1); return [t === c.name ? t : '…' + t.trimStart()] }) : cut, deep = Math.max(...heads.map((h) => h.length)), skip = Math.ceil((fs * 2.2) / cw)
+    const heads = cols.map((c) => k.fitted(c.name, cw - 6, 3)), deep = Math.max(...heads.map((h) => h.length)), skip = Math.ceil((fs * 2.2) / cw)
     cols.forEach((c, i) => { if (i % skip === 0) k.put(k.part('series:' + c.name, heads[i].map((t, j) => k.text(L + lab + cw * (i + 0.5), T + fs + (deep - heads[i].length + j) * fs * 1.15, t, { anchor: 'middle', fill: st.text, weight: s.highlight.includes(c.name) ? 700 : 500 })).join(''))) })
     T += deep * fs * 1.15 + 8
   }
@@ -208,7 +206,9 @@ export function bump(k: Kit) {
   const { s, thumb, cats, cols } = k, { style: st, marks: mk } = s, fs = st.textSize
   let [L, T, R, B] = k.box
   const names = thumb || s.legend === 'none' ? 0 : Math.min(Math.max(...cols.map((c) => k.w(c.name, fs, 700))) + 14, (R - L) * 0.32)
-  if (!thumb && s.labels.show) B -= fs * 1.9
+  // Long names wrap when that keeps all of them. Dates are short, and thinned out instead.
+  const room = (R - L - names) / Math.max(1, cats.length) - 8, wrapped = room > fs * 4 && !isTime(cats) && cats.some((c) => k.w(c) > room), heads = cats.map((c) => (wrapped ? k.fitted(c, room, 3) : [c]))
+  if (!thumb && s.labels.show) B -= fs * (0.7 + 1.2 * Math.max(...heads.map((h) => h.length)))
   const step = (B - T) / cols.length, rad = thumb ? 1.6 : Math.min(step * 0.42, fs * 0.95)
   const l = L + rad, r = R - names - rad, x = (i: number) => (cats.length === 1 ? (l + r) / 2 : l + ((r - l) * i) / (cats.length - 1)), y = (slot: number) => T + step * (slot + 0.5)
   const wide = cats.length > 1 ? (r - l) / (cats.length - 1) : r - l, dotted = wide > rad * 2.6
@@ -232,8 +232,8 @@ export function bump(k: Kit) {
     k.put(k.part('series:' + c.name, g))
   })
   if (!thumb && s.labels.show) {
-    const spans = cats.map((c, i): [number, number] => { const h = k.w(c) / 2, m = Math.max(L + h, x(i)); return [m - h, m + h] }), keep = k.thin(spans, true)
-    k.put(k.part('labels', cats.map((c, i) => (keep[i] ? k.text((spans[i][0] + spans[i][1]) / 2, B + fs * 1.6, c, { anchor: 'middle' }) : '')).join('')))
+    const spans = heads.map((q, i): [number, number] => { const h = Math.max(...q.map((t) => k.w(t))) / 2, m = Math.max(L + h, x(i)); return [m - h, m + h] }), keep = k.thin(spans, true)
+    k.put(k.part('labels', heads.map((q, i) => (keep[i] || wrapped ? q.map((t, j) => k.text((spans[i][0] + spans[i][1]) / 2, B + fs * (1.6 + j * 1.2), t, { anchor: 'middle' })).join('') : '')).join('')))
   }
 }
 
@@ -260,7 +260,7 @@ export function histogram(k: Kit) {
   const v = scaleLinear().domain([0, Math.max(...list.map((b) => b.count))]).nice(s.values.ticks)
   if (!thumb) {
     k.put(k.part('values', k.text(L, T + fs, s.values.title || 'Number of rows')))
-    T += fs * 2
+    T += fs * (mk.numbers === 'on' ? 3.2 : 2)
     if (s.labels.show) B -= fs * 3.1
   }
   v.range([B, T])

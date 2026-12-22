@@ -41,6 +41,8 @@ export function DataGrid() {
     'data-cell': `${r}-${c}`, value, tabIndex: cell.r === r && cell.c === c ? 0 : -1,
     onFocus: () => { setAt({ r, c }); start.current = { mark: mark(), value } },
     onKeyDown: (e: React.KeyboardEvent<HTMLInputElement>) => key(e, r, c),
+    // The first click picks the whole cell, so typing replaces it as in a spreadsheet. The next one places the caret.
+    onMouseDown: (e: React.MouseEvent<HTMLInputElement>) => { if (document.activeElement !== e.currentTarget) { e.preventDefault(); e.currentTarget.focus(); e.currentTarget.select() } },
     onPaste: (e: React.ClipboardEvent) => paste(e, r, c),
     onChange: (e: React.ChangeEvent<HTMLInputElement>) => { entering.current = true; edit((s) => setCell(s, r, c, e.target.value), `cell${r}-${c}`) },
   })

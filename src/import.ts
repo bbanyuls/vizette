@@ -31,6 +31,8 @@ export async function readFile(file?: File): Promise<Incoming | null> {
   try {
     if (!/\.xlsx$/i.test(file.name)) {
       const text = decode(await file.arrayBuffer())
+      // Pictures and programs hold signs that no table has.
+      if (text.slice(0, 5000).split('').some((c) => c < '\t')) { toast('That file is not a table. Use CSV or Excel'); return null }
       if (!text.trim()) { toast('That file is empty'); return null }
       return typed(text)
     }

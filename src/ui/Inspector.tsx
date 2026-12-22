@@ -79,7 +79,7 @@ function summary(s: Spec, part: Part): string {
     case 'logo': return s.style.logo ? 'Shown' : 'None'
     case 'title': return s.title || 'Empty'
     case 'description': return s.description || 'Empty'
-    case 'series': return s.highlight.length === 1 ? s.highlight[0] : s.highlight.length ? `${s.highlight.length} emphasized` : String(entities(s, d).names.length)
+    case 'series': { const { names } = entities(s, d), lit = s.highlight.filter((h) => names.includes(h)); return lit.length === 1 ? lit[0] : lit.length ? `${lit.length} emphasized` : String(names.length) }
     case 'values': return s.values.min || s.values.max ? `${s.values.min || 'auto'} to ${s.values.max || 'auto'}` : 'Auto'
     case 'labels': return s.labels.show ? 'Shown' : 'Hidden'
     case 'format': return vals.length ? formatter(s, [Math.max(...vals)])(Math.max(...vals)) : ''

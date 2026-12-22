@@ -27,14 +27,14 @@ async function fontData(s: Spec) {
 }
 
 /** The font travels inside the file, so the chart looks the same anywhere it is opened. */
-export async function toSvg(s: Spec) {
+export async function toSvg(s: Spec, bare = false) {
   const data = await fontData(s)
   const css = `@font-face{font-family:"${s.style.font}";src:url(${data}) format("woff2");font-weight:100 900}`
-  return render(s).replace('>', `><style>${css}</style>`)
+  return render(s, { bare }).replace('>', `><style>${css}</style>`)
 }
 
-export async function toPng(s: Spec, scale = 2) {
-  const url = URL.createObjectURL(new Blob([await toSvg(s)], { type: 'image/svg+xml' }))
+export async function toPng(s: Spec, scale = 2, bare = false) {
+  const url = URL.createObjectURL(new Blob([await toSvg(s, bare)], { type: 'image/svg+xml' }))
   try {
     const img = new Image()
     img.src = url
@@ -56,7 +56,7 @@ function save(blob: Blob, name: string) {
   a.click()
   setTimeout(() => URL.revokeObjectURL(a.href), 10_000)
 }
-export const savePng = async (s: Spec) => save(await toPng(s), fileName(s) + '.png')
+export const savePng = async (s: Spec, scale = 2, bare = false) => save(await toPng(s, scale, bare), fileName(s) + '.png')
 export const saveSvg = async (s: Spec) => save(new Blob([await toSvg(s)], { type: 'image/svg+xml' }), fileName(s) + '.svg')
 export const saveCsv = async (s: Spec) => save(new Blob(['\ufeff' + Papa.unparse(s.table)], { type: 'text/csv' }), fileName(s) + '.csv')
 export const toHtml = async (s: Spec) => toPage(s, await fontData(s))

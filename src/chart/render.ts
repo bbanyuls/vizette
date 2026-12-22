@@ -8,6 +8,8 @@ import { canSort, canSplit, hasBands, hasLines, isBar, isFlat, isLine, isParts, 
 interface Options {
   /** Marks only, for the chart type picker. */
   thumb?: boolean
+  /** Leaves the background out, for pictures that go on top of something. */
+  bare?: boolean
   /** Adds invisible hit areas and part markers for the editor. */
   edit?: boolean
   /** Lists notes under the chart, for sheets too narrow to point with them. */
@@ -225,6 +227,8 @@ export function render(input: Spec, o: Options = {}): string {
   const out: string[] = []
   /** Bar values, held back so target lines pass behind them. */
   const late: string[] = []
+  /** Boxes of words already placed inside the plot: left, right, top, bottom. */
+  const taken: number[][] = []
 
   // ---- text helpers
   const w = (t: string, size = fs, weight = 400) => measure(t, size, weight, st.font)
@@ -251,15 +255,23 @@ export function render(input: Spec, o: Options = {}): string {
     }
     return lines
   }
-  const clip = (t: string, max: number, weight = 400) => {
+  const every = [...all.cats, ...all.series.map((x) => x.name)]
+  /** Cut to fit. Names that start alike keep their end, or the cut would make them the same. `lead` is what stands on the lines above. */
+  const clip = (t: string, max: number, weight = 400, lead = '') => {
     if (w(t, fs, weight) <= max) return t
-    while (t.length > 1 && w(t + '…', fs, weight) > max) t = t.slice(0, -1)
-    return t.trimEnd() + '…'
+    let cut = t
+    while (cut.length > 1 && w(cut + '…', fs, weight) > max) cut = cut.slice(0, -1)
+    if (every.some((n) => n !== lead + t && n.startsWith(lead + cut)))
+      for (let keep = t.length - 1; keep > 3; keep--) {
+        const end = Math.min(12, Math.ceil(keep * 0.5)), short = t.slice(0, keep - end).trimEnd() + '…' + t.slice(-end).trimStart()
+        if (w(short, fs, weight) <= max) return short
+      }
+    return cut.trimEnd() + '…'
   }
   /** Wrapped text of at most `n` lines, with an ellipsis where something is left out. */
   const fitted = (t: string, max: number, n: number) => {
     const lines = wrap(t, max)
-    return (lines.length > n ? [...lines.slice(0, n - 1), lines.slice(n - 1).join(' ')] : lines).map((l) => clip(l, max))
+    return (lines.length > n ? [...lines.slice(0, n - 1), lines.slice(n - 1).join(' ')] : lines).map((l, i, own) => clip(l, max, 400, own.slice(0, i).map((x) => x + ' ').join('')))
   }
   const part = (id: string, body: string) => (o.edit ? `<g data-part="${esc(id)}">${body}</g>` : body)
   const hit = (x: number, y: number, ww: number, h: number, tip = '') =>
@@ -275,7 +287,7 @@ export function render(input: Spec, o: Options = {}): string {
   let L = pad, R = W - pad, T = pad, B = H - pad
   const FOOT = B
   if (!thumb) {
-    out.push(part('chart', `<rect width="${W}" height="${H}" fill="${esc(st.background)}"/>`))
+    if (!o.bare) out.push(part('chart', `<rect width="${W}" height="${H}" fill="${esc(st.background)}"/>`))
     // Prompts for empty texts stand in the margin, so the sheet is laid out exactly like the exported file.
     let next = L
     const logoH = st.logo ? st.logoSize : 0, logoW = logoH * st.logoRatio, high = st.logoAt === 'top'
@@ -460,13 +472,24 @@ export function render(input: Spec, o: Options = {}): string {
   }
 
   /** Targets and averages, drawn over the marks and named at their start. */
+  function dashOf(x: Spec['lines'][number]) { return x.value === 'average' ? '2 3' : '6 4' }
+  /** Rows of names needed above the plot, so names of lines that stand close do not meet. */
+  function refRows(room: number) {
+    if (thumb || split || !hasLines(s.type)) return 0
+    const wide = s.lines.flatMap((x) => { const n = refValue(x, averaged()); return n === null ? [] : [w(refWords(x, n, num).join('  '), fs, 700) + 16] })
+    return !wide.length ? 0 : wide.reduce((a, n) => a + n, 0) > room ? wide.length : 1
+  }
   function refs(v: (n: number) => number, box: [number, number, number, number], across: boolean, mean: number, fmt = num, gutter = 0) {
     if (thumb || !hasLines(s.type)) return
     const [l, t, r, b] = box
     let floor = t
     const found = s.lines.flatMap((x) => { const val = refValue(x, mean); return val === null ? [] : [{ x, val }] })
     // From the top down, so labels keep the order of their lines when they are pushed apart.
-    for (const { x, val } of found.sort((p, q) => v(p.val) - v(q.val))) {
+    const sorted = found.sort((p, q) => v(p.val) - v(q.val)), rows = across ? 0 : refRows(r - l)
+    let edge = L, row = 0
+    /** Room the names further right still need. */
+    const ahead = (i: number) => sorted.slice(i + 1).reduce((a, q) => a + w(refWords(q.x, q.val, fmt).join('  '), fs, 700) + 16, 0)
+    for (const [i, { x, val }] of sorted.entries()) {
       const at = v(val)
       if (across ? at < t - 1 || at > b + 1 : at < l - 1 || at > r + 1) continue
       const [name, n] = refWords(x, val, fmt), label = `${name}  ${n}`
@@ -475,16 +498,26 @@ export function render(input: Spec, o: Options = {}): string {
         const one = w(label, fs, 700) <= gutter - 8, lines = one ? [name] : [...fitted(name, gutter - 8, 2), n], tall = lines.length * fs * 1.15
         const y = Math.max(floor + tall / 2, Math.min(at, b - tall / 2))
         floor = y + tall / 2 + 3
-        out.push(part('ref:' + x.id, `<line x1="${l}" y1="${at}" x2="${r}" y2="${at}" stroke="${esc(st.text)}" stroke-width="1.5" stroke-dasharray="6 4"/>` +
+        out.push(part('ref:' + x.id, `<line x1="${l}" y1="${at}" x2="${r}" y2="${at}" stroke="${esc(st.text)}" stroke-width="1.5" stroke-dasharray="${dashOf(x)}"/>` +
           lines.map((q, i) => text(r + 8, y + fs * 0.35 + (i - (lines.length - 1) / 2) * fs * 1.15, q, { fill: st.text, weight: !one && i === lines.length - 1 ? 700 : 500, tail: one ? n : '' })).join('')))
         continue
       }
       const ww = w(label, fs, 700)
       const line = across ? [l, at, r, at] : [at, t, at, b]
-      out.push(part('ref:' + x.id,
-        `<line x1="${line[0]}" y1="${line[1]}" x2="${line[2]}" y2="${line[3]}" stroke="${esc(st.text)}" stroke-width="1.5" stroke-dasharray="6 4"/>` +
-        (across ? text(l + 6, at - 7 < t + fs * 0.5 ? at + fs + 4 : at - 7, name, { tail: n, fill: st.text, weight: 500, halo: true })
-          : text(Math.min(Math.max(at, L + ww / 2), R - ww / 2), t - 7, name, { tail: n, fill: st.text, weight: 500, anchor: 'middle' }))))
+      let words = ''
+      if (split) words = ''
+      else if (across) {
+        // Over the line at its start, or the next place that is free.
+        const spots = [l + 6, r - ww - 6].flatMap((q) => [[q, at - 7], [q, at + fs + 4]]).filter(([, y]) => y > t + fs * 0.5 && y < b)
+        const [q, y] = spots.find(([q, y]) => !taken.some((k) => q + ww > k[0] && q < k[1] && y > k[2] - 2 && y - fs < k[3] + 2)) ?? spots[0] ?? [l + 6, at - 7]
+        taken.push([q, q + ww, y - fs, y])
+        words = text(q, y, name, { tail: n, fill: st.text, weight: 500, halo: true })
+      } else {
+        const last = rows > 1 ? R : R - ahead(i), mid = Math.max(rows > 1 ? L + ww / 2 : edge + ww / 2, Math.min(at, last - ww / 2))
+        edge = mid + ww / 2 + 16
+        words = text(mid, t - 7 - (rows > 1 ? row++ : 0) * fs * 1.3, name, { tail: n, fill: st.text, weight: 500, anchor: 'middle' })
+      }
+      out.push(part('ref:' + x.id, `<line x1="${line[0]}" y1="${line[1]}" x2="${line[2]}" y2="${line[3]}" stroke="${esc(st.text)}" stroke-width="1.5" stroke-dasharray="${dashOf(x)}"/>` + words))
     }
   }
   /** What an average refers to: totals when stacked, the emphasized series when there is one. */
@@ -500,7 +533,8 @@ export function render(input: Spec, o: Options = {}): string {
   }
   function showAxis() {
     if (thumb || s.values.axis === 'off') return false
-    return s.values.axis === 'on' || !(isBar(s.type) && showNumbers())
+    // Stacks leave out numbers that do not fit in their part, so their axis stays.
+    return s.values.axis === 'on' || !(isBar(s.type) && !isStacked(s.type) && showNumbers())
   }
 
   /** Bars in either direction: `pos` walks the labels, `v` the values. */
@@ -579,6 +613,18 @@ export function render(input: Spec, o: Options = {}): string {
       out.push(part(horizontal ? 'values' : 'labels', text(R, B, horizontal ? s.values.title : s.labels.title, { anchor: 'end' })))
       box[3] -= fs * 1.5
     }
+    if (!thumb && s.lines.length && hasLines(s.type)) {
+      // Panels are too small to name a line in each, so they are named once above.
+      let x = L
+      for (const q of s.lines) {
+        const val = refValue(q, 0)
+        if (val === null) continue
+        const own = q.value === 'average', name = q.label || (own ? 'Average of each' : 'Target'), n = own ? '' : num(val)
+        out.push(part('ref:' + q.id, `<line x1="${x}" y1="${(box[1] + fs * 0.65).toFixed(1)}" x2="${x + fs * 1.8}" y2="${(box[1] + fs * 0.65).toFixed(1)}" stroke="${esc(st.text)}" stroke-width="1.5" stroke-dasharray="${dashOf(q)}"/>` + text(x + fs * 2.3, box[1] + fs, name, { tail: n, fill: st.text, weight: 500 })))
+        x += fs * 4 + w(`${name}  ${n}`, fs, 700)
+      }
+      box[1] += fs * 2
+    }
     const wide = box[2] - box[0] - lab, tall = box[3] - box[1], n = every.length
     const gap = thumb ? 2 : horizontal ? 28 : 20, slim = thumb ? 8 : horizontal ? 90 + barNumbers() : 100
     const most = Math.max(1, Math.min(n, Math.floor((wide + gap) / (slim + gap))))
@@ -591,7 +637,7 @@ export function render(input: Spec, o: Options = {}): string {
       const col = i % across, row = Math.floor(i / across)
       const x = box[0] + lab + col * (pw + gap)
       cols = [c]
-      if (s.free) dom = domain(s, reach({ ...s, lines: s.lines.filter((x) => x.value === 'average') }, { cats, series: [{ name: c.name, col: 0, values: c.v }] }))
+      if (s.free) dom = domain(s, reach(s, { cats, series: [{ name: c.name, col: 0, values: c.v }] }))
       others = isLine(s.type) && !s.free ? every.filter((q) => q !== c) : []
       gutter = col === 0 ? lab : 0
       L = x - gutter; R = x + pw
@@ -609,8 +655,9 @@ export function render(input: Spec, o: Options = {}): string {
     const lab = gutter ?? labelRoom()
     if (!thumb && s.labels.title && !split) { out.push(part('labels', text(L, T + fs, s.labels.title))); T += fs * 1.8 }
     let l = L + lab, r = R
-    if (!thumb && s.lines.length && hasLines(s.type)) T += fs * 1.4
-    const head = above ? fs * 1.5 : 0, slot = (B - T - (s.lines.length ? fs * 1.4 : 0)) / cats.length - head
+    const named = refRows(R - L - lab)
+    if (named) T += fs * (1.4 + (named - 1) * 1.3)
+    const head = above ? fs * 1.5 : 0, slot = (B - T) / cats.length - head
     if (isBar(s.type) && !isStacked(s.type)) roomy = cols.length > 1 ? (slot * mk.thickness) / 100 / cols.length > fs * 0.9 : slot > fs * 1.05
     const axisShown = showAxis()
     const m = barNumbers()
@@ -652,10 +699,12 @@ export function render(input: Spec, o: Options = {}): string {
       const y = T + band * (k + 0.5)
       const xs = cols.flatMap((c) => (c.v[k] === null ? [] : [v(c.v[k]!)]))
       if (!xs.length) return
-      out.push(rule(Math.min(...xs), y, Math.max(...xs), y, mix(st.muted, st.background, 0.55), thumb ? 1.5 : 3))
+      // Many rows get smaller dots, so none covers the row next to it.
+      const dot = thumb ? 2 : Math.max(1, Math.min(mk.dot, band * 0.42)), ring = thumb ? 0.5 : Math.min(2, dot * 0.3)
+      out.push(rule(Math.min(...xs), y, Math.max(...xs), y, mix(st.muted, st.background, 0.55), thumb ? 1.5 : Math.min(3, dot)))
       const [lo, hi] = [Math.min(...xs), Math.max(...xs)]
       // Dots that would hide each other stand one above the other.
-      const size = thumb ? 2 : mk.dot, near = (x: number) => xs.filter((q) => Math.abs(q - x) < size * 1.2)
+      const size = dot, near = (x: number) => xs.filter((q) => Math.abs(q - x) < size * 1.2)
       const beside = new Map<number, number>()
       cols.forEach((c, j) => {
         if (c.v[k] === null) return
@@ -665,8 +714,8 @@ export function render(input: Spec, o: Options = {}): string {
       cols.forEach((c, j) => {
         if (c.v[k] === null) return
         const x = v(c.v[k]!), label = num(c.v[k]!)
-        let g = `<circle cx="${x}" cy="${y + (beside.get(j) ?? 0)}" r="${thumb ? 2 : mk.dot}" fill="${esc(c.color)}" stroke="${esc(st.background)}" stroke-width="${thumb ? 0.5 : 2}"${tipAttr(`${cat}\n${c.name}: ${label}`)}/>`
-        if (showNumbers() && (x === lo || x === hi)) g += text(x === hi ? x + mk.dot + 5 : x - mk.dot - 5, y + fs * 0.35, label, { anchor: x === hi ? 'start' : 'end', fill: st.text })
+        let g = `<circle cx="${x}" cy="${y + (beside.get(j) ?? 0)}" r="${dot}" fill="${esc(c.color)}" stroke="${esc(st.background)}" stroke-width="${ring}"${tipAttr(`${cat}\n${c.name}: ${label}`)}/>`
+        if (showNumbers() && band > fs * 1.05 && (x === lo || x === hi)) g += text(x === hi ? x + mk.dot + 5 : x - mk.dot - 5, y + fs * 0.35, label, { anchor: x === hi ? 'start' : 'end', fill: st.text })
         out.push(part('series:' + c.name, g))
       })
     })
@@ -681,16 +730,16 @@ export function render(input: Spec, o: Options = {}): string {
     const colsType = isBar(s.type)
     let l = L, r = R
     if (!thumb && s.values.title && !slope && !split) { out.push(part('values', text(L, T + fs, s.values.title))); T += fs * 1.8 }
-    if (colsType && !isStacked(s.type))
-      roomy = Math.max(...flatVals.map((x) => w(num(x), fs, 500))) <= ((r - l) / cats.length) * (cols.length > 1 ? mk.thickness / 100 / cols.length : 1)
-    const axis = showAxis() && !(slope && s.values.axis === 'auto')
-    if (axis) l += Math.max(...ticks.map((t) => w(say(t)))) + 10
-    // A series that stops early is named at the edge, but no value is made up for it.
-    const endLabel = (c: (typeof cols)[number]) => { const last = c.v[c.v.length - 1]; return [c.name, (slope || mk.numbers === 'on') && last !== null ? num(last) : ''] }
     const named = colsType && !thumb && !split && hasLines(s.type) ? s.lines.flatMap((x) => { const n = refValue(x, averaged()); return n === null ? [] : refWords(x, n, num).map((t) => w(t, fs, 500)) }) : []
     // Room for a short name on one line. A long one wraps, but its number always fits.
     const beside = named.length ? Math.max(Math.min(Math.max(...named) + 10, (R - L) * 0.2), ...named.filter((_, i) => i % 2).map((n) => n + 10)) : 0
     r -= beside
+    if (colsType && !isStacked(s.type))
+      roomy = Math.max(...flatVals.map((x) => w(num(x), fs, 600))) <= (cols.length > 1 ? Math.min(64, (((r - l) / cats.length) * mk.thickness) / 100 / cols.length) : (r - l) / cats.length)
+    const axis = showAxis() && !(slope && s.values.axis === 'auto')
+    if (axis) l += Math.max(...ticks.map((t) => w(say(t)))) + 10
+    // A series that stops early is named at the edge, but no value is made up for it.
+    const endLabel = (c: (typeof cols)[number]) => { const last = c.v[c.v.length - 1]; return [c.name, (slope || mk.numbers === 'on') && last !== null ? num(last) : ''] }
     if (direct) r -= Math.min(Math.max(...cols.map((c) => w(endLabel(c).join(' '), fs, 700))) + 18, (R - L) * 0.35)
     if (slope && !thumb) l += Math.max(0, ...cols.map((c) => (c.v[0] === null ? 0 : w(num(c.v[0]))))) + 14
     if (colsType && showNumbers() && !isStacked(s.type)) T += fs + 6
@@ -830,7 +879,6 @@ export function render(input: Spec, o: Options = {}): string {
     out.push(...front, ...edges.reverse())
     refs(line0, [l, T, r, b], true, averaged())
     if (!thumb && mk.numbers === 'on' && (s.type === 'line' || s.type === 'area') && (mk.all || !direct)) {
-      const taken: number[][] = []
       // Emphasized series first, so theirs are kept where there is no room for all.
       for (const c of [...cols].sort((p, q) => +strong(q.name) - +strong(p.name))) out.push(part('series:' + c.name, c.v.map((n, k) => {
         if (n === null || (direct && k === c.v.length - 1)) return ''

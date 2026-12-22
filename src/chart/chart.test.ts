@@ -444,3 +444,47 @@ describe('what the sixth review found', () => {
   })
 })
 
+describe('what the seventh review found', () => {
+  const chart = (type: Spec['type'], csv: string, patch: Partial<Spec> = {}) => newSpec({ type, table: parseText(csv), ...patch })
+  const goal = [{ id: 'g', value: '90', label: 'Goal' }, { id: 'a', value: 'average', label: '' }]
+  const grid = 'y,A,B,C,D\n' + [2020, 2021, 2022, 2023, 2024].map((y, i) => `${y},${100 + i * 5},${130 + i * 20},${50 + i * 9},${80 + i * 3}`).join('\n')
+  it('shrinks dots so that no row covers the next', () => {
+    const svg = render(chart('dots', 'a,x,y\n' + Array.from({ length: 200 }, (_, i) => `Town ${i},${1e6 / (i + 1)},${7e5 / (i + 1)}`).join('\n')))
+    const dots = [...svg.matchAll(/<circle cx="[\d.]+" cy="([\d.]+)" r="([\d.]+)"[^>]*stroke-width="([\d.]+)"/g)].map((m) => ({ y: +m[1], reach: +m[2] + +m[3] / 2 }))
+    const pitch = [...new Set(dots.map((d) => d.y))].sort((a, b) => a - b)
+    expect(dots.length).toBe(400)
+    expect(Math.max(...dots.map((d) => d.reach))).toBeLessThan((pitch.at(-1)! - pitch[0]) / 199 + 0.5)
+  })
+  it('writes every column number, or shows the axis', () => {
+    for (const lines of [[], [{ id: 'l', value: '150', label: 'Goal set by council' }]]) {
+      const s = chart('column', grid, { lines }), svg = render({ ...s, marks: { ...s.marks, numbers: 'on' } })
+      const all = ['100', '130', '150', '170', '190', '210', '50', '59'].every((n) => svg.includes(`>${n}</text>`))
+      expect(all || /text-anchor="end">0</.test(svg)).toBe(true)
+    }
+  })
+  it('keeps the names of two close lines apart above bars', () => {
+    const svg = render(chart('bar', grid, { lines: goal }))
+    const at = (name: string) => { const m = svg.match(new RegExp(`<text x="([\\d.]+)" y="([\\d.]+)"[^>]*>${name}<`))!; return [+m[1], +m[2]] }
+    const [a, b] = [at('Goal'), at('Average')]
+    expect(Math.abs(a[0] - b[0]) > 70 || Math.abs(a[1] - b[1]) > 12).toBe(true)
+  })
+  it('names lines once above panels, and reaches a target in all of them', () => {
+    const svg = render(chart('column', grid, { lines: [{ id: 'g', value: '400', label: 'Goal' }], panels: true, free: true }))
+    expect(svg.match(/>Goal</g)).toHaveLength(1)
+    // One in the key and one in each of the four panels.
+    expect(svg.match(/stroke-dasharray="6 4"/g)).toHaveLength(5)
+  })
+  it('keeps the end of names that start alike', () => {
+    const svg = render(chart('column', 'a,b\n' + Array.from({ length: 30 }, (_, i) => `Municipality of the northern region number ${i + 1},${i + 1}`).join('\n')))
+    const names = [...svg.matchAll(/>([^<]*…[^<]*)</g)].map((m) => m[1])
+    expect(names.length).toBeGreaterThan(5)
+    expect(new Set(names).size).toBe(names.length)
+  })
+  it('does not stack shares of separate groups', () => {
+    expect(suggestTypes(parseText('Vote,Women,Men,All\n2016,60%,58%,59%\n2020,66%,61%,64%\nMore,50%,51%,52%')).some((t) => /stacked|share/.test(t))).toBe(false)
+  })
+  it('leaves the background out when asked', () => {
+    expect(render(chart('bar', 'a,b\nx,1'), { bare: true })).not.toContain('<rect width="720" height="460"')
+  })
+})
+

@@ -279,6 +279,8 @@ export function facing(table: string[][]): { table: string[][]; turned: boolean 
 export function suggestTypes(table: string[][]): ChartType[] {
   const { cats, series } = readTable(table)
   const n = series.length, rows = cats.length
+  // Shares of separate groups add up to more than a whole, so stacking them says nothing.
+  const apart = readUnit(table).suffix.trim() === '%' && cats.some((_, k) => series.reduce((a, x) => a + (x.values[k] ?? 0), 0) > 101)
   const positive = series.every((x) => x.values.every((v) => v === null || v >= 0))
   if (isWeek(cats)) return n === 1 ? ['column', 'line', 'bar'] : ['line', 'column', 'heatmap', 'column-stacked']
   if (isTime(cats)) {
@@ -288,6 +290,6 @@ export function suggestTypes(table: string[][]): ChartType[] {
   if (n > 1 && rows > 2 && unlike({ series })) return ['scatter', 'bar', 'column', 'dots']
   if (n === 1) return rows > 40 ? ['histogram', 'bar', 'treemap'] : positive ? rows <= 6 ? ['bar', 'column', 'donut', 'waffle'] : ['bar', 'bar-lollipop', 'treemap', 'column'] : ['bar', 'column', 'column-waterfall']
   if (n === 2) return rows >= 8 ? ['scatter', 'dots', 'butterfly', 'bar'] : ['dots', 'bar', 'column', 'scatter']
-  if (n > 3 && rows > 3) return positive ? ['heatmap', 'bar-stacked', 'bar-share', 'dots'] : ['heatmap', 'bar', 'column', 'dots']
-  return positive ? ['bar-stacked', 'bar-share', 'column', 'dots'] : ['bar', 'column', 'dots']
+  if (n > 3 && rows > 3) return positive && !apart ? ['heatmap', 'bar-stacked', 'bar-share', 'dots'] : ['heatmap', 'bar', 'column', 'dots']
+  return positive && !apart ? ['bar-stacked', 'bar-share', 'column', 'dots'] : ['bar', 'column', 'dots']
 }

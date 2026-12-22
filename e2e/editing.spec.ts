@@ -281,3 +281,14 @@ test('a deleted theme comes back with undo, and nothing else changes', async ({ 
   await expect(page.getByRole('button', { name: 'Brand', exact: true })).toBeVisible()
   await editor.expectChart({ width: 700 })
 })
+
+test('typing after one click on a cell replaces it', async ({ editor, page }) => {
+  await editor.tool('Data')
+  await page.locator('[data-cell="1-1"]').click()
+  await page.keyboard.type('9')
+  await expect(page.locator('[data-cell="1-1"]')).toHaveValue('9')
+  await page.locator('[data-cell="1-1"]').click()
+  await page.keyboard.press('ArrowRight')
+  await page.keyboard.type('5')
+  await expect(page.locator('[data-cell="1-1"]')).toHaveValue('95')
+})
