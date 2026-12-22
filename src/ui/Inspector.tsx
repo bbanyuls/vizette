@@ -1,13 +1,13 @@
 import { ArrowLeft, Check, ChevronRight, ClipboardPaste, Copy, Eye, EyeOff, Highlighter, Plus, Search, Trash2, X } from 'lucide-react'
-import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { Fragment, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { runChecks } from '../chart/checks'
 import { baseOf } from '../chart/maps'
 import { BASES, matchPlaces, positions } from '../chart/places'
-import { dataOf } from '../chart/data'
-import { axisEnds, colorOf, drawn, entities, formatter, reach, sideways, tinted, tintOf, typedNumber } from '../chart/render'
+import { canPlace, dataOf, isTime } from '../chart/data'
+import { axisEnds, colorOf, drawn, entities, formatter, reach, settled, sideways, spotKey, spotOf, spotsOf, tinted, tintOf, typedNumber } from '../chart/render'
 import { activeSettings, getAt, PARTS, partName, settingId, type Part } from '../chart/settings'
 import { FONTS, fitSize, newNote, scaled, sheetScale, themeOf } from '../chart/themes'
-import { isMap, canSplit, hasBands, hasFills, hasLines, hasOverlays, isLine, KINDS, TYPES, type ChartType, type Fill, type Note, type Overlay, type Spec } from '../chart/types'
+import { hasPoints, isMap, canSplit, hasBands, hasFills, hasLines, hasOverlays, isLine, KINDS, TYPES, type ChartType, type Fill, type Note, type Overlay, type Spec } from '../chart/types'
 import { edit, isTool, jump, openPart, pick, put, styleAll, useChart, useStore, type Tool } from '../store'
 import { removeBand, removeLine, removeNote, toggleEmphasis } from './Canvas'
 import { Thumb } from './Chart'
@@ -183,6 +183,7 @@ function Detail({ spec, part, flash }: { spec: Spec; part: Part; flash: string |
         </Fragment>
       ))}
       {(part === 'title' || part === 'description' || part === 'notes') && <Words spec={spec} />}
+      {part === 'marks' && hasPoints(spec.type) && !spec.panels && <Points spec={spec} />}
       {part === 'chart' && <Look spec={spec} />}
     </section>
   )
@@ -303,11 +304,12 @@ function Notes({ spec }: { spec: Spec }) {
           <button className="icon" aria-label={`Delete note ${i + 1}`} onClick={() => removeNote(n.id)}><Trash2 /></button>
         </div>
         {picked === 'note:' + n.id && <>
-          <div className="setting"><span>Arrow</span><Field label="Arrow" control={{ kind: 'switch' }} value={!!n.to} onChange={(on) => set(n.id, { to: on ? { x: n.x < 0.5 ? n.x + 0.2 : n.x - 0.1, y: n.y < 0.6 ? n.y + 0.2 : n.y - 0.2, bend: true } : null })} /></div>
+          <div className="setting"><span>Arrow</span><Field label="Arrow" control={{ kind: 'switch' }} value={!!n.to} onChange={(on) => set(n.id, { to: on ? { x: n.x < 0.5 ? n.x + 0.2 : n.x - 0.1, y: n.y < 0.6 ? n.y + 0.2 : n.y - 0.2, bend: true } : null, ...(!on && loose(spec, n)) })} /></div>
           {n.to && <>
-            <p className="hint">Drag the blue dot to what the note is about</p>
+            <p className="hint">Drag the blue dot to what the note is about. It sticks to values</p>
             <div className="setting"><span>Curved</span><Field label="Curved arrow" control={{ kind: 'switch' }} value={n.to.bend} onChange={(bend) => set(n.id, { to: { ...n.to!, bend } })} /></div>
           </>}
+          <PointsAt spec={spec} note={n} set={(patch) => set(n.id, patch)} />
           <Segment label="Align note" value={n.align} options={[{ value: 'left', label: 'Left' }, { value: 'center', label: 'Center' }, { value: 'right', label: 'Right' }]} onChange={(align) => set(n.id, { align })} />
           <div className="setting"><span>Widest line</span><Field label="Widest line" control={{ kind: 'slider', min: 10, max: 100, unit: '%' }} value={Math.round(n.wide * 100)} onChange={(v) => set(n.id, { wide: v / 100 })} /></div>
           <div className="setting"><span>Bold</span><Field label="Bold note" control={{ kind: 'switch' }} value={n.bold} onChange={(bold) => set(n.id, { bold })} /></div>
@@ -318,8 +320,29 @@ function Notes({ spec }: { spec: Spec }) {
     <button className="btn" onClick={addNote}><Plus />Add a note</button>
   </>
 }
+/** A note without its tie, left where it stands. */
+function loose(spec: Spec, n: Note): Partial<Note> { const { x, y } = settled(n, spotsOf(spec), spec); return { x, y, on: null } }
+/** The value a note is tied to, for choosing it by name instead of by dragging. */
+function PointsAt({ spec, note, set }: { spec: Spec; note: Note; set: (patch: Partial<Note>) => void }) {
+  const spots = useMemo(() => spotsOf(spec), [spec]), all = [...spots.keys()].slice(0, 400).map((key) => key.split('\0')), many = new Set(all.map((q) => q[1])).size > 1
+  if (!all.length) return null
+  const tie = (value: string) => {
+    if (!value) return set(loose(spec, note))
+    const [row, col] = value.split('\0'), [x, y] = spots.get(value)!, now = settled(note, spots, spec)
+    set({ x: now.x, y: now.y, to: { bend: note.to?.bend ?? true, x: x / spec.width, y: y / spec.height }, on: { row, col } })
+  }
+  const now = note.on ? spotKey(note.on.row, note.on.col) : ''
+  return <>
+    <div className="setting"><span>Points at</span><Pick label="Points at" value={spots.has(now) ? now : ''} options={[{ value: '', label: note.on && !spotOf(spots, note.on) ? `${note.on.row}, not found` : 'Any place' }, ...all.map(([row, col]) => ({ value: spotKey(row, col), label: many ? `${row}, ${col}` : row }))]} onChange={tie} /></div>
+    {note.on && <p className="hint">The note moves along when this value changes</p>}
+  </>
+}
 export function addNote() {
-  const note = newNote()
+  // A mark that is picked is what the note is about.
+  const { charts, current, picked } = useStore.getState(), spec = charts.find((c) => c.id === current)!, spots = spotsOf(spec)
+  const row = picked?.startsWith('series:') ? picked.slice(7) : null, key = row === null ? undefined : [...spots.keys()].find((q) => q.startsWith(row + '\0'))
+  const at = key ? spots.get(key)! : null, x = at ? at[0] / spec.width : 0, y = at ? at[1] / spec.height : 0
+  const note = newNote(at ? { x: x < 0.55 ? x + 0.12 : x - 0.3, y: y < 0.4 ? y + 0.18 : y - 0.14, wide: 0.28, to: { x, y, bend: true }, on: { row: row!, col: key!.split('\0')[1] } } : {})
   edit((s) => ({ ...s, notes: [...s.notes, note] }))
   pick('note:' + note.id)
 }
@@ -416,14 +439,56 @@ function Targets({ spec }: { spec: Spec }) {
     {hasBands(spec.type) && <Bands spec={spec} />}
   </>
 }
+/** Moments on the label axis, each a line with a name. */
+function Events({ spec, cats }: { spec: Spec; cats: string[] }) {
+  const set = (id: string, patch: Partial<Spec['bands'][number]>) => edit((s) => ({ ...s, bands: s.bands.map((x) => (x.id === id ? { ...x, ...patch } : x)) }), 'band' + id + Object.keys(patch))
+  const list = useId(), when = isTime(cats)
+  return <>
+    <h3>Events</h3>
+    {!spec.bands.some((x) => !x.to) && <p className="hint">Mark a moment with a line and a few words{when ? '. Any date works, also between two rows' : ''}</p>}
+    <datalist id={list}>{[...new Set(cats)].slice(0, 200).map((c) => <option key={c} value={c} />)}</datalist>
+    {spec.bands.filter((x) => !x.to).map((x, i) => (
+      <Fragment key={x.id}>
+        <div className="ref event">
+          <input className="field" aria-label={`Name of event ${i + 1}`} value={x.label} placeholder="What happened" autoFocus={x.label === ''} onChange={(e) => set(x.id, { label: e.target.value })} />
+          <input className="field" list={list} aria-label={`${when ? 'Date' : 'Place'} of event ${i + 1}`} aria-invalid={!canPlace(cats, x.from) || undefined} value={x.from} onChange={(e) => set(x.id, { from: e.target.value })} />
+          <button className="icon" aria-label={`Delete event ${i + 1}`} onClick={() => removeBand(x.id)}><Trash2 /></button>
+        </div>
+        {!canPlace(cats, x.from) && <p className="error" role="status">{when ? `Not shown. Type a date from ${cats[0]} to ${cats.at(-1)}` : 'Not shown. Choose one of the labels'}</p>}
+      </Fragment>
+    ))}
+    <button className="btn" onClick={() => addEvent(cats)}><Plus />Event</button>
+  </>
+}
+export function addEvent(cats: string[]) {
+  edit((s) => ({ ...s, bands: [...s.bands, { id: crypto.randomUUID(), from: cats[Math.floor(cats.length / 2)] ?? '', to: '', label: '' }] }))
+  openPart('refs')
+}
+/** Points of lines that carry a label. */
+function Points({ spec }: { spec: Spec }) {
+  const at = (i: number, text: string) => edit((s) => ({ ...s, points: s.points.map((p, k) => (k === i ? { ...p, text } : p)) }), 'point' + i)
+  return <>
+    <h3>Labelled points</h3>
+    <p className="hint">Double-click a point on the chart to label it</p>
+    {spec.points.map((p, i) => (
+      <div className="ref point" key={p.row + p.col}>
+        <span title={`${p.col}, ${p.row}`}>{p.row}<small>{p.col}</small></span>
+        <input className="field" aria-label={`Label of ${p.col}, ${p.row}`} value={p.text} placeholder="Its value" onChange={(e) => at(i, e.target.value)} />
+        <button className="icon" aria-label={`Remove the label of ${p.col}, ${p.row}`} onClick={() => edit((s) => ({ ...s, points: s.points.filter((_, k) => k !== i) }))}><Trash2 /></button>
+      </div>
+    ))}
+  </>
+}
 /** Shaded stretches of the label axis. */
 function Bands({ spec }: { spec: Spec }) {
   const { cats } = drawn(spec), options = [...new Set(cats)].filter(Boolean).map((c) => ({ value: c, label: c }))
   const set = (id: string, patch: Partial<Spec['bands'][number]>) => edit((s) => ({ ...s, bands: s.bands.map((x) => (x.id === id ? { ...x, ...patch } : x)) }), 'band' + id + Object.keys(patch))
+  const spans = spec.bands.filter((x) => x.to)
   return <>
+    <Events spec={spec} cats={cats} />
     <h3>Shaded ranges</h3>
-    {spec.bands.length === 0 && <p className="hint">Mark a period, such as a holiday or a crisis</p>}
-    {spec.bands.map((x, i) => (
+    {spans.length === 0 && <p className="hint">Mark a period, such as a holiday or a crisis</p>}
+    {spans.map((x, i) => (
       <div className="band" key={x.id}>
         <input className="field" aria-label={`Name of range ${i + 1}`} value={x.label} placeholder="Name" onChange={(e) => set(x.id, { label: e.target.value })} />
         <button className="icon" aria-label={`Delete range ${i + 1}`} onClick={() => removeBand(x.id)}><Trash2 /></button>

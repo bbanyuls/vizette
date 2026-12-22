@@ -28,5 +28,12 @@ out('world', small(world.features.map((f) => (left.has(f.properties.name) || !f.
 const usa = require('us-atlas/states-albers-10m.json')
 out('states', { ...usa, objects: { states: usa.objects.states } })
 
+// Flags, all 3 wide by 2 high, as the area they are drawn in and what is drawn.
+const FLAGS = new URL('../node_modules/country-flag-icons/3x2/', import.meta.url)
+out('flags', Object.fromEntries(fs.readdirSync(FLAGS).filter((f) => /^[A-Z]{2}\.svg$/.test(f)).map((f) => {
+  const [, box, body] = /^<svg[^>]*viewBox="([^"]+)"[^>]*>(.*)<\/svg>\s*$/s.exec(fs.readFileSync(new URL(f, FLAGS), 'utf8'))
+  return [f.slice(0, 2), [box, body]]
+})))
+
 const spain = require('es-atlas/es/provinces.json'), own = (g) => ({ ...g, geometries: g.geometries.filter((x) => !x.properties.name.startsWith('Gibraltar')) })
 out('spain', { ...spain, objects: { provinces: own(spain.objects.provinces), regions: own(spain.objects.autonomous_regions) } })

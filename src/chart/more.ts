@@ -20,6 +20,8 @@ export interface Kit {
   part: (id: string, body: string) => string
   put: (...svg: string[]) => void
   tip: (t: string) => string
+  /** Notes where the value of a row is drawn, for notes tied to it. */
+  spot: (row: string, x: number, y: number) => void
   /** The whole table, with the columns that are not drawn. */
   all: Data
   /** Words that color the rows, and the one of a row. */

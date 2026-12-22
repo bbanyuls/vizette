@@ -103,6 +103,8 @@ export function geographic(k: Kit) {
   const circles = bubbles ? (found ? spots.flatMap((q) => { const p = view.at(q.lon, q.lat); return p ? [{ i: q.i, at: on(p) }] : [] }) : view.regions.flatMap((q) => { const i = rows.get(q.id); return i === undefined || !q.path ? [] : [{ i, at: on(q.center) }] }))
     .flatMap((q) => { const v = value(q.i); return v !== null && v > 0 ? [{ ...q, v, r: radius(v) }] : [] }).sort((a, b) => b.v - a.v) : []
   if (thumb && bubbles && !circles.length) k.put([[0.24, 0.36, 2.6], [0.53, 0.3, 1.9], [0.72, 0.42, 3], [0.36, 0.66, 1.7], [0.57, 0.56, 1.5]].map(([x, y, r]) => `<circle cx="${L + (R - L) * x}" cy="${T + (B - T) * y}" r="${r}" fill="${esc(main)}" fill-opacity=".75"/>`).join(''))
+  for (const q of circles) k.spot(cats[q.i], ...q.at)
+  if (!bubbles) for (const q of view.regions) { const i = rows.get(q.id); if (i !== undefined && q.path) k.spot(cats[i], ...on(q.center)) }
   for (const q of circles) k.put(k.part('series:' + cats[q.i], `<circle cx="${q.at[0].toFixed(1)}" cy="${q.at[1].toFixed(1)}" r="${q.r.toFixed(1)}" fill="${esc(own(q.i) ?? main)}" fill-opacity="${((s.marks.solid / 100) * 0.82).toFixed(2)}" stroke="${esc(lit(q.i) ? st.text : st.background)}" stroke-width="${thumb ? 0.3 : lit(q.i) ? 2 : 1}"${k.tip([cats[q.i], words && k.wordOf(cats[q.i]), !alike && `${cols[0].name}: ${k.num(q.v)}`].filter(Boolean).join('\n'))}/>`))
   if (thumb) return
 

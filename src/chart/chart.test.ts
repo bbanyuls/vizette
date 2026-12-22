@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { runChecks } from './checks'
-import { dataOf, facing, inOrder, isWeek, nameOf, parseText, readPaste, readTable, readUnit, suggestTypes, timesOf } from './data'
-import { axisEnds, colorOf, drawn, entities, formatter, reach, render } from './render'
+import { canPlace, dataOf, facing, inOrder, isWeek, nameOf, parseText, readPaste, readTable, readUnit, suggestTypes, timesOf } from './data'
+import { axisEnds, colorOf, drawn, entities, formatter, reach, render, spotOf, spotsOf } from './render'
 import { bins, hundred, places, squarify } from './more'
 import { contrast, onColor } from './color'
 import { newNote, newSpec, readSpec, scaled, sheetScale, THEMES, wear } from './themes'
@@ -275,8 +275,9 @@ describe('charts tell the truth', () => {
   it('marks crowded dates where months and years begin', () => {
     const crowded = chart('line', days(170, (i) => i))
     const labels = words(crowded).filter((t) => /^[A-Z][a-z]{2}/.test(t) && t !== 'v')
-    expect(labels).toEqual(['Feb 2024', 'Mar', 'Apr', 'May', 'Jun'])
-    const at = [...render(crowded).matchAll(/<text x="([\d.]+)"[^>]*>(Feb 2024|Mar|Apr)</g)].map((m) => +m[1])
+    expect(labels).toEqual(['Feb', 'Mar', 'Apr', 'May', 'Jun'])
+    const at = [...render(crowded).matchAll(/<text x="([\d.]+)"[^>]*>(Feb|Mar|Apr)</g)].map((m) => +m[1])
+    expect(words(crowded).filter((t) => t === '2024')).toHaveLength(1)
     // February 2024 has 29 days and March 31, so the gaps differ by exactly that much.
     expect((at[2] - at[1]) / (at[1] - at[0])).toBeCloseTo(31 / 29, 2)
     const years = chart('line', 'y,v\n' + Array.from({ length: 60 }, (_, i) => `${1963 + i},${i}`).join('\n'))
@@ -432,7 +433,7 @@ describe('what the fifth review found', () => {
     const plain = render({ ...s, notes: [newNote({ text: 'Here' })] }), pointed = render({ ...s, notes: [newNote({ text: 'Here', to: { x: 0.8, y: 0.2, bend: true } })] })
     expect(pointed.length).toBeGreaterThan(plain.length)
     expect(pointed).not.toContain('NaN')
-    expect(readSpec({ ...s, notes: [{ id: 'n', text: 'Old', x: 0.1, y: 0.2 }] })!.notes[0]).toEqual({ id: 'n', text: 'Old', x: 0.1, y: 0.2, wide: 0.4, align: 'left', color: '', bold: false, to: null })
+    expect(readSpec({ ...s, notes: [{ id: 'n', text: 'Old', x: 0.1, y: 0.2 }] })!.notes[0]).toEqual({ id: 'n', text: 'Old', x: 0.1, y: 0.2, wide: 0.4, align: 'left', color: '', bold: false, to: null, on: null })
   })
 })
 
@@ -686,6 +687,54 @@ describe('places on a map', () => {
     const chile = viewOf('south-america').regions.find((q) => q.name === 'Chile')!, brazil = viewOf('south-america').regions.find((q) => q.name === 'Brazil')!
     expect(chile.room(90, 20)).toBeNull()
     expect(brazil.room(90, 20)).not.toBeNull()
+  })
+})
+
+describe('events, ties and labels', () => {
+  const base = newSpec()
+  const line = (patch: Partial<Spec> = {}) => newSpec({ type: 'line', table: parseText('y,Spain,Japan\n2019,3,9\n2020,8,2\n2021,4,5'), ...patch })
+  const event = (from: string, label = 'Lockdown') => ({ id: 'e', from, to: '', label })
+  const at = (svg: string) => +/<line x1="([\d.]+)" y1="[\d.]+" x2="\1"[^>]*stroke-dasharray/.exec(svg)![1]
+
+  it('places an event between two rows, by its date', () => {
+    const [a, mid, b] = ['2019', '2020-07-02', '2021'].map((from) => at(render(line({ bands: [event(from)] }))))
+    const year = at(render(line({ bands: [event('2020')] })))
+    expect(mid).toBeCloseTo((year + b) / 2, 0)
+    expect(a).toBeLessThan(year)
+    expect(render(line({ bands: [event('2020-07-02')] }))).toContain('Lockdown')
+  })
+  it('leaves out an event outside the dates, and says it cannot be placed', () => {
+    expect(render(line({ bands: [event('1999')] }))).not.toContain('Lockdown')
+    expect(['2020', '2020-03-14', '1999', 'soon', ''].map((t) => canPlace(['2019', '2020', '2021'], t))).toEqual([true, true, false, false, false])
+  })
+  it('moves a tied note along with its value', () => {
+    const s = newSpec({ table: parseText('p,v\na,10\nb,5'), values: { ...base.values, max: '20' } }), [x, y] = spotOf(spotsOf(s), { row: 'b', col: 'v' })!
+    const note = newNote({ text: 'Tied', x: 0.6, y: 0.5, to: { x: x / s.width, y: y / s.height, bend: true }, on: { row: 'b', col: 'v' } })
+    const left = (t: Spec) => +/<text x="([\d.]+)"[^>]*>Tied</.exec(render(t))![1]
+    const now = left({ ...s, notes: [note] })
+    expect(now).toBeCloseTo(0.6 * s.width, 0)
+    expect(left({ ...s, notes: [note], table: parseText('p,v\na,10\nb,2') })).toBeLessThan(now - 50)
+    expect(left({ ...s, notes: [note], table: parseText('p,v\na,10\nc,2') })).toBeCloseTo(now, 0)
+  })
+  it('knows where every kind of chart draws its values', () => {
+    for (const type of ['bar', 'column', 'line', 'area', 'dots', 'scatter', 'bar-lollipop', 'column-stacked'] as const) expect(spotsOf(line({ type })).size, type).toBeGreaterThan(2)
+    expect(spotsOf(newSpec({ type: 'region-map', table: parseText('p,v\nSpain,1\nFrance,2') })).size).toBe(2)
+  })
+  it('labels the chosen points with their value or with words', () => {
+    const svg = render(line({ points: [{ row: '2020', col: 'Spain', text: '' }, { row: '2020', col: 'Japan', text: 'A bad year' }, { row: '1999', col: 'Japan', text: 'Gone' }] }))
+    expect(svg).toMatch(/>8<\/text>/)
+    expect(svg).toContain('A bad year')
+    expect(svg).not.toContain('Gone')
+  })
+  it('writes the difference with its sign, in points for shares', () => {
+    const s = newSpec({ type: 'dots', table: parseText('p,a,b\nx,38%,64%\ny,50%,41%'), format: { ...base.format, suffix: '%' }, marks: { ...base.marks, gap: true } })
+    expect(render(s)).toMatch(/>\+26</)
+    expect(render(s)).toMatch(/>−9</)
+  })
+  it('puts flags before countries only', () => {
+    const s = newSpec({ table: parseText('p,v\nEspaña,3\nAtlantis,4'), labels: { ...base.labels, flags: true } })
+    expect(render(s).match(/<svg x=/g)).toHaveLength(1)
+    expect(render({ ...s, labels: base.labels })).not.toContain('<svg x=')
   })
 })
 

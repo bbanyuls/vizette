@@ -23,4 +23,4 @@ npm run build
 
 ## Maps
 
-`npm run atlas` builds the files in `src/chart/atlas` from [world-atlas](https://github.com/topojson/world-atlas) and [us-atlas](https://github.com/topojson/us-atlas) (Natural Earth and the US Census Bureau, public domain), and [es-atlas](https://github.com/martgnz/es-atlas) (IGN España, CC BY 4.0). Charts of Spain name IGN under the chart, as its license asks.
+`npm run atlas` builds the files in `src/chart/atlas`: maps from [world-atlas](https://github.com/topojson/world-atlas) and [us-atlas](https://github.com/topojson/us-atlas) (Natural Earth and the US Census Bureau, public domain), and [es-atlas](https://github.com/martgnz/es-atlas) (IGN España, CC BY 4.0). Charts of Spain name IGN under the chart, as its license asks. Flags come from [country-flag-icons](https://gitlab.com/catamphetamine/country-flag-icons) (MIT).

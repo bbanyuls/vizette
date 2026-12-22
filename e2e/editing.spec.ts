@@ -263,6 +263,37 @@ test('color a word of the title where it is written, and take it back', async ({
   await expect(editor.sheet.locator('tspan', { hasText: /^Cycling$/ })).toHaveCount(0)
 })
 
+test('mark an event on any date, and point a note at a value that it follows', async ({ editor, page }) => {
+  await editor.openPart('Lines and ranges')
+  await editor.panel.getByRole('button', { name: 'Event', exact: true }).click()
+  await page.keyboard.type('New bridge')
+  await editor.panel.getByLabel('Date of event 1').fill('2021-06-01')
+  await expect(editor.sheet.locator('text', { hasText: 'New bridge' })).toBeVisible()
+  await editor.panel.getByLabel('Date of event 1').fill('1990')
+  await expect(editor.panel.getByText('Not shown. Type a date from 2017 to 2025')).toBeVisible()
+
+  await editor.openPart('Notes')
+  await editor.panel.getByRole('button', { name: 'Add a note' }).click()
+  await page.keyboard.type('Best year')
+  await editor.panel.getByRole('switch', { name: 'Arrow', exact: true }).click()
+  await editor.panel.getByRole('combobox', { name: 'Points at' }).click()
+  await page.getByRole('option', { name: '2025, Harbour' }).click()
+  await editor.expectChart({ notes: [{ text: 'Best year', on: { row: '2025', col: 'Harbour' } }] })
+  const tip = page.locator('.aim'), before = (await tip.boundingBox())!
+  await tip.press('ArrowLeft')
+  await editor.expectChart({ notes: [{ on: null }] })
+  expect((await tip.boundingBox())!.x).toBeLessThan(before.x)
+})
+
+test('double-click a point to label it', async ({ editor }) => {
+  const point = editor.sheet.locator('[data-part="series:Harbour"] circle[data-tip^="2021"]')
+  await point.dblclick({ force: true })
+  await editor.expectChart({ points: [{ row: '2021', col: 'Harbour', text: '' }] })
+  await editor.openPart('Lines and points')
+  await editor.panel.getByRole('textbox', { name: 'Label of Harbour, 2021' }).fill('Bridge opens')
+  await expect(editor.sheet.locator('text', { hasText: 'Bridge opens' })).toBeVisible()
+})
+
 test('the type picker leaves the chart in view and follows to the next chart', async ({ editor, page }) => {
   await editor.tool('Type')
   await expect(page.locator('.types').getByRole('button', { name: 'Lines', exact: true })).toBeInViewport()

@@ -65,6 +65,9 @@ const names = cache((file: File) => {
   return out
 })
 
+/** The two letters of a country, or nothing when the name is not one. */
+export const countryCode = (name: string) => { const i = names('world').get(key(name)); return i === undefined ? '' : features('world')[i].properties.code ?? '' }
+
 // ---- layouts
 
 const box = (w: number, s: number, e: number, n: number) => ({ type: 'MultiPoint' as const, coordinates: [0, 0.25, 0.5, 0.75, 1].flatMap((t) => [[w + (e - w) * t, s], [w + (e - w) * t, n], [w, s + (n - s) * t], [e, s + (n - s) * t]]) })
