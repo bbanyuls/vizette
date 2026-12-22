@@ -355,7 +355,7 @@ let fresh = ''
 function settleNote(id: string) {
   if (fresh !== id) return
   fresh = ''
-  const { charts, current } = useStore.getState(), spec = charts.find((c) => c.id === current)!, note = spec.notes.find((n) => n.id === id), clear = note?.text && clearSpot(spec, note, note.to)
+  const { charts, current } = useStore.getState(), spec = charts.find((c) => c.id === current)!, note = spec.notes.find((n) => n.id === id), clear = note?.text && clearSpot(spec, note, note.to, true)
   if (clear) edit((s) => ({ ...s, notes: s.notes.map((n) => (n.id === id ? { ...n, ...clear } : n)) }), 'note' + id + 'text')
 }
 export const togglePoint = ({ row, col }: { row: string; col: string }) => edit((s) => {
