@@ -79,7 +79,8 @@ export function findings(s: Spec): Finding[] {
         if (a === b || !(p[0]! < q[0]!) || !(p.at(-1)! > q.at(-1)!)) continue
         const k = p.findLastIndex((v, i) => v === null || q[i] === null || v <= q[i]!) + 1
         const weight = p.at(-1)! + q.at(-1)!, old: number = pass ? fair[pass.a].to + fair[pass.b].to : -Infinity
-        if (k > 0 && k < p.length && weight > old) pass = { a, b, k }
+        // With a gap right before it, nobody knows when it happened.
+        if (k > 0 && k < p.length && p[k - 1] !== null && q[k - 1] !== null && weight > old) pass = { a, b, k }
       }
       if (pass) out.push({ id: 'passed', text: `${called(fair[pass.a].x)} overtook ${called(fair[pass.b].x)} ${when(pass.k)}`, at: { row: d.cats[pass.k], col: fair[pass.a].x.name }, note: `Ahead of ${called(fair[pass.b].x)}` })
     }
@@ -93,6 +94,8 @@ export function findings(s: Spec): Finding[] {
     return out.slice(0, 6)
   }
 
+  // A slope between names shows only the first and the last of them, so it cannot say which is the highest.
+  if (s.type === 'slope') return out
   // Things beside each other. No verbs here, because a name can be one thing or several.
   const main = d.series[0], vals = main.values, i = top(vals), j = low(vals), say = format(main), count = vals.filter((v) => v !== null).length
   if (count > 1 && (one || isMap(s.type) || isParts(s.type)) && s.type !== 'column-waterfall' && s.type !== 'histogram' && vals[i] !== vals[j]) {
@@ -109,10 +112,10 @@ export function findings(s: Spec): Finding[] {
     return out.slice(0, 5)
   }
   if (d.series.length === 2 && alike && !isShare(s.type)) {
-    const [a, b] = d.series, gaps = d.cats.map((_, k) => (a.values[k] === null || b.values[k] === null ? null : b.values[k]! - a.values[k]!)), wide = top(gaps.map((g) => (g === null ? null : Math.abs(g)))), full = gaps.filter((g) => g !== null)
+    const [a, b] = d.series, gaps = d.cats.map((_, k) => (a.values[k] === null || b.values[k] === null ? null : b.values[k]! - a.values[k]!)), wide = top(gaps.map((g) => (g === null ? null : Math.abs(g)))), full = gaps.filter((g) => g !== null), widest = Math.abs(gaps[wide] ?? 0)
     if (full.length > 1) {
       const up = full.filter((g) => g > 0).length, down = full.filter((g) => g < 0).length, n = full.length
-      out.push({ id: 'gap', text: `The gap between ${called(a)} and ${called(b)} is widest ${when(wide)}: ${format(a)(a.values[wide]!)} against ${format(b)(b.values[wide]!)}`, at: { row: d.cats[wide], col: b.name }, note: 'The widest gap' })
+      if (full.filter((g) => Math.abs(g) > widest * (1 - 1e-9)).length === 1) out.push({ id: 'gap', text: `The gap between ${called(a)} and ${called(b)} is widest ${when(wide)}: ${format(a)(a.values[wide]!)} against ${format(b)(b.values[wide]!)}`, at: { row: d.cats[wide], col: b.name }, note: 'The widest gap' })
       if (n > 2 && (up >= n - 1 || down >= n - 1)) { const [hi, lo, most] = up > down ? [b, a, up] : [a, b, down]; out.push({ id: 'all', text: `${called(hi)} is higher than ${called(lo)} in ${most === n ? 'every row' : 'all rows but one'}` }) }
     }
     return out

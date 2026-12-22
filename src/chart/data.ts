@@ -29,7 +29,8 @@ function apart(names: string[]): string[] {
 export const shortens = (cells: string[]) => cells.some((c) => /\d\s*(k|K|M|mn|mln|bn|B|tn)\s*$/.test(c.trim()))
 /** Marks that published tables put on a number, such as 19.9*, 9.3 (e), 12.1 p or 4.5¹. They point to a note and are not part of it. */
 const MARKED = /(\d%?)\s*(?:[*†‡§#¹²³⁴-⁹ᵃ-ᵛ]+|[([](?:[a-z]{1,2}|\d{1,2})[)\]]|\s(?:[bepru]|ep|bp|eu|be))\s*$/i
-const MONEY = /(?:(?:US|HK|NZ|CA|AU|[ACSR])(?=\$))?[€$£¥]/
+/** The signs of money, such as €, US$ and ₹, and the codes that stand for them, such as CHF. */
+const MONEY = /(?:(?<!\p{L})\p{Lu}{1,2}(?=\p{Sc}))?\p{Sc}|(?<!\p{L})(?:USD|EUR|GBP|CHF|SEK|NOK|DKK|PLN|CZK|HUF|RON|BGN|ISK|TRY|RUB|UAH|JPY|CNY|RMB|KRW|INR|IDR|THB|VND|PHP|MYR|SGD|HKD|TWD|AUD|NZD|CAD|MXN|BRL|ARS|CLP|COP|PEN|UYU|ZAR|EGP|NGN|KES|MAD|ILS|SAR|AED|QAR|Rs\.?|Fr\.)(?!\p{L})/u
 /** A cell taken apart: digits, a power of ten, and the unit around it. Null when it is not a number. */
 function parts(raw: string, short = false): Parts | null {
   // 5'11 is a height in feet and inches, and 34'500 is a Swiss number.
@@ -38,12 +39,14 @@ function parts(raw: string, short = false): Parts | null {
   let c = raw.replace(MARKED, '$1')
     // A share or a margin of error beside the number is said about it, as in 45 (12%) and 34 ± 2.
     .replace(/(\d)\s*\([\d.,]+\s?%\)\s*$/, '$1').replace(/(\d)\s*±\s*[\d.,]+\s*(%?)\s*$/, '$1$2')
+    // In Turkey the percent sign comes first.
+    .replace(/^\s*([-−–+]?)\s*%\s*(\d.*)$/, '$1$2%')
     .replace(MONEY, '').replace(/[\s\u00a0\u202f'’]/g, '').replace(/^[−–—](?=\d)|−/, '-')
   // Shortened words end in a stop, as in 12 Mio. and 3 Mrd.
   c = c.replace(/([a-z])\.(?=\)?$)/i, '$1')
   // Accounting tables write negatives in brackets.
   if (/^\([\d.,]+[a-zó%]{0,9}\)$/i.test(c)) c = '-' + c.slice(1, -1)
-  const m = /^([-+]?[\d.,]*\d[\d.,]*?)(?:e([-+]?\d+))?(%|[a-zóµ°²³/]{0,9})$/i.exec(c)
+  const m = /^([-+]?[\d.,]*\d[\d.,]*?)(?:e([-+]?\d+))?(%|[\p{Script=Latin}µ°²³/]{0,9})$/iu.exec(c)
   if (!m || month(m[3].toLowerCase()) >= 0) return null
   const [, digits, e, word] = m
   const factor = magnitudes.get(word.toLowerCase()) ?? FACTORS[word] ?? ((money || short) && word === 'm' ? 1e6 : money && word === 'T' ? 1e12 : 0)
@@ -279,7 +282,7 @@ export function readUnit(table: string[][]): { prefix: string; suffix: string; c
     return parsed.map((part, i) => ({ c: cells[i], p: part && base ? { ...part, unit: base } : part }))
   }), some = all.filter(({ p }) => p && !isNothing(p)), read = (some.length ? some : all).map(({ c, p }) => {
     const after = p?.money ? c.search(MONEY) > c.search(/\d/) : false
-    return p && { prefix: after ? '' : p.money, suffix: p.unit === '%' ? '%' : after || p.unit ? '\u00a0' + (after ? p.money : p.unit) : '', short: /\d\s*(k|m|mn|mln|bn|b|tn)\s*[€$£¥]?$/i.test(c) && !p.unit }
+    return p && { prefix: after ? '' : /\p{L}\.?$/u.test(p.money) ? p.money + '\u00a0' : p.money, suffix: p.unit === '%' ? '%' : after || p.unit ? '\u00a0' + (after ? p.money : p.unit) : '', short: /\d\s*(k|m|mn|mln|bn|b|tn)\s*(\p{Sc}|\p{Lu}{3})?$/iu.test(c) && !p.unit }
   }).filter((x) => x !== null)
   const same = new Set(read.map((x) => x.prefix + '|' + x.suffix)).size === 1
   return { prefix: same ? read[0].prefix : '', suffix: same ? read[0].suffix : '', compact: read.length > 0 && read.every((x) => x.short) }
