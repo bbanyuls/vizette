@@ -34,3 +34,19 @@ test('a word takes the color of what it names, and follows the theme', async ({ 
   await page.getByRole('button', { name: 'Harbour', exact: true }).click()
   await editor.expectChart({ words: [{ text: 'Italy', color: '#e0592a' }] })
 })
+
+test('a note stands clear of the words around it when it points at a value', async ({ editor, page }) => {
+  await editor.newChart('Club\tPoints\nNorth\t82\nSouth\t81\nEast\t52\nWest\t30')
+  await page.keyboard.press('Escape')
+  await editor.openPart('Notes')
+  await page.getByRole('button', { name: 'Add a note' }).click()
+  await page.keyboard.type('One point ahead')
+  await page.getByRole('combobox', { name: 'Points at' }).click()
+  await page.getByRole('option', { name: 'North', exact: true }).click()
+  await editor.expectChart({ notes: [{ on: { row: 'North' } }] })
+  const touching = await editor.sheet.evaluate((el) => {
+    const texts = [...el.querySelectorAll<SVGTextElement>('.paper-svg svg text')], note = texts.find((t) => t.textContent === 'One point ahead')!.getBoundingClientRect()
+    return texts.filter((t) => t.textContent !== 'One point ahead').filter((t) => { const r = t.getBoundingClientRect(); return r.right > note.left && r.left < note.right && r.bottom > note.top + 3 && r.top < note.bottom - 3 }).map((t) => t.textContent)
+  })
+  expect(touching).toEqual([])
+})

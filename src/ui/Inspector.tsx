@@ -11,6 +11,7 @@ import { hasPoints, isMap, canSplit, hasBands, hasFills, hasLines, hasOverlays, 
 import { edit, isTool, jump, openPart, pick, put, styleAll, useChart, useStore, type Tool } from '../store'
 import { removeBand, removeLine, removeNote, toggleEmphasis } from './Canvas'
 import { Thumb, useMaps } from './Chart'
+import { clearSpot } from './place'
 import { ColorButton, Field, Pick, Segment } from './controls'
 import { Colors, Logo, Themes } from './Looks'
 import { useMine } from './mine'
@@ -333,7 +334,8 @@ function PointsAt({ spec, note, set }: { spec: Spec; note: Note; set: (patch: Pa
   const tie = (value: string) => {
     if (!value) return set(loose(spec, note))
     const [row, col] = value.split('\0'), [x, y] = spots.get(value)!, now = settled(note, spots, spec)
-    set({ x: now.x, y: now.y, to: { bend: note.to?.bend ?? true, x: x / spec.width, y: y / spec.height }, on: { row, col } })
+    const to = { bend: note.to?.bend ?? true, x: x / spec.width, y: y / spec.height }
+    set({ x: now.x, y: now.y, ...clearSpot(spec, { ...note, x: now.x, y: now.y }, to, true), to, on: { row, col } })
   }
   const now = note.on ? spotKey(note.on.row, note.on.col) : ''
   return <>
@@ -347,7 +349,8 @@ export function addNote() {
   const row = picked?.startsWith('series:') ? picked.slice(7) : null, key = row === null ? undefined : [...spots.keys()].find((q) => q.startsWith(row + '\0'))
   const at = key ? spots.get(key)! : null, x = at ? at[0] / spec.width : 0, y = at ? at[1] / spec.height : 0
   const note = newNote(at ? { x: x < 0.55 ? x + 0.12 : x - 0.3, y: y < 0.4 ? y + 0.18 : y - 0.14, wide: 0.28, to: { x, y, bend: true }, on: { row: row!, col: key!.split('\0')[1] } } : {})
-  edit((s) => ({ ...s, notes: [...s.notes, note] }))
+  const clear = clearSpot(spec, note, note.to)
+  edit((s) => ({ ...s, notes: [...s.notes, { ...note, ...clear }] }))
   pick('note:' + note.id)
 }
 
