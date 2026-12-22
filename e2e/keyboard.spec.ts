@@ -84,3 +84,19 @@ test('search puts the best match first', async ({ editor, page }) => {
     await expect(page.locator('[cmdk-input]')).toHaveCount(0)
   }
 })
+
+test('Tab follows the chart text and Escape cancels only the current field', async ({ editor, page }) => {
+  await editor.newChart('Town,Visits\nNorth,12\nSouth,30')
+  await page.getByLabel('Edit title').fill('Visits by town')
+  await page.keyboard.press('Tab')
+  await expect(page.getByLabel('Edit description')).toBeFocused({ timeout: 1500 })
+  await page.keyboard.type('This year')
+  await page.keyboard.press('Tab')
+  await expect(page.getByLabel('Edit source')).toBeFocused()
+  await page.keyboard.type('Town records')
+  await page.keyboard.press('Shift+Tab')
+  await expect(page.getByLabel('Edit description')).toBeFocused()
+  await page.keyboard.type('Discard this')
+  await page.keyboard.press('Escape')
+  await editor.expectChart({ title: 'Visits by town', description: 'This year', source: 'Town records' })
+})

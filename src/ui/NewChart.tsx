@@ -77,7 +77,7 @@ export function NewChart({ data, onData, shelf, onMade, onExamples }: { onExampl
         <Dialog.Backdrop className="scrim" />
         <Dialog.Popup className="popup dialog" onKeyDown={(e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && chosen) { e.preventDefault(); make(chosen) } }} finalFocus={() => (made.current ? false : document.querySelector<HTMLElement>('.paper-svg'))}>
           <Dialog.Title>New chart</Dialog.Title>
-          <Dialog.Description>Names go in the first row, labels in the first column</Dialog.Description>
+          <Dialog.Description>{chosen ? 'Choose a preview, then select Create chart. You can change the chart type later.' : 'Paste a table or choose a file. Put column names in the first row.'}</Dialog.Description>
           <div className="make">
             <div>
               {data && data.sheets.length > 1 && <Pick label="Sheet to use" value={data.sheets.find((x) => x.text === data.text)?.name ?? data.sheets[0].name} options={data.sheets.map((x) => ({ value: x.name, label: x.name }))}
@@ -114,7 +114,7 @@ export function NewChart({ data, onData, shelf, onMade, onExamples }: { onExampl
                   <button className="icon" aria-label={`Delete template ${o.name}`} title="Delete template" onClick={() => { const t = templates[i]; if (removeTemplate(t.id)) { useStore.setState({ aside: () => returnTemplate(t, i) }); toast('Template deleted, ⌘Z to undo') } }}><Trash2 /></button>
                 </div>
               ))}
-              {!options.length && <div className="waiting"><ClipboardPaste /><p>Charts that suit your data appear here</p><button className="btn" onClick={onExamples}>Start from an example</button><button className="btn" onClick={() => onData(typed(EXAMPLE))}>Try some data</button><button className="btn" onClick={() => { setChoice('region-map'); onData(typed(MAP)) }}>Try a map</button></div>}
+              {!options.length && <div className="waiting"><ClipboardPaste /><p>Your chart previews will appear here</p><button className="btn" onClick={onExamples}>Start from an example</button><button className="btn" onClick={() => onData(typed(EXAMPLE))}>Try sample data</button><button className="btn" onClick={() => { setChoice('region-map'); onData(typed(MAP)) }}>Try a map</button></div>}
             </div>
           </div>
           <input ref={file} type="file" accept=".csv,.tsv,.txt,.xlsx" hidden aria-label="Data file" onChange={async (e) => { const f = e.target.files?.[0]; e.target.value = ''; const t = await readFile(f); if (t) onData(t) }} />

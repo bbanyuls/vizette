@@ -10,7 +10,7 @@ import { onColor } from '../chart/color'
 import { hasPoints, isLine, SIZE, type Note, type Spec } from '../chart/types'
 import { setAt, partName, type Part } from '../chart/settings'
 import { guided } from '../chart/guides'
-import { asOpened, edit, mark, openPart, pick, put, rewind, settle, useChart, useStore } from '../store'
+import { asOpened, edit, mark, openPart, pick, put, rewind, settle, useChart, useStore, write } from '../store'
 import { Inspector, togglePoint } from './Inspector'
 import { scrub } from './scrub'
 import { Toolbar, type Spot } from './Toolbar'
@@ -18,7 +18,8 @@ import { WordBar } from './Words'
 import { toast } from './toast'
 
 type Box = { x: number; y: number; w: number; h: number; point?: boolean }
-const EDITABLE = ['title', 'description', 'source', 'note']
+const CAPTIONS = ['title', 'description', 'source']
+const EDITABLE = [...CAPTIONS, 'note']
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v))
 
 // A deliberate color choice should be visible immediately and undo in one step.
@@ -255,11 +256,21 @@ export function Canvas({ onData, onSearch }: { onSearch: () => void; onData: () 
           <div className="inline-edit mirror" ref={mirror} aria-hidden style={{ ...typing, color: size.text, background: size.background }}>
             {runs([written], editing === 'source' ? [] : spec.words)[0].map((r, i) => <span key={i} style={r.word && { color: r.word.mark ? onColor(r.word.color || size.palette[0]) : r.word.color || undefined, background: r.word.mark ? r.word.color || size.palette[0] : undefined, WebkitTextStroke: r.word.bold ? '0.03em' : undefined }}>{r.text}</span>)}
           </div>
-          <textarea className="inline-edit" autoFocus aria-label={`Edit ${kind}`} placeholder={kind === 'title' ? 'What does the chart show?' : undefined} value={written}
+          <textarea key={editing} className="inline-edit" autoFocus aria-label={`Edit ${kind}`} placeholder={kind === 'title' ? 'What does the chart show?' : kind === 'description' ? 'Add a description' : kind === 'source' ? 'Add a source' : undefined} value={written}
             onFocus={(e) => { if (e.relatedTarget?.closest('.word-bar')) return; undoText.current = mark(); e.target.select() }} onChange={(e) => writeText(editing, e.target.value)}
             onSelect={(e) => { const el = e.currentTarget; setChosen(el.value.slice(el.selectionStart, el.selectionEnd).trim()) }} onScroll={(e) => { mirror.current!.scrollTop = e.currentTarget.scrollTop }}
             onBlur={(e) => { if (!e.relatedTarget?.closest('.word-bar')) setEditing(null) }}
-            onKeyDown={(e) => { if (e.key === 'Escape' || (e.key === 'Enter' && !e.shiftKey)) { e.preventDefault(); e.stopPropagation(); if (e.key === 'Escape') rewind(undoText.current!); setEditing(null); paper.current?.focus() } }}
+            onKeyDown={(e) => {
+              if (e.key === 'Tab' && CAPTIONS.includes(kind) && !phrase) {
+                const next = CAPTIONS[CAPTIONS.indexOf(kind) + (e.shiftKey ? -1 : 1)]
+                if (next) { e.preventDefault(); e.stopPropagation(); write(next) }
+              }
+              if (e.key === 'Escape' || (e.key === 'Enter' && !e.shiftKey)) {
+                e.preventDefault(); e.stopPropagation()
+                if (e.key === 'Escape') rewind(undoText.current!)
+                setEditing(null); paper.current?.focus()
+              }
+            }}
             style={{ ...typing, caretColor: size.text, color: written ? 'transparent' : size.text }} />
           {phrase && <WordBar spec={spec} text={phrase} left={edBox.x - 7} top={top - 7 + high + 8} onDone={() => { setEditing(null); paper.current?.focus() }} />}
         </>}
