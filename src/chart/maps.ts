@@ -239,7 +239,7 @@ function one(k: Kit, look: Look) {
     }
     T += tall + fs * 0.6
     k.put(k.part('legend', g))
-  } else if (shown && !words && !bubbles) T = regionKey(k, scale, cols[0].name, hasGaps(s, k.all, (c) => value(cats.indexOf(c)) !== null), [L, T, R, B])
+  } else if (shown && !words && !bubbles) T = regionKey(k, scale, [s.title, s.description].includes(cols[0].name) ? '' : cols[0].name, hasGaps(s, k.all, (c) => value(cats.indexOf(c)) !== null), [L, T, R, B])
 
   // ---- the land
   const view = viewOf(base, (R - L) / Math.max(1, B - T), zoom)

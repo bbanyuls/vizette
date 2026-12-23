@@ -62,8 +62,8 @@ export function refit(s: Spec, pasted: string[][], mark: Spec['mark'] = 'auto', 
   return { spec: full, lost: lost.filter((x) => !again.has(x)) }
 }
 
-/** A finished chart as a start for others: its look and settings, without what was said about its own data. */
-export const template = (s: Spec): Spec => ({ ...s, feed: undefined, shelf: '', title: '', description: '', alt: '', notes: [], points: [], bands: [], words: [], marks: { ...s.marks, forecast: '' }, tip: { ...s.tip, show: s.tip.show === 'none' ? 'none' : 'auto', text: '', with: [] }, format: { ...s.format, prefix: '', suffix: '' } })
+/** A finished chart as a start for others: its look and settings, without what was said about its own data. New data comes from somewhere of its own. */
+export const template = (s: Spec): Spec => ({ ...s, feed: undefined, shelf: '', title: '', description: '', source: '', alt: '', notes: [], points: [], bands: [], words: [], marks: { ...s.marks, forecast: '' }, tip: { ...s.tip, show: s.tip.show === 'none' ? 'none' : 'auto', text: '', with: [] }, format: { ...s.format, prefix: '', suffix: '' } })
 
 /** What a set can have one chart for: each column, each row, or each word in a column of words. */
 export interface Split { id: string; name: string; count: number }

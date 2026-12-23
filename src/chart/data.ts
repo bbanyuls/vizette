@@ -12,6 +12,7 @@ export type Mark = '.' | ','
 const FACTORS: Record<string, number> = { k: 1e3, K: 1e3, M: 1e6, mn: 1e6, mln: 1e6, bn: 1e9, B: 1e9, tn: 1e12 }
 const magnitudes = new Map([
   ['thousand', 1e3], ['million', 1e6], ['millions', 1e6], ['millón', 1e6], ['millones', 1e6],
+  ['tsd', 1e3], ['tausend', 1e3], ['mio', 1e6], ['mill', 1e6], ['mrd', 1e9], ['md', 1e9], ['mds', 1e9], ['milliard', 1e9], ['milliards', 1e9], ['mld', 1e9], ['bio', 1e12],
   ['billion', 1e9], ['billions', 1e9], ['trillion', 1e12], ['trillions', 1e12],
 ])
 interface Parts { digits: string; power: number; unit: string; money: string }
@@ -32,6 +33,8 @@ const MARKED = /(\d%?)\s*(?:[*†‡§#¹²³⁴-⁹ᵃ-ᵛ]+|[([](?:[a-z]{1,2}|
 function parts(raw: string, short = false): Parts | null {
   const money = /[€$£¥]/.exec(raw)?.[0] ?? ''
   let c = raw.replace(MARKED, '$1').replace(/[\s\u00a0\u202f€$£¥'’]/g, '').replace('−', '-')
+  // Shortened words end in a stop, as in 12 Mio. and 3 Mrd.
+  c = c.replace(/([a-z])\.(?=\)?$)/i, '$1')
   // Accounting tables write negatives in brackets.
   if (/^\([\d.,]+[a-zó%]{0,9}\)$/i.test(c)) c = '-' + c.slice(1, -1)
   const m = /^([-+]?[\d.,]*\d[\d.,]*?)(?:e([-+]?\d+))?(%|[a-zóµ°²³/]{0,9})$/i.exec(c)
@@ -168,6 +171,12 @@ export function skipped(s: { table: string[][]; mark: Mark | 'auto' }): { name: 
 }
 
 export function parseText(text: string): string[][] {
+  // A table from a Markdown file, with a line of dashes under its headings. What stands around it is not data.
+  const lines = text.split(/\r?\n/).map((l) => l.trim()), under = lines.findIndex((l, i) => i > 0 && l.includes('|') && /^\|?(\s*:?-+:?\s*\|?)+$/.test(l) && lines[i - 1].includes('|'))
+  if (under > 0) {
+    const row = (l: string) => l.replace(/^\||\|$/g, '').split(/(?<!\\)\|/).map((c) => c.trim().replace(/\\\|/g, '|').replace(/^(\*\*|__|`)(.+)\1$/, '$2')), end = lines.findIndex((l, i) => i > under && !l.includes('|'))
+    return square([row(lines[under - 1]), ...lines.slice(under + 1, end < 0 ? undefined : end).map(row)])
+  }
   const { data } = Papa.parse<string[]>(text.replace(/^\ufeff?[^\S\t]*/, '').trimEnd(), {
     delimiter: text.includes('\t') ? '\t' : '', skipEmptyLines: 'greedy',
   })
@@ -303,6 +312,7 @@ function moment(label: string, dayFirst: boolean): number | null {
     return m >= 0 && t.getUTCMonth() === m && t.getUTCDate() === d ? t.getTime() : null
   }
   let m: RegExpExecArray | null
+  if ((m = /^(\d{4})年(?:(\d{1,2})月(?:(\d{1,2})日?)?)?$/.exec(c))) return at(+m[1], +(m[2] ?? 1) - 1, +(m[3] ?? 1))
   // Weeks begin on the Monday of the week that holds 4 January.
   const week = (y: number, w: number) => { const jan = new Date(Date.UTC(y, 0, 4)); return w >= 1 && w <= 53 ? Date.UTC(y, 0, 4 - ((jan.getUTCDay() + 6) % 7) + (w - 1) * 7) : null }
   if ((m = /^(\d{4})[\s-]*(?:w|week|wk|kw)\s*(\d{1,2})$/.exec(c))) return week(+m[1], +m[2])
