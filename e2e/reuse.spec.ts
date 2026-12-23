@@ -47,3 +47,34 @@ test('a saved template starts a new chart and can come back after deleting', asy
   await page.getByRole('button', { name: 'Create chart' }).click()
   await editor.expectChart({ title: '', type: 'line', table: [['Year', 'East', 'Hill'], ['2021', '4', '6'], ['2022', '8', '5']] })
 })
+
+test('review a linked CSV and retain the last good data after a schema change', async ({ editor, page }) => {
+  await editor.newChart('Place,Visits\nNorth,12\nSouth,33')
+  await page.keyboard.press('Escape')
+  const url = 'https://data.example.org/visits.csv'
+  let body = 'Place,Visits\nNorth,21\nWest,18'
+  await page.route(url, route => route.fulfill({ contentType: 'text/csv', headers: { 'Access-Control-Allow-Origin': '*' }, body }))
+  const open = async () => {
+    await editor.tool('Data')
+    await page.getByRole('button', { name: 'Replace data' }).click()
+  }
+  await open()
+  await page.getByRole('radio', { name: 'Linked CSV' }).click()
+  await page.getByLabel('Public CSV download link').fill(url)
+  await page.getByText('Check for updates').click()
+  await expect(page.getByText(/North · Visits.*12 → 21/)).toBeVisible()
+  await expect(page.getByText('1 row added · 1 row removed')).toBeVisible()
+  await editor.expectChart({ table: [['Place', 'Visits'], ['North', '12'], ['South', '33']] })
+  await page.getByText('Apply update').click()
+  const saved = { feed: { url }, table: [['Place', 'Visits'], ['North', '21'], ['West', '18']] }
+  await editor.expectChart(saved)
+  await page.reload()
+  await open()
+  body = 'Place,Sales\nNorth,60'
+  await page.getByText('Check for updates').click()
+  await expect(page.getByText(/Column names or order changed/)).toBeVisible()
+  await expect(page.getByText('Apply update')).toBeDisabled()
+  await editor.expectChart(saved)
+  await page.getByText('Disconnect link').click()
+  await expect.poll(async () => (await editor.saved())?.charts.find(c => c.feed)).toBeUndefined()
+})

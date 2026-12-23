@@ -35,7 +35,10 @@ export interface Style {
   logoAt: 'bottom' | 'top'
 }
 
+export const WINDOWS = [3, 7, 14, 30]
+
 export interface SeriesStyle {
+  moving?: number
   color?: string
   width?: number
   columns?: boolean
@@ -90,6 +93,7 @@ export interface Spec {
   edited: number
   title: string
   description: string
+  feed?: { url: string; updated: number }
   source: string
   alt: string
   /** First row is the header, first column holds the labels. */

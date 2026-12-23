@@ -1,6 +1,6 @@
 import { readTable } from './data'
 import { MAPS, type Base } from './places'
-import { SIZE, TYPES, type Note, type Spec, type Style } from './types'
+import { WINDOWS, SIZE, TYPES, type Note, type Spec, type Style } from './types'
 
 export const FONTS = [
   { value: 'Schibsted Grotesk Variable', label: 'Schibsted Grotesk' },
@@ -110,12 +110,14 @@ export function readSpec(raw: unknown): Spec | null {
   const palette = Array.isArray(raw.style?.palette) ? raw.style.palette.filter((c: unknown) => typeof c === 'string' && HEX.test(c)) : []
   return {
     ...spec,
+    ...(isObj(raw.feed) && typeof raw.feed.url === 'string' && Number.isFinite(raw.feed.updated) && { feed: { url: raw.feed.url, updated: raw.feed.updated } }),
     width: Math.min(SIZE.width[1], Math.max(SIZE.width[0], spec.width)), height: Math.min(SIZE.height[1], Math.max(SIZE.height[0], spec.height)),
     table: raw.table.map((r: unknown[]) => Array.from({ length: wide }, (_, i) => String(r[i] ?? ''))),
     // Only images carried inside the chart. An address would call home from every reader's page.
     style: { ...spec.style, logo: /^data:image\/(png|jpeg|webp);base64,[a-z0-9+/=]+$/i.test(spec.style.logo) ? spec.style.logo : '', logoRatio: Math.min(20, Math.max(0.1, spec.style.logoRatio)), palette: palette.length ? palette : spec.style.palette },
     series: isObj(raw.series) ? Object.fromEntries(Object.entries(raw.series).filter(([, v]) => isObj(v)).map(([k, v]) => [k, {
       ...(HEX.test(v.color) && { color: v.color }), ...(typeof v.width === 'number' && { width: num(v.width, 2.5) }),
+      ...(WINDOWS.includes(v.moving) && { moving: v.moving }),
       ...(v.columns === true && { columns: true }), ...(['solid', 'dashed', 'dotted'].includes(v.dash) && { dash: v.dash }), ...(v.hidden === true && { hidden: true }), ...(['number', 'bar', 'shade'].includes(v.show) && { show: v.show }),
     }])) : {},
     highlight: Array.isArray(raw.highlight) ? raw.highlight.filter((h: unknown) => typeof h === 'string') : [],

@@ -35,15 +35,15 @@ function namesIn(s: Pick<Spec, 'table' | 'mark'>): Set<string> {
  * Put new data into a finished chart. Names written a little differently keep their look, and so does a
  * column that took the place of another. `lost` are names the design uses that the new data does not have.
  */
-export function refit(s: Spec, pasted: string[][], mark: Spec['mark'] = 'auto', about = s.description): { spec: Spec; lost: string[] } {
+export function refit(s: Spec, pasted: string[][], mark: Spec['mark'] = 'auto', about = s.description, keepRows = false): { spec: Spec; lost: string[] } {
   const before = namesIn(s), olds = dataOf(s).series.map((x) => x.name)
   // Turned the way this chart reads its data, when only one way knows the names it uses.
   const turned = facing(pasted, about), known = (t: string[][]) => { const now = namesIn({ table: t, mark }); return [...before].filter((n) => now.has(n)).length }
   // Two dates across the top are not enough to tell on their own, but names that were columns before are.
   const rows = readTable(pasted, mark).cats, across = s.type !== 'table' && rows.length > 1 && rows.filter((c) => olds.includes(c)).length > rows.length / 2
-  const whole = s.type === 'table' ? pasted : !turned.turned ? across ? transpose(pasted) : turned.table : known(turned.table) >= known(pasted) ? turned.table : across ? transpose(pasted) : pasted
+  const whole = keepRows || s.type === 'table' ? pasted : !turned.turned ? across ? transpose(pasted) : turned.table : known(turned.table) >= known(pasted) ? turned.table : across ? transpose(pasted) : pasted
   const table = whole.slice(0, MAX_ROWS + 1)
-  let next: Spec = { ...s, table, mark, cut: whole.length - table.length }
+  let next: Spec = { ...s, feed: undefined, table, mark, cut: whole.length - table.length }
   const now = namesIn(next), news = dataOf(next).series.map((x) => x.name), near = new Map([...now].map((n) => [fold(n), n]))
   const gone = mentioned(s).filter((n) => before.has(n) && !now.has(n)), lost: string[] = []
   for (const old of gone) {
@@ -58,7 +58,7 @@ export function refit(s: Spec, pasted: string[][], mark: Spec['mark'] = 'auto', 
 }
 
 /** A finished chart as a start for others: its look and settings, without what was said about its own data. */
-export const template = (s: Spec): Spec => ({ ...s, shelf: '', title: '', description: '', alt: '', notes: [], points: [], bands: [], words: [], format: { ...s.format, prefix: '', suffix: '' } })
+export const template = (s: Spec): Spec => ({ ...s, feed: undefined, shelf: '', title: '', description: '', alt: '', notes: [], points: [], bands: [], words: [], format: { ...s.format, prefix: '', suffix: '' } })
 
 /** What a set can have one chart for: each column, each row, or each word in a column of words. */
 export interface Split { id: string; name: string; count: number }

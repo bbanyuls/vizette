@@ -1,17 +1,50 @@
-import { render } from './render'
+import { inspect, reader } from './reader'
+import { dataOf, wordColumns } from './data'
+import { drawn, tinted, render } from './render'
 import { together } from './tip'
-import type { Spec } from './types'
+import { hasFills, hasOverlays, isFlat, isSingle, type Spec } from './types'
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)
 
+// An embed travels with its HTML. Only include fields the reader can see or inspect.
+export function publicTable(s: Spec) {
+  const data = dataOf(s), shown = drawn(s)
+  const columns = new Set([0])
+  const measures = isSingle(s.type) ? shown.series.slice(0, 1)
+    : s.type === 'scatter' ? shown.series.filter((x, i) => i < 2 || x.name === s.marks.size)
+    : shown.series
+  for (const x of measures) if (x.col > 0) columns.add(x.col)
+  const bounds = hasFills(s.type) ? s.fills.flatMap(x => [x.from, x.to])
+    : hasOverlays(s.type) ? s.overlays.flatMap(x => [x.column, x.to]) : []
+  if (!s.panels) for (const x of data.series) if (bounds.includes(x.name)) columns.add(x.col)
+  const tint = tinted(s)?.name
+  const group = (isFlat(s.type) && !s.panels) || s.type === 'strip' ? s.marks.group : ''
+  for (const x of wordColumns(s)) {
+    if (s.type === 'table' || x.name === tint || x.name === group) columns.add(x.col)
+  }
+  const indices = [...columns].sort((a, b) => a - b)
+  const project = (row: string[]) => indices.map(i => row[i] ?? '')
+  const rows = s.table.slice(1).filter(row => row.some(c => c.trim()))
+  const byName = new Map(data.cats.map((name, i) => [name, rows[i]]))
+  const derived = measures.filter(x => x.col < -1)
+  const number = new Intl.NumberFormat(s.format.locale, { maximumFractionDigits: 6, useGrouping: false })
+  return [
+    [...project(s.table[0]), ...derived.map(x => x.name)],
+    ...shown.cats.map((name, i) => [...project(byName.get(name)!), ...derived.map(x => x.values[i] === null ? '' : number.format(x.values[i]))]),
+  ]
+}
+
 /** Reader-side code: show the value under the pointer, or of the closest point on lines and scatters. */
+export const webHeight = (s: Spec) => s.height + 36
 const SCRIPT = `const together=${together};const t=document.getElementById('t'),r=document.getElementById('r');
 function point(svg,e){const b=svg.getBoundingClientRect(),k=b.width/svg.viewBox.baseVal.width;let best,min=80;
 for(const c of svg.pts??=[...svg.querySelectorAll('circle[fill=transparent][data-tip]')]){const x=b.left+c.cx.baseVal.value*k,y=b.top+c.cy.baseVal.value*k,d=Math.hypot(x-e.clientX,y-e.clientY);if(d<min){min=d;best={x,y,c,s:c.dataset.tip}}}return best}
-function show(e){const svg=e.target.closest?.('svg'),c=e.target.getAttribute?.('data-tip'),p=svg&&point(svg,e),s=p?p.s:c;t.hidden=!s;r.hidden=!p;if(!s)return;
+function show(e){const svg=e.target.closest?.('svg'),c=e.target.getAttribute?.('data-tip'),p=e.mark?(e.mark.matches('circle')?{c:e.mark,s:c,x:e.clientX,y:e.clientY}:null):svg&&point(svg,e),s=p?p.s:c;t.hidden=!s;r.hidden=!p;if(!s)return;
 if(p){r.style.left=p.x+'px';r.style.top=p.y+'px'}const x=p?p.x:e.clientX,y=p?p.y:e.clientY;const a=p&&together(p.c);t.textContent=a?'':s;if(a){t.append(Object.assign(document.createElement('b'),{textContent:a.head}));for(const q of a.rows){const d=document.createElement('div'),i=document.createElement('i'),n=document.createElement('em');i.style.background=q.color;n.textContent=q.value;d.append(i,q.name,n);if(q.on)d.className='on';t.append(d)}}const w=t.offsetWidth,h=t.offsetHeight;
 t.style.left=Math.max(4,Math.min(innerWidth-w-4,x-w/2))+'px';t.style.top=(y-h-14<0?y+18:y-h-14)+'px'}
-addEventListener('pointermove',show);addEventListener('pointerdown',show);document.addEventListener('pointerleave',()=>{t.hidden=r.hidden=true})`
+addEventListener('pointermove',show);addEventListener('pointerdown',show);function clearTip(){t.hidden=r.hidden=true;document.getElementById('announcement').textContent=''}
+document.addEventListener('pointerleave',clearTip);addEventListener('resize',clearTip);
+;(${inspect})(show,clearTip)`
 
 /**
  * One self-contained page. The chart is drawn at several widths and CSS shows the one that fits,
@@ -26,8 +59,22 @@ export function toPage(s: Spec, font: string): string {
   // Wide titles need a smaller size on narrow sheets.
   const at = (w: number): Spec => (w >= 560 ? s : { ...s, style: { ...s.style, titleSize: Math.min(s.style.titleSize, w < 420 ? 20 : 24), padding: Math.min(s.style.padding, 16) } })
   const charts = widths.map((w) => `<div class="w w${w}">${render(at(w), { width: w, height: s.height, tips: true, listed: w < 560 && w < s.width })}</div>`).join('')
-  const [head, ...rows] = s.table
-  const table = `<table class="sr"><caption>${esc(s.alt || s.title)}</caption><tr>${head.map((h) => `<th scope="col">${esc(h)}</th>`).join('')}</tr>${rows.map((r) => `<tr>${r.map((c, i) => (i ? `<td>${esc(c)}</td>` : `<th scope="row">${esc(c)}</th>`)).join('')}</tr>`).join('')}</table>`
+  const [head, ...rows] = publicTable(s)
+  const parsed = dataOf({ table: [head, ...rows], mark: s.mark })
+  const values = new Map(parsed.series.map(x => [x.col, x.values]))
+  const headers = head.map((h, i) => `<th scope="col"><button tabindex="-1">${esc(h || (i ? 'Value' : 'Name'))}</button></th>`).join('')
+  const cells = rows.map((row, index) => '<tr>' + row.map((c, i) => {
+    const value = values.get(i)?.[index]
+    return i ? `<td${value == null ? '' : ' data-number="' + value + '"'}>${esc(c)}</td>` : `<th scope="row">${esc(c)}</th>`
+  }).join('') + '</tr>').join('')
+  const toggle = `<button id="show-data" aria-expanded="false" aria-controls="values">Show data</button>`
+  const table = `<section id="values" class="sr" aria-label="Chart data">
+      <div class="tools"><input type="search" aria-label="Search rows" placeholder="Search rows"><output></output>
+        <button id="prev" aria-label="Previous page">‹</button><button id="next" aria-label="Next page">›</button></div>
+      <div class="scroll"><table><caption class="sr">${esc(s.alt || s.title)}</caption><thead><tr>${headers}</tr></thead><tbody>${cells}</tbody></table></div>
+    </section>`
   const { style: st } = s
-  return `<!doctype html><html lang="${s.format.locale.slice(0, 2)}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(s.title || 'Chart')}</title><style>${font}body{margin:0;background:${esc(st.background)};overflow-x:hidden}.w{display:none}.w svg{display:block;max-width:100%}${hide}[data-tip]{cursor:default}#t{position:fixed;pointer-events:none;white-space:pre;padding:8px 12px;border-radius:8px;background:${esc(st.text)};color:${esc(st.background)};font:12px/16px "${esc(st.font)}",sans-serif}#t div{display:flex;align-items:center;gap:8px;line-height:20px;opacity:.72}#t div.on{opacity:1}#t i{width:8px;height:8px;border-radius:50%}#t em{flex:1;padding-left:16px;text-align:right;font-style:normal;font-weight:600;font-variant-numeric:tabular-nums}#r{position:fixed;pointer-events:none;box-sizing:border-box;width:14px;height:14px;margin:-7px;border-radius:50%;border:2px solid ${esc(st.text)}}#r[hidden]{display:none}.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}</style></head><body>${charts}${table}<div id="r" hidden></div><div id="t" hidden></div><script>${SCRIPT}</script></body></html>`
+  return `<!doctype html><html lang="${s.format.locale.slice(0, 2)}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(s.title || 'Chart')}</title><style>${font}body{margin:0;background:${esc(st.background)};overflow-x:hidden}#graphic:focus-visible{outline:2px solid currentColor;outline-offset:-2px}.w{display:none}.w svg{display:block;max-width:100%}${hide}[data-tip]{cursor:default}#t{position:fixed;pointer-events:none;white-space:pre;padding:8px 12px;border-radius:8px;background:${esc(st.text)};color:${esc(st.background)};font:12px/16px "${esc(st.font)}",sans-serif}#t div{display:flex;align-items:center;gap:8px;line-height:20px;opacity:.72}#t div.on{opacity:1}#t i{width:8px;height:8px;border-radius:50%}#t em{flex:1;padding-left:16px;text-align:right;font-style:normal;font-weight:600;font-variant-numeric:tabular-nums}#r{position:fixed;pointer-events:none;box-sizing:border-box;width:14px;height:14px;margin:-7px;border-radius:50%;border:2px solid ${esc(st.text)}}#r[hidden]{display:none}.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}body{color:${esc(st.text)};font:14px system-ui}button,input{color:inherit;background:inherit;font:inherit;padding:6px 9px;border:0}button{cursor:pointer}button:disabled{opacity:.4}button:hover:not(:disabled){text-decoration:underline}#show-data{height:36px;font-weight:600;text-decoration:underline;text-underline-offset:3px}
+#values:not(.sr){height:${s.height}px;display:flex;flex-direction:column}.sr .tools{display:none}.tools{display:flex;align-items:center;gap:4px;padding:4px 8px;white-space:nowrap}input{min-width:0;flex:1;border:1px solid currentColor;border-radius:5px}output{font-variant-numeric:tabular-nums;font-size:12px}.scroll{overflow:auto}table{width:100%;border-spacing:0;font-variant-numeric:tabular-nums;white-space:nowrap}td,th{text-align:right;padding:8px 10px;border-bottom:1px solid ${esc(st.grid)}}th{background:${esc(st.background)}}thead th{position:sticky;top:0;z-index:2}th:first-child{text-align:left;position:sticky;left:0}thead th:first-child{z-index:3}th button{padding:4px 0;font-weight:600}th button:after{content:' ↕'}[aria-sort=ascending] button:after{content:' ↑'}[aria-sort=descending] button:after{content:' ↓'}
+</style></head><body>${toggle}<div id="graphic">${charts}</div>${table}<span id="announcement" class="sr" role="status"></span><div id="r" hidden></div><div id="t" hidden></div><script>${SCRIPT}\n;(${reader})()</script></body></html>`
 }

@@ -3,7 +3,7 @@ import { baseOf } from './maps'
 import { labelOf, mapState, matchPlaces, positions } from './places'
 import { contrast } from './color'
 import { spread } from './long'
-import { bare, dataOf, dayOrder, outlier, plainDates, skipped, unitsOf, wordColumns, inOrder, interval, isRate, isTime, daysOf, unclear, unlike, unread } from './data'
+import { mixedUnit, bare, dataOf, dayOrder, outlier, plainDates, skipped, unitsOf, wordColumns, inOrder, interval, isRate, isTime, daysOf, unclear, unlike, unread } from './data'
 import { axisEnds, colorOf, drawn, entities, reach, render, spotsOf, spotOf, totalColumn, totalRow } from './render'
 import type { Part } from './settings'
 import { canSplit, isMap, isBar, isFlat, isLine, isParts, isShare, isSingle, isStacked, SIZE, type Spec } from './types'
@@ -31,6 +31,11 @@ export function runChecks(s: Spec): Check[] {
   const out: Check[] = []
   const d = drawn(s)
   if (!d.series.length) return out
+  for (const column of d.series) {
+    if (column.col < 0) continue
+    const mixed = mixedUnit(s.table, column.col)
+    if (mixed) out.push({ id: 'mixed-unit', part: 'format', serious: true, text: `${column.name} mixes ${mixed}. Convert the values to one unit before comparing them.` })
+  }
   if (isMap(s.type) && mapState(baseOf(s, dataOf(s))) === 'here') {
     const spots = s.type === 'symbol-map' && positions(dataOf(s).series)
     const { missing } = matchPlaces(d.cats, s.map.base), label = labelOf(baseOf(s, dataOf(s)))
@@ -111,7 +116,7 @@ export function runChecks(s: Spec): Check[] {
     out.push({ id: 'twice', part: 'marks', serious: true, text: 'Some labels come up more than once, so the line jumps between them.', ...(long && { fix: { label: `Draw a line for each ${long.by}`, apply: (c: Spec) => ({ ...c, table: long.table }) } }) })
 
   // Lengths, weights and prices cannot share an axis.
-  const units = isMap(s.type) || isSingle(s.type) || s.type === 'scatter' || s.type === 'table' || (s.panels && s.free) || (s.type === 'heatmap' && s.marks.each) ? [] : unitsOf(s, d.series.map((x) => x.name))
+  const units = isMap(s.type) || isSingle(s.type) || s.type === 'scatter' || s.type === 'table' || (s.panels && s.free) || (s.type === 'heatmap' && s.marks.each) ? [] : unitsOf(s, d.series.filter(x => x.col > 0).map((x) => x.name))
   if (units.length > 1)
     out.push({ id: 'units', part: 'marks', serious: true, text: `${units[0].name} is in ${units[0].unit} and ${units[1].name} in ${units[1].unit}, so one axis cannot compare them.`, fix: canSplit(s.type) && !isStacked(s.type) ? { label: 'Give each panel its scale', apply: (c) => ({ ...c, panels: true, free: true }) } : s.type === 'heatmap' ? { label: 'Shade each column on its own', apply: as('heatmap', { each: true }) } : isStacked(s.type) ? { label: 'Use panels', apply: (c) => ({ ...c, type: s.type.startsWith('bar') ? 'bar' : s.type.startsWith('area') ? 'line' : 'column', panels: true, free: true }) } : { label: 'Use a table', apply: as('table') } })
   const low = isStacked(s.type) ? interval(d) : null

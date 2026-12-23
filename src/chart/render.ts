@@ -197,9 +197,36 @@ function rowOrder(s: Spec, d: Data): number[] {
   return heads.flatMap((h) => kept.filter((i) => group.values[i] === h))
 }
 
+/** Calculated lines keep the source table intact. Negative indices identify derived fields. */
+export function plotData(s: Spec): Data {
+  const d = dataOf(s)
+  if (s.type !== 'line' || s.panels || !d.series.some(x => s.series[x.name]?.moving)) return d
+  const order = rowOrder(s, d)
+  const names = new Set([...s.table[0], ...d.series.map(x => x.name)])
+  const extra = d.series.flatMap(x => {
+    const size = s.series[x.name]?.moving
+    if (!size || s.series[x.name]?.hidden) return []
+    const base = `${size}-point average` + (d.series.length > 1 ? ' · ' + x.name : '')
+    let name = base
+    for (let i = 2; names.has(name); i++) name = base + ' ' + i
+    names.add(name)
+    const values = x.values.map((): number | null => null)
+    const window: number[] = []
+    for (const i of order) {
+      const v = x.values[i]
+      if (v === null) { window.length = 0; continue }
+      window.push(v)
+      if (window.length > size) window.shift()
+      if (window.length === size) values[i] = window.reduce((a, b) => a + b, 0) / size
+    }
+    return [{ name, col: -1 - x.col, values }]
+  })
+  return { ...d, series: [...d.series, ...extra] }
+}
+
 /** What the chart draws, for advice and settings that must agree with it. */
 export function drawn(s: Spec): Data {
-  const d = visible(s, dataOf(s)), order = rowOrder(s, d)
+  const d = visible(s, plotData(s)), order = rowOrder(s, d)
   return { cats: order.map((i) => d.cats[i]), series: d.series.map((x) => ({ ...x, values: order.map((i) => x.values[i]) })) }
 }
 
@@ -225,7 +252,7 @@ export function reach(s: Spec, d: Data): number[] {
   if (more.length) targets.push(...dataOf(s).series.filter((x) => more.includes(x.name)).flatMap((x) => x.values.filter((v) => v !== null)))
   // The average counts rows that are not drawn, so it can lie beyond the ones that are.
   if (limited(s) && hasLines(s.type) && s.lines.some((x) => x.value === 'average')) {
-    const all = visible(s, dataOf(s))
+    const all = visible(s, plotData(s))
     targets.push(average(s, all), ...(isStacked(s.type) ? [] : all.series.map((x) => average(s, all, [x.name]))))
   }
   if (s.type === 'column-waterfall') return [0, ...walk(d.series[0]?.values ?? []).flat()]
@@ -306,7 +333,8 @@ function thin(spans: [number, number][], even: boolean, gap = 10): boolean[] {
 /** Gradients need a name of their own in a page with many charts. */
 let fades = 0
 export function render(input: Spec, o: Options = {}): string {
-  const known = new Set(entities(input, dataOf(input)).names)
+  const all = plotData(input)
+  const known = new Set(entities(input, all).names)
   const s: Spec = { ...input, highlight: input.highlight.filter((h) => known.has(h)) }
   const W = o.width ?? s.width, H = o.height ?? s.height
   const thumb = !!o.thumb
@@ -316,7 +344,6 @@ export function render(input: Spec, o: Options = {}): string {
   const unit = thumb ? 1 : Math.max(1, fs / 13)
   /** How wide one bar may get. The usual thickness stays slim, and the full one fills the band. */
   const widest = (band: number) => { const slim = 64 * unit, t = s.marks.thickness; return thumb ? 99 : t <= 68 ? (slim * t) / 68 : slim + ((t - 68) / 32) * Math.max(0, band - slim) }
-  const all = dataOf(s)
   const d = visible(s, all)
   if (thumb && isBar(s.type)) d.series = d.series.slice(0, 3)
   const { byRow } = entities(s, d)
@@ -837,7 +864,11 @@ export function render(input: Spec, o: Options = {}): string {
     const plot = (k: number) => Math.min((wide - gap * (k - 1)) / k, (tall / Math.ceil(n / k) - fs * 4) * 1.5)
     const across = s.across && !thumb ? Math.min(s.across, n) : horizontal ? most : Array.from({ length: most }, (_, i) => i + 1).reduce((a, k) => (plot(k) > plot(a) ? k : a))
     const down = Math.ceil(n / across), pw = (wide - gap * (across - 1)) / across, ph = (tall - (thumb ? 2 : 12) * (down - 1)) / down
-    const titles = every.map((c) => fitted(c.name, pw, 2)), head = thumb ? 0 : fs * (0.55 + 1.15 * Math.max(...titles.map((t) => t.length)))
+    const titles = every.map(c => {
+      const u = s.free && !thumb ? unitOf(s, c.name) : null
+      const unit = u && (u.prefix + u.suffix).trim()
+      return fitted(unit && !c.name.includes(unit) ? `${c.name} (${unit})` : c.name, pw, 2)
+    }), head = thumb ? 0 : fs * (0.55 + 1.15 * Math.max(...titles.map((t) => t.length)))
     every.forEach((c, i) => {
       const col = i % across, row = Math.floor(i / across)
       const x = box[0] + lab + col * (pw + gap)

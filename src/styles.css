@@ -374,6 +374,9 @@ textarea.field { resize: vertical; display: block; }
 .make { display: grid; grid-template-columns: 336px minmax(0, 1fr); gap: 24px; margin-top: 4px; }
 .make > div:first-child { display: flex; flex-direction: column; gap: 8px; }
 .dialog .data { flex: 1; min-height: min(372px, calc(100vh - 260px)); resize: none; white-space: pre; overflow: auto; }
+.import-fields { display: grid; gap: 5px; color: var(--t2); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; max-height: 120px; overflow: auto; }
+.import-fields label { display: flex; align-items: center; gap: 6px; cursor: pointer; }
+.import-fields input { accent-color: var(--accent); }
 .several { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 12px; color: var(--t2); }
 .options { display: grid; grid-template-columns: 1fr 1fr; gap: 16px 12px; align-content: start; max-height: calc(100vh - 230px); margin: -4px; padding: 4px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--raised) transparent; }
 .options button { display: grid; gap: 8px; text-align: left; color: var(--t2); }
@@ -439,3 +442,6 @@ textarea.field { resize: vertical; display: block; }
 .map-pick { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; min-width: 0; }
 .map-pick > div { display: flex; gap: 4px; }
 .map-pick .btn { flex: 1; min-width: 0; padding: 0 8px; }
+.dialog.replace { max-height: calc(100vh - 32px); overflow: auto; }
+.dialog.replace .data { min-height: min(320px, calc(100vh - 340px)); }
+.feed-changes { display: grid; gap: 6px; padding: 12px; border: 1px solid var(--line); border-radius: 8px; overflow-wrap: anywhere; max-height: 160px; overflow: auto; font-variant-numeric: tabular-nums; }

@@ -10,6 +10,10 @@ export interface Data {
 export type Mark = '.' | ','
 
 const FACTORS: Record<string, number> = { k: 1e3, K: 1e3, M: 1e6, mn: 1e6, mln: 1e6, bn: 1e9, B: 1e9, tn: 1e12 }
+const magnitudes = new Map([
+  ['thousand', 1e3], ['million', 1e6], ['millions', 1e6], ['millón', 1e6], ['millones', 1e6],
+  ['billion', 1e9], ['billions', 1e9], ['trillion', 1e12], ['trillions', 1e12],
+])
 interface Parts { digits: string; power: number; unit: string; money: string }
 
 /** Two rows may share a name, such as two cities called Valencia. An invisible sign after the later ones tells them apart, so no row is taken for another. */
@@ -29,11 +33,11 @@ function parts(raw: string, short = false): Parts | null {
   const money = /[€$£¥]/.exec(raw)?.[0] ?? ''
   let c = raw.replace(MARKED, '$1').replace(/[\s\u00a0\u202f€$£¥'’]/g, '').replace('−', '-')
   // Accounting tables write negatives in brackets.
-  if (/^\([\d.,]+[a-z%]{0,3}\)$/i.test(c)) c = '-' + c.slice(1, -1)
-  const m = /^([-+]?[\d.,]*\d[\d.,]*?)(?:e([-+]?\d+))?(%|[a-zµ°²³/]{0,8})$/i.exec(c)
+  if (/^\([\d.,]+[a-zó%]{0,9}\)$/i.test(c)) c = '-' + c.slice(1, -1)
+  const m = /^([-+]?[\d.,]*\d[\d.,]*?)(?:e([-+]?\d+))?(%|[a-zóµ°²³/]{0,9})$/i.exec(c)
   if (!m || month(m[3].toLowerCase()) >= 0) return null
   const [, digits, e, word] = m
-  const factor = FACTORS[word] ?? ((money || short) && word === 'm' ? 1e6 : 0)
+  const factor = magnitudes.get(word.toLowerCase()) ?? FACTORS[word] ?? ((money || short) && word === 'm' ? 1e6 : 0)
   return { digits, power: (e ? +e : 0) + (factor ? Math.log10(factor) : 0), unit: factor ? '' : word, money }
 }
 
@@ -65,9 +69,32 @@ export function unclear(table: string[][]): string | null {
 export function toNumber(raw: string, mark: Mark, short = false): number | null {
   const p = parts(raw, short)
   if (!p) return null
+  return numberOf(p, mark)
+}
+
+function numberOf(p: Parts, mark: Mark) {
   const plain = mark === '.' ? p.digits.replaceAll(',', '') : p.digits.replaceAll('.', '').replace(',', '.')
   const n = Number(p.power ? `${plain}e${p.power}` : plain)
   return Number.isFinite(n) ? n : null
+}
+
+// Convert only within a known family, and only when the column actually mixes scales.
+const families: Record<string, number>[] = [
+  { MB: 1, GB: 1000, TB: 1e6 }, { MiB: 1, GiB: 1024 }, { m: 1, km: 1000 },
+  { g: 1, kg: 1000 }, { min: 1, h: 60 },
+]
+function columnParts(cells: string[]) {
+  const short = shortens(cells)
+  const parsed = cells.map(c => parts(c, short))
+  const units = [...new Set(parsed.flatMap(p => p ? [p.money + p.unit] : []))]
+  const family = units.length > 1 && families.find(f => units.every(u => Object.hasOwn(f, u)))
+  const base = family ? Object.keys(family)[0] : null
+  return { parsed, family, units, base }
+}
+
+export function mixedUnit(table: string[][], col: number) {
+  const { family, units } = columnParts(table.slice(1).map(row => row[col] ?? ''))
+  return !family && units.length > 1 ? units.map(u => u || 'no unit').join(', ') : null
 }
 
 export function readTable(table: string[][], told: Mark | 'auto' = 'auto'): Data {
@@ -78,7 +105,14 @@ export function readTable(table: string[][], told: Mark | 'auto' = 'auto'): Data
   const series: Data['series'] = []
   for (let col = 1; col < head.length; col++) {
     const cells = body.map((r) => r[col] ?? '')
-    const short = shortens(cells), values = cells.map((c) => toNumber(c, mark, short))
+    const { parsed, family } = columnParts(cells)
+    const values = parsed.map(p => {
+      if (!p) return null
+      const n = numberOf(p, mark)
+      if (!family || n === null) return n
+      const scaled = n * family[p.unit]
+      return Number.isFinite(scaled) ? scaled : null
+    })
     const filled = cells.filter((c) => !isBlank(c)).length
     if (!filled || values.filter((v) => v !== null).length < filled / 2) continue
     let name = head[col].trim() || `Column ${col + 1}`
@@ -193,8 +227,11 @@ function oneHeading(rows: string[][]): string[][] {
 /** The unit every number in the table carries, such as €, % or kg, and whether they come shortened. */
 export function readUnit(table: string[][]): { prefix: string; suffix: string; compact: boolean } {
   const cols = readTable(table).series.map((x) => x.col)
-  const read = cols.flatMap((col) => { const cells = table.slice(1).map((r) => r[col] ?? '').filter((c) => !isBlank(c)), short = shortens(cells); return cells.map((c) => ({ c, short })) }).map(({ c, short }) => {
-    const p = parts(c, short)
+  const read = cols.flatMap(col => {
+    const cells = table.slice(1).map(r => r[col] ?? '')
+    const { parsed, base } = columnParts(cells)
+    return parsed.map((part, i) => ({ c: cells[i], p: part && base ? { ...part, unit: base } : part }))
+  }).map(({ c, p }) => {
     const after = p?.money ? c.search(/[€$£¥]/) > c.search(/\d/) : false
     return p && { prefix: after ? '' : p.money, suffix: p.unit === '%' ? '%' : after || p.unit ? '\u00a0' + (after ? p.money : p.unit) : '', short: /\d\s*(k|m|mn|mln|bn|b|tn)\s*[€$£¥]?$/i.test(c) && !p.unit }
   }).filter((x) => x !== null)
@@ -206,7 +243,7 @@ export function readUnit(table: string[][]): { prefix: string; suffix: string; c
 export const headingUnit = (name: string) => (/[([]([^()[\]]{1,24})[)\]]\s*$/.exec(name)?.[1] ?? /,\s*(%|[€$£¥][a-z]{0,2}|[a-zµ°]{1,3}\d?)$/i.exec(name)?.[1] ?? (/%/.test(name) ? '%' : '')).trim()
 /** The different units of the columns, each with the first column that has it. Fewer than two when they can share an axis. */
 export function unitsOf(s: { table: string[][]; mark: Mark | 'auto' }, names: string[]): { unit: string; name: string }[] {
-  const all = names.flatMap((name) => { const u = unitOf(s, name), unit = headingUnit(name) || (u ? u.prefix + u.suffix : '').trim(); return unit ? [{ unit, name }] : [] })
+  const all = names.flatMap((name) => { const u = unitOf(s, name), unit = headingUnit(name) || (u ? u.prefix + u.suffix : '').trim(); return [{ unit: unit || 'plain numbers', name }] })
   return all.filter((x, i) => all.findIndex((y) => y.unit.toLowerCase() === x.unit.toLowerCase()) === i)
 }
 const LOW = /\b(low|lower|lo|min|minimum|lcl|inferior|untere?|basse?|p5|p10)\b/i, HIGH = /\b(high|upper|hi|max|maximum|ucl|superior|obere?|haute?|p90|p95)\b/i

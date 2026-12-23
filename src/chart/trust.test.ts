@@ -1,0 +1,54 @@
+import { expect, test } from 'vitest'
+import { readTable, readUnit } from './data'
+import { draft } from './draft'
+import { runChecks } from './checks'
+import { render } from './render'
+import { toPage } from './page'
+
+test.each([
+  ['1.2 million', '850,000', 1200000, 850000, ''],
+  ['1,2 millones', '850.000', 1200000, 850000, ''],
+  ['€1.2 billion', '€450 million', 1200000000, 450000000, '€'],
+  ['1.2 GB', '512 MB', 1200, 512, 'MB'],
+  ['12 km', '850 m', 12000, 850, 'm'],
+  ['1.5 kg', '750 g', 1500, 750, 'g'],
+  ['45 min', '1.5 h', 45, 90, 'min'],
+] as const)('compares %s with %s in the same unit', (a, b, x, y, unit) => {
+  const table = [['Place', 'Value'], ['A', a], ['B', b]]
+  expect(readTable(table).series[0].values).toEqual([x, y])
+  const { prefix, suffix } = readUnit(table)
+  expect((prefix + suffix).trim()).toBe(unit)
+})
+
+test('incompatible currencies trigger a serious warning', () => {
+  const s = draft([['Team', 'Raised'], ['A', '€12m'], ['B', '$14m']])
+  expect(runChecks(s)).toContainEqual(expect.objectContaining({ id: 'mixed-unit', serious: true }))
+})
+
+test('changes in percent stay separate from counts, with units in the panel', () => {
+  const s = draft([['Place', 'Before', 'After', 'Change'], ['Chile', '45', '60', '+33%'], ['Peru', '30', '42', '+40%']])
+  expect(s.panels && s.free).toBe(true)
+  expect(render(s)).toContain('%')
+})
+
+test('an embed keeps accessible values and omits hidden and unused fields', () => {
+  const s = draft([['Place', 'Public', 'InternalOnly', 'Memo'], ['A', '20', '927461', 'private-note'], ['B', '30', '527481', 'hidden-note']], 'bar')
+  s.series.InternalOnly = { hidden: true }
+  const page = toPage(s, '')
+  expect(page).toContain('>20</td>')
+  expect(page).not.toMatch(/InternalOnly|927461|private-note/)
+})
+
+test('the public table follows row limits and keeps the selected bounds', () => {
+  const s = draft([['Place', 'Value', 'Low', 'High'], ['A', '20', '18', '22'], ['B', '30', '28', '32']], 'bar')
+  s.marks.limit = 1
+  const html = toPage(s, '')
+  expect(html).toContain('>28</td>')
+  expect(html).not.toContain('>18</td>')
+})
+
+test('a different unit gets its own panel even when the measure dwarfs the others', () => {
+  const s = draft([['Year', 'Visits', 'Orders', 'Growth (%)'], ['2024', '90000', '11', '10'], ['2025', '82000', '12', '9']], 'line')
+  expect(s.panels).toBe(true)
+  expect(s.series.Visits?.hidden).toBeFalsy()
+})

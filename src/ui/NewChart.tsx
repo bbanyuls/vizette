@@ -3,11 +3,11 @@ import { ClipboardPaste, Trash2 } from 'lucide-react'
 import { useDeferredValue, useMemo, useRef, useState } from 'react'
 import { MAX_ROWS, readPaste, readTable, suggestTypes } from '../chart/data'
 import { facing, topicOf, type Facing } from '../chart/long'
-import { wordsOnMap } from '../chart/maps'
-import { baseFrom, matchPlaces, positions } from '../chart/places'
+import { baseOf, wordsOnMap } from '../chart/maps'
+import { mapState, baseFrom, matchPlaces, positions } from '../chart/places'
 import { refit } from '../chart/reuse'
-import { render } from '../chart/render'
-import { TYPES, type ChartType } from '../chart/types'
+import { drawn, render } from '../chart/render'
+import { isMap, TYPES, type ChartType } from '../chart/types'
 import { isTable, readFile, typed, type Incoming } from '../import'
 import { useMaps } from './Chart'
 import { Pick } from './controls'
@@ -36,6 +36,7 @@ export function NewChart({ data, onData, shelf, onMade }: { data: Incoming | nul
   }, [settled, mark, maps, about])
   /** A table is read as it was pasted. Charts may need it turned. */
   const facingFor = (t: ChartType) => (t === 'table' ? raw : table)
+  const [restored, setRestored] = useState<{ table: string[][]; type: ChartType; names: string[] }>()
   const options = useMemo(() => {
     if (!ready) return []
     const { cats, series } = readTable(table, mark)
@@ -45,16 +46,25 @@ export function NewChart({ data, onData, shelf, onMade }: { data: Incoming | nul
     const best: ChartType[] = !series.length ? ['region-map', 'symbol-map'] : positions(series) ? ['symbol-map'] : first === 'histogram' && found > cats.length * 0.9 ? [...maps, first, ...others] : [first, ...maps, ...others]
     return [...best.slice(0, 5), ...(series.length ? ['table' as const] : [])].map((type) => {
       const spec = { ...draft(facingFor(type), type, mark, total), source, description: type === 'table' ? '' : topic }
-      return { id: type as string, name: TYPES.find((t) => t.id === type)!.name, spec, html: { __html: render({ ...spec, style: { ...spec.style, padding: 16 } }, { width: 400, height: 260 }) } }
+      const bounds = [...spec.fills.flatMap(f => [f.from, f.to]), ...spec.overlays.flatMap(o => [o.column, o.to])].filter(Boolean)
+      const optional = Object.keys(spec.series).filter(n => spec.series[n].hidden && !bounds.includes(n))
+      if (restored?.table === table && restored.type === type) {
+        for (const n of optional) if (restored.names.includes(n)) spec.series[n].hidden = false
+      }
+      return { bounds, optional, id: type as string, name: TYPES.find((t) => t.id === type)!.name, spec, html: { __html: render({ ...spec, style: { ...spec.style, padding: 16 } }, { width: 400, height: 260 }) } }
     })
-  }, [table, raw, ready, mark, total, maps])
+  }, [table, raw, ready, mark, total, maps, restored])
   const templates = useTemplates((s) => s.list)
   const kept = useMemo(() => (ready ? templates.map((t) => {
     const { spec } = refit(t.spec, full, mark, about)
     return { id: 'own:' + t.id, name: t.name, spec: { ...spec, description: topic, id: crypto.randomUUID() }, html: { __html: render(spec) } }
   }) : []), [templates, raw, ready, mark, total, maps])
   const every = [...options, ...kept], chosen = every.find((o) => o.id === choice) ?? every[0]
-  const close = () => { setChoice(null); setAbout(undefined); onData(null) }
+  const selected = options.find(o => o === chosen)
+  const spec = chosen?.spec
+  const geo = spec && isMap(spec.type) ? readTable(spec.table, spec.mark) : null
+  const match = spec && geo && !(spec.type === 'symbol-map' && positions(geo.series)) && mapState(baseOf(spec, geo)) === 'here' ? matchPlaces(geo.cats, spec.map.base) : null
+  const close = () => { setRestored(undefined); setChoice(null); setAbout(undefined); onData(null) }
   const make = (o: (typeof every)[number]) => { add({ ...o.spec, shelf }); made.current = true; close(); onMade() }
 
   return (
@@ -73,6 +83,21 @@ export function NewChart({ data, onData, shelf, onMade }: { data: Incoming | nul
               {several && <label className="several"><span>{several.label}</span><Pick label={`${several.label} to draw`} value={several.value} options={several.options.map((o) => ({ value: o, label: o }))} onChange={setAbout} /></label>}
               <p className="hint" role="status">{!settled.trim() ? 'Or drop a CSV or Excel file here' : !ready ? 'Needs a column of labels and a column of numbers, or places and words for a map'
                 : total > MAX_ROWS ? `Using the first ${MAX_ROWS.toLocaleString('en-US')} of ${total.toLocaleString('en-US')} rows` : `${total} ${total === 1 ? 'row' : 'rows'}, ${table[0].length - 1} ${table[0].length === 2 ? 'column' : 'columns'}${latest ? `. Only ${latest} is drawn` : by ? `. Each ${by} got a column of its own` : turned ? '. The dates across the top now run down' : ''}${source ? '. The last line became the source' : ''}${left ? `. ${left} is the sum of the others and is not drawn` : ''}${named ? '. No names in the first row, so some were added' : ''}`}</p>
+              {selected && (selected.bounds.length > 0 || selected.optional.length > 0 || selected.spec.panels) && <div className="import-fields">
+                <p><strong>{selected.spec.panels ? 'Separate panels' : 'Drawn'}</strong> · {drawn(selected.spec).series.map(x => x.name).join(', ')}</p>
+                {selected.bounds.length > 0 && <p><strong>Range</strong> · {selected.bounds.join(' to ')}</p>}
+                {selected.optional.map(name => <label key={name}>
+                  <input type="checkbox" checked={!selected.spec.series[name].hidden} onChange={e => {
+                    const names = selected.optional.filter(n => n === name ? e.target.checked : !selected.spec.series[n].hidden)
+                    setRestored({ table, type: selected.spec.type, names })
+                  }} />
+                  Include {name}
+                </label>)}
+              </div>}
+              {match && <div className="import-fields" role="status">
+                <p><strong>{match.label}</strong> · {match.rows.size} of {match.rows.size + match.missing.length} places matched</p>
+                {!!match.missing.length && <p>Unmatched or repeated · {match.missing.slice(0, 3).join(', ')}{match.missing.length > 3 ? '…' : ''}</p>}
+              </div>}
             </div>
             <div className="options" role="group" aria-label="Charts that suit your data">
               {options.map((o) => (
