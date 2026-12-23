@@ -27,10 +27,10 @@ describe('reading pasted tables', () => {
     expect(readPaste('City,Visits\nMadrid,3').named).toBe(false)
   })
   it('finds a unit only when every number has it', () => {
-    expect(readUnit(parseText('a\tb\nx\t12%\ny\t3 %'))).toMatchObject({ prefix: '' })
-    expect(readUnit(parseText('a\tb\nx\t12%\ny\t3%'))).toEqual({ prefix: '', suffix: '%' })
-    expect(readUnit(parseText('a\tb\nx\t€1,200\ny\t-€3'))).toEqual({ prefix: '€', suffix: '' })
-    expect(readUnit(parseText('a\tb\nx\t€12\ny\t3'))).toEqual({ prefix: '', suffix: '' })
+    expect(readUnit(parseText('a\tb\nx\t12%\ny\t3 %'))).toMatchObject({ suffix: '%' })
+    expect(readUnit(parseText('a\tb\nx\t12%\ny\t3%'))).toMatchObject({ prefix: '', suffix: '%' })
+    expect(readUnit(parseText('a\tb\nx\t€1,200\ny\t-€3'))).toMatchObject({ prefix: '€', suffix: '' })
+    expect(readUnit(parseText('a\tb\nx\t€12\ny\t3'))).toMatchObject({ prefix: '', suffix: '' })
   })
   it('reads dates in common spellings and rejects lookalikes', () => {
     const day = (s: string) => new Date(s).getTime()
@@ -42,6 +42,31 @@ describe('reading pasted tables', () => {
     expect(winter[2]).toBeGreaterThan(winter[1])
     expect(timesOf(['Margaret', 'Julian'])).toBeNull()
     expect(timesOf(['2020', '2020'])).toBeNull()
+  })
+  it('tells dotted thousands from decimals', () => {
+    expect(values('c\tn\nMadrid\t1.234\nToledo\t950\nSevilla\t2.310')).toEqual([[1234, 950, 2310]])
+    expect(values('c\tn\na\t0.125\nb\t3')).toEqual([[0.125, 3]])
+    const open = parseText('c\tn\na\t1.234\nb\t2.310')
+    expect(readTable(open).series[0].values).toEqual([1.234, 2.31])
+    expect(readTable(open, ',').series[0].values).toEqual([1234, 2310])
+    expect(runChecks(newSpec({ table: open })).some((c) => c.id === 'mark')).toBe(true)
+    expect(runChecks(newSpec({ table: open, mark: '.' })).some((c) => c.id === 'mark')).toBe(false)
+  })
+  it('reads scientific, shortened and measured numbers', () => {
+    expect(values('a\tb\nx\t1.4E+09\ny\t2e3')).toEqual([[1.4e9, 2000]])
+    expect(values('a\tb\nx\t$1.2M\ny\t5k')).toEqual([[1.2e6, 5000]])
+    expect(values('a\tb\nx\t5 kg\ny\t7.5 kg')).toEqual([[5, 7.5]])
+    expect(readUnit(parseText('a\tb\nx\t5 kg\ny\t7.5 kg')).suffix).toBe('\u00a0kg')
+    expect(values('a\tb\tc\nx\t12 May\t1\ny\t13 May\t2')).toEqual([[1, 2]])
+  })
+  it('names the cells it could not read, but not the empty ones', () => {
+    const table = parseText('a\tb\nx\t5\ny\tabout 6\nz\tn/a\nq\t7')
+    expect(runChecks(newSpec({ table })).find((c) => c.id === 'unread')?.text).toContain('about 6')
+    table[2][1] = '6'
+    expect(runChecks(newSpec({ table })).some((c) => c.id === 'unread')).toBe(false)
+  })
+  it('skips a title above the table', () => {
+    expect(readPaste('Rents in 2025\n\nCity,Rent\nMadrid,900\nParis,1200').table[0]).toEqual(['City', 'Rent'])
   })
   it('ignores text columns and keeps duplicate names apart', () => {
     const d = readTable(parseText('a,note,v,v\nx,hello,1,2\ny,there,3,4'))
@@ -168,6 +193,15 @@ describe('charts tell the truth', () => {
     expect(words(sized)).toContain('Size')
     const [big, small] = radii(sized)
     expect((big / small) ** 2).toBeCloseTo(4)
+  })
+  it('shortens a slope name before its number', () => {
+    const out = words(chart('slope', 'y,' + 'One-off professional services and advice '.repeat(3) + ',B\n2020,1,2\n2024,654321,3'))
+    expect(out.some((t) => t.endsWith('… 654,321'))).toBe(true)
+  })
+  it('writes dates another way without making up a year', () => {
+    const dated = (csv: string, dates: Spec['labels']['dates']) => words(chart('line', csv, { labels: { ...base.labels, dates } }))
+    expect(dated('d,v\n2024-01-01,1\n2024-03-09,2', 'full')).toEqual(expect.arrayContaining(['1 Jan 2024', '9 Mar 2024']))
+    expect(dated('d,v\n1 Jan,1\n9 Mar,2', 'month').join()).not.toContain('2001')
   })
   it('gives twelve series twelve colours', () => {
     const s = chart('line', 'y,' + 'abcdefghijkl'.split('').join(',') + '\n2020' + ',1'.repeat(12) + '\n2021' + ',2'.repeat(12))

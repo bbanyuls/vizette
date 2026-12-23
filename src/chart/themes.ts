@@ -1,5 +1,5 @@
 import { readTable } from './data'
-import { TYPES, type Spec, type Style } from './types'
+import { SIZE, TYPES, type Spec, type Style } from './types'
 
 export const FONTS = [
   { value: 'Schibsted Grotesk Variable', label: 'Schibsted Grotesk' },
@@ -20,10 +20,10 @@ export const THEMES: { id: string; name: string; style: Style }[] = [
 export function newSpec(patch: Partial<Spec> = {}): Spec {
   return {
     id: crypto.randomUUID(), type: 'bar', title: '', description: '', source: '', alt: '',
-    table: [['', 'Value'], ['', '']], width: 720, height: 460,
+    table: [['', 'Value'], ['', '']], mark: 'auto', width: 720, height: 460,
     style: structuredClone(THEMES[0].style), series: {}, highlight: [],
     values: { axis: 'auto', grid: true, title: '', min: '', max: '', ticks: 5 },
-    labels: { show: true, title: '', line: true, spacing: 'auto' },
+    labels: { show: true, title: '', line: true, spacing: 'auto', dates: 'typed' },
     format: { locale: 'en-US', decimals: 'auto', prefix: '', suffix: '', compact: false },
     marks: { thickness: 68, radius: 3, sort: 'none', numbers: 'auto', line: 2.5, curve: 'straight', points: false, fill: 14, hole: 58, dot: 6, limit: 0, size: '', trend: false },
     legend: 'auto', panels: false, notes: [], lines: [], ...patch,
@@ -34,7 +34,7 @@ const HEX = /^#[0-9a-f]{6}$/i
 const CHOICES: Record<string, unknown[]> = {
   type: TYPES.map((t) => t.id), font: FONTS.map((f) => f.value), locale: ['en-US', 'es-ES', 'fr-FR', 'de-CH'],
   curve: ['straight', 'smooth', 'step'], sort: ['none', 'desc', 'asc'], numbers: ['auto', 'on', 'off'], axis: ['auto', 'on', 'off'],
-  legend: ['auto', 'direct', 'top', 'none'], spacing: ['auto', 'even'], decimals: ['auto', '0', '1', '2'],
+  legend: ['auto', 'direct', 'top', 'none'], spacing: ['auto', 'even'], mark: ['auto', '.', ','], dates: ['typed', 'year', 'month', 'day', 'full'], decimals: ['auto', '0', '1', '2'],
 }
 const isObj = (v: unknown): v is Record<string, any> => typeof v === 'object' && v !== null && !Array.isArray(v)
 
@@ -64,7 +64,7 @@ export function readSpec(raw: unknown): Spec | null {
   const palette = Array.isArray(raw.style?.palette) ? raw.style.palette.filter((c: unknown) => typeof c === 'string' && HEX.test(c)) : []
   return {
     ...spec,
-    width: Math.min(1400, Math.max(320, spec.width)), height: Math.min(1200, Math.max(240, spec.height)),
+    width: Math.min(SIZE.width[1], Math.max(SIZE.width[0], spec.width)), height: Math.min(SIZE.height[1], Math.max(SIZE.height[0], spec.height)),
     table: raw.table.map((r: unknown[]) => Array.from({ length: wide }, (_, i) => String(r[i] ?? ''))),
     style: { ...spec.style, palette: palette.length ? palette : spec.style.palette },
     series: isObj(raw.series) ? Object.fromEntries(Object.entries(raw.series).filter(([, v]) => isObj(v)).map(([k, v]) => [k, {

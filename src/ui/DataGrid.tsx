@@ -1,8 +1,9 @@
 import { ArrowLeftRight, Plus, X } from 'lucide-react'
 import { useMemo, useRef, useState } from 'react'
-import { MAX_ROWS as LIMIT, parseText, readPaste, readTable, square, transpose } from '../chart/data'
+import { isBlank, MAX_ROWS as LIMIT, parseText, readPaste, readTable, square, toNumber, transpose } from '../chart/data'
 import { colorOf, entities } from '../chart/render'
 import type { Spec } from '../chart/types'
+import { Pick } from './controls'
 import { edit, mark, rewind, useChart } from '../store'
 
 const MAX_ROWS = 300
@@ -21,13 +22,15 @@ export function DataGrid() {
   const spec = useChart()
   const root = useRef<HTMLDivElement>(null)
   const { table } = spec
-  const d = useMemo(() => readTable(table), [table])
+  const d = useMemo(() => readTable(table, spec.mark), [table, spec.mark])
   const byCol = new Map(d.series.map((x) => [x.col, x.name]))
   const byRow = entities(spec, d).byRow
 
   // The grid is one stop for Tab. Arrow keys move inside it.
   const [at, setAt] = useState({ r: 0, c: 0 })
   const cell = { r: Math.min(at.r, table.length - 1, MAX_ROWS), c: Math.min(at.c, table[0].length - 1) }
+  // Once something was typed, Tab means "next cell" until the keyboard leaves the grid.
+  const entering = useRef(false)
   const start = useRef<{ mark: ReturnType<typeof mark>; value: string }>(null)
   const focus = (r: number, c: number) => {
     const el = root.current?.querySelector<HTMLInputElement>(`[data-cell="${r}-${c}"]`)
@@ -39,13 +42,13 @@ export function DataGrid() {
     onFocus: () => { setAt({ r, c }); start.current = { mark: mark(), value } },
     onKeyDown: (e: React.KeyboardEvent<HTMLInputElement>) => key(e, r, c),
     onPaste: (e: React.ClipboardEvent) => paste(e, r, c),
-    onChange: (e: React.ChangeEvent<HTMLInputElement>) => edit((s) => setCell(s, r, c, e.target.value), `cell${r}-${c}`),
+    onChange: (e: React.ChangeEvent<HTMLInputElement>) => { entering.current = true; edit((s) => setCell(s, r, c, e.target.value), `cell${r}-${c}`) },
   })
   function key(e: React.KeyboardEvent<HTMLInputElement>, r: number, c: number) {
     const el = e.currentTarget, typed = start.current && el.value !== start.current.value
     if (e.key === 'Escape') { if (typed) rewind(start.current!.mark); return }
     // After typing, Tab goes to the next cell as in a spreadsheet. Otherwise it leaves the grid.
-    if (e.key === 'Tab') { if (typed && focus(r, c + (e.shiftKey ? -1 : 1))) e.preventDefault(); return }
+    if (e.key === 'Tab') { if (entering.current && (e.shiftKey ? focus(r, c - 1) || focus(r - 1, table[0].length - 1) : focus(r, c + 1) || focus(r + 1, 0))) e.preventDefault(); return }
     const all = el.selectionStart === 0 && el.selectionEnd === el.value.length
     if (e.key === 'ArrowLeft' && !e.shiftKey && (all || el.selectionEnd === 0)) { if (focus(r, c - 1)) e.preventDefault(); return }
     if (e.key === 'ArrowRight' && !e.shiftKey && (all || el.selectionStart === el.value.length)) { if (focus(r, c + 1)) e.preventDefault(); return }
@@ -67,7 +70,7 @@ export function DataGrid() {
   }
 
   return (
-    <div className="grid" ref={root}>
+    <div className="grid" ref={root} onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) entering.current = false }}>
       <table>
         <thead><tr>
           <th className="index" aria-hidden />
@@ -87,8 +90,8 @@ export function DataGrid() {
             <tr key={i}>
               <td className="index" aria-hidden>{i + 1}</td>
               {row.map((v, c) => (
-                <td key={c} data-num={byCol.has(c) || undefined} data-bad={(byCol.has(c) && v.trim() !== '' && d.series.find((x) => x.col === c)?.values[d.cats.length === table.length - 1 ? i : -1] === null) || undefined}>
-                  <input {...props(i + 1, c, v)} aria-label={`${row[0] || `Row ${i + 1}`}, ${table[0][c] || `column ${c + 1}`}`} />
+                <td key={c} data-num={byCol.has(c) || undefined} data-bad={(byCol.has(c) && !isBlank(v) && d.series.find((x) => x.col === c)?.values[d.cats.length === table.length - 1 ? i : -1] === null) || undefined}>
+                  <input {...props(i + 1, c, v)} {...(byCol.has(c) && !isBlank(v) && toNumber(v, '.') === null && { 'aria-invalid': true, title: 'Not a number, so the chart leaves it out' })} aria-label={`${row[0] || `Row ${i + 1}`}, ${table[0][c] || `column ${c + 1}`}`} />
                 </td>
               ))}
               <td className="add">{table.length > 2 && <button className="del" tabIndex={cell.r === i + 1 ? 0 : -1} aria-label={`Delete row ${row[0] || i + 1}`} onClick={() => setTable(table.filter((_, j) => j !== i + 1))}><X /></button>}</td>
@@ -101,6 +104,13 @@ export function DataGrid() {
         : <button className="add-row" onClick={() => { setTable([...table, table[0].map(() => '')]); requestAnimationFrame(() => focus(table.length, 0)) }}><Plus />Add a row</button>}
     </div>
   )
+}
+
+/** How numbers in the table are written, for the few that read two ways. */
+export function MarkPicker() {
+  const { mark } = useChart()
+  return <Pick label="How numbers are written" value={mark} onChange={(v) => edit((s) => ({ ...s, mark: v }))}
+    options={[{ value: 'auto', label: 'Numbers: detect' }, { value: '.', label: 'Numbers: 1,234.5' }, { value: ',', label: 'Numbers: 1.234,5' }]} />
 }
 
 export const SwapButton = () => {

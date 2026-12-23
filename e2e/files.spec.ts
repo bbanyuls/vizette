@@ -21,6 +21,29 @@ test('Excel files open past a title row', async ({ editor, page }, info) => {
   await editor.expectChart({ type: 'column', table: [['District', '2015', '2025'], ['Centro', '12.5', '21.75'], ['Usera', '8.25', '14']] })
 })
 
+test('a workbook opens on its data and offers the other sheets', async ({ editor, page }, info) => {
+  const file = info.outputPath('two.xlsx')
+  const text = (value: string) => ({ value, type: String }), number = (value: number) => ({ value, type: Number })
+  await writeXlsx([
+    { sheet: 'Notes', data: [[text('Read me')], [text('Figures are provisional')]] },
+    { sheet: 'Rents', data: [[text('City'), text('Rent')], [text('Madrid'), number(1.234)], [text('Paris'), number(950)]] },
+    { sheet: 'Homes', data: [[text('City'), text('Homes')], [text('Madrid'), number(10)], [text('Paris'), number(20)]] },
+  ] as never).toFile(file)
+  await page.getByRole('button', { name: 'New chart' }).click()
+  await page.getByLabel('Data file').setInputFiles(file)
+  await expect(page.getByLabel('Your data', { exact: true })).toHaveValue(/Rent/)
+  await page.getByRole('combobox', { name: 'Sheet to use' }).click()
+  await page.getByRole('option', { name: 'Homes' }).click()
+  await page.getByRole('button', { name: 'Create chart' }).click()
+  await editor.expectChart({ table: [['City', 'Homes'], ['Madrid', '10'], ['Paris', '20']] })
+})
+
+test('a CSV in an older encoding keeps its accents', async ({ page }) => {
+  await page.getByRole('button', { name: 'New chart' }).click()
+  await page.getByLabel('Data file').setInputFiles({ name: 'old.csv', mimeType: 'text/csv', buffer: Buffer.from('Ciudad;Casas\nMálaga;12\nLogroño;9', 'latin1') })
+  await expect(page.getByLabel('Your data', { exact: true })).toHaveValue(/Málaga[^]*Logroño/)
+})
+
 test('images, data and pages are exported', async ({ editor, page }, info) => {
   for (const [name, ext, least] of [['Download PNG', 'png', 20_000], ['Download SVG', 'svg', 20_000], ['Download CSV', 'csv', 50]] as const) {
     const [file] = await Promise.all([page.waitForEvent('download'), editor.exportAs(name)])
@@ -51,13 +74,20 @@ test('an embed works on another page, on desktop and phone', async ({ editor, pa
   expect(outside).toEqual([])
 })
 
-test('a backup restores next to existing charts', async ({ editor, page }, info) => {
+test('a backup brings back what is missing and nothing twice', async ({ editor, page }, info) => {
   await page.getByText('Saved in this browser').click()
   const [file] = await Promise.all([page.waitForEvent('download'), page.getByRole('menuitem', { name: 'Download a backup' }).click()])
   const path = info.outputPath('backup.json')
   await file.saveAs(path)
+  await editor.charts.first().hover()
+  await page.locator('.rail .more').first().click()
+  await page.getByRole('menuitem', { name: 'Delete' }).click()
+  await expect(editor.charts).toHaveCount(5)
   await page.getByLabel('Backup file').setInputFiles(path)
-  await expect(editor.charts).toHaveCount(12)
+  await expect(editor.charts).toHaveCount(6)
+  await page.getByLabel('Backup file').setInputFiles(path)
+  await expect(page.locator('.toast')).toHaveText('Those charts are already here')
+  await expect(editor.charts).toHaveCount(6)
   const other = info.outputPath('other.json')
   await writeFile(other, '{"hello":1}')
   await page.getByLabel('Backup file').setInputFiles(other)

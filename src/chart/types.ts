@@ -4,6 +4,9 @@ export type ChartType =
   | 'line' | 'area' | 'area-stacked' | 'slope'
   | 'dots' | 'scatter' | 'donut'
 
+/** Smallest and largest sheet, in pixels. */
+export const SIZE = { width: [320, 2400], height: [240, 2400] } as const
+
 export type Tri = 'auto' | 'on' | 'off'
 
 export interface Style {
@@ -41,6 +44,8 @@ export interface Spec {
   alt: string
   /** First row is the header, first column holds the labels. */
   table: string[][]
+  /** Which sign separates decimals in the table. */
+  mark: 'auto' | '.' | ','
   width: number
   height: number
   style: Style
@@ -49,7 +54,7 @@ export interface Spec {
   highlight: string[]
   values: { axis: Tri; grid: boolean; title: string; min: string; max: string; ticks: number }
   /** `spacing` places dates by when they happened, or evenly. */
-  labels: { show: boolean; title: string; line: boolean; spacing: 'auto' | 'even' }
+  labels: { show: boolean; title: string; line: boolean; spacing: 'auto' | 'even'; dates: 'typed' | 'year' | 'month' | 'day' | 'full' }
   format: { locale: string; decimals: string; prefix: string; suffix: string; compact: boolean }
   marks: {
     thickness: number

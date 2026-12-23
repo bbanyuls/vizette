@@ -78,6 +78,9 @@ function travel(from: 'past' | 'future', to: 'past' | 'future') {
 export const mark = (): Partial<State> => { lastKey = ''; const { charts, current, past, future } = get(); return { charts, current, past, future } }
 export const rewind = (to: Partial<State>) => { lastKey = ''; set(to) }
 
+/** End the current undo step, so the next change starts a new one. */
+export const settle = () => { lastKey = '' }
+
 export const undo = () => travel('past', 'future')
 export const redo = () => travel('future', 'past')
 
@@ -87,12 +90,12 @@ export function add(spec: Spec) {
   set({ picked: null, part: null })
 }
 /** A new chart ready to look at, before it is added to the list. */
-export function draft(table: string[][], type: ChartType = suggestTypes(table)[0]): Spec {
-  const spec = newSpec({ table, type })
+export function draft(table: string[][], type: ChartType = suggestTypes(table)[0], mark: Spec['mark'] = 'auto'): Spec {
+  const spec = newSpec({ table, type, mark })
   if (type === 'bar') spec.marks.sort = 'desc'
   Object.assign(spec.format, readUnit(table))
   // Show numbers the way the pasted data writes them.
-  if (decimalMark(table.slice(1).flatMap((r) => r.slice(1))) === ',') spec.format.locale = 'es-ES'
+  if (mark === 'auto' && decimalMark(table.slice(1).flatMap((r) => r.slice(1))) === ',') spec.format.locale = 'es-ES'
   return spec
 }
 
@@ -100,12 +103,15 @@ export function styleAll(style: Style) {
   commit({ charts: get().charts.map((c) => ({ ...c, style: structuredClone(style) })) })
 }
 
-/** Add charts from a backup next to the ones already here. Returns how many were readable. */
-export function restore(raw: unknown): number {
+/** Add charts from a backup next to the ones already here. Returns how many were readable and how many were new. */
+export function restore(raw: unknown): { read: number; added: number } {
   const found = ((raw as Snapshot | null)?.charts ?? [])
-  const charts = (Array.isArray(found) ? found : []).flatMap((c) => readSpec(c) ?? []).map((c) => ({ ...c, id: crypto.randomUUID() }))
+  const have = new Set(get().charts.map((c) => JSON.stringify({ ...c, id: '' })))
+  const read = (Array.isArray(found) ? found : []).flatMap((c) => readSpec(c) ?? [])
+  // Charts that are already here, unchanged, are not added a second time.
+  const charts = read.filter((c) => !have.has(JSON.stringify({ ...c, id: '' }))).map((c) => ({ ...c, id: crypto.randomUUID() }))
   if (charts.length) { commit({ charts: [...charts, ...get().charts], current: charts[0].id }); set({ picked: null, part: null }) }
-  return charts.length
+  return { read: read.length, added: charts.length }
 }
 export function duplicate(id: string) {
   const c = get().charts.find((x) => x.id === id)
@@ -137,10 +143,47 @@ useStore.subscribe((s, prev) => {
   clearTimeout(timer)
   timer = window.setTimeout(save, 250)
 })
+/** What storage held when this tab last read or wrote it: as text, and as the charts it stood for. */
+let seen = localStorage.getItem(KEY)
+let base = get().charts
+
+/** Take in what other tabs saved. A chart changed here wins, and undo keeps the changes made elsewhere. */
+function pull() {
+  const raw = localStorage.getItem(KEY)
+  if (raw === null || raw === seen) return
+  const theirs = stored(KEY)?.charts
+  seen = raw
+  if (!theirs) return
+  const { charts, current, past, future } = get()
+  const mine = new Map(charts.map((c) => [c.id, c])), was = new Map(base.map((c) => [c.id, c])), now = new Map(theirs.map((c) => [c.id, c]))
+  const swap = new Map<Spec, Spec | null>()
+  for (const [id, old] of was) {
+    const next = now.get(id)
+    if (mine.get(id) === old && (!next || JSON.stringify(next) !== JSON.stringify(old))) swap.set(old, next ?? null)
+  }
+  const added = theirs.filter((c) => !was.has(c.id) && !mine.has(c.id))
+  base = theirs.map((c) => { const old = was.get(c.id); return old && !swap.has(old) && mine.get(c.id) === old ? old : c })
+  if (!swap.size && !added.length) return
+  const apply = (list: Spec[]) => [...added, ...list.flatMap((c) => (swap.has(c) ? swap.get(c) ?? [] : c))]
+  const fix = (s: Snapshot): Snapshot => {
+    const next = apply(s.charts)
+    return { charts: next, current: next.some((c) => c.id === s.current) ? s.current : next[0]?.id }
+  }
+  set({ ...fix({ charts, current }), past: past.map(fix).filter((s) => s.charts.length), future: future.map(fix).filter((s) => s.charts.length) })
+}
+window.addEventListener('storage', (e) => { if (e.key === KEY) pull() })
+
 function save() {
+  clearTimeout(timer)
+  timer = 0
   try {
-    localStorage.setItem(KEY, JSON.stringify(snap()))
+    pull()
+    const text = JSON.stringify(snap())
+    if (text !== seen) localStorage.setItem(KEY, text)
+    seen = text
+    base = get().charts
     if (get().saveFailed) set({ saveFailed: false })
   } catch { set({ saveFailed: true }) }
 }
-window.addEventListener('pagehide', save)
+// A tab with nothing new to say must not write over the others.
+window.addEventListener('pagehide', () => { if (timer) save() })

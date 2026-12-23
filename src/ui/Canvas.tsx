@@ -1,12 +1,13 @@
 import { Highlighter, Pencil, Trash2, TriangleAlert } from 'lucide-react'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { runChecks } from '../chart/checks'
-import { readTable } from '../chart/data'
+import { dataOf } from '../chart/data'
 import { colorOf, render } from '../chart/render'
-import type { Spec } from '../chart/types'
+import { SIZE, type Spec } from '../chart/types'
 import { PARTS, type Part } from '../chart/settings'
-import { edit, mark, openPart, pick, put, rewind, useChart, useStore } from '../store'
+import { edit, mark, openPart, pick, put, rewind, settle, useChart, useStore } from '../store'
 import { ColorButton } from './controls'
+import { toast } from './toast'
 
 type Box = { x: number; y: number; w: number; h: number; point?: boolean }
 const EDITABLE = ['title', 'description', 'source', 'note']
@@ -101,7 +102,8 @@ export function Canvas() {
   function drag(e: React.PointerEvent, move: (dx: number, dy: number) => void) {
     const [x, y] = [e.clientX, e.clientY]
     const on = (m: PointerEvent) => move((m.clientX - x) / scale, (m.clientY - y) / scale)
-    const off = () => { window.removeEventListener('pointermove', on); window.removeEventListener('pointerup', off); window.removeEventListener('pointercancel', off) }
+    settle()
+    const off = () => { settle();  window.removeEventListener('pointermove', on); window.removeEventListener('pointerup', off); window.removeEventListener('pointercancel', off) }
     window.addEventListener('pointermove', on)
     window.addEventListener('pointerup', off)
     window.addEventListener('pointercancel', off)
@@ -111,7 +113,7 @@ export function Canvas() {
     const { width, height } = spec
     // The paper stays centred, so an edge moves half as far as the size changes.
     drag(e, (dx, dy) => edit((s) => ({
-      ...s, width: clamp(Math.round(width + dx * 2 * ax), 320, 1400), height: clamp(Math.round(height + dy * 2 * ay), 240, 1200),
+      ...s, width: clamp(Math.round(width + dx * 2 * ax), ...SIZE.width), height: clamp(Math.round(height + dy * 2 * ay), ...SIZE.height),
     }), 'resize'))
   }
   function over(e: React.PointerEvent) {
@@ -140,7 +142,7 @@ export function Canvas() {
         {first && !editing && (kind === 'series' || kind === 'ref' || EDITABLE.includes(kind)) && (
           <div className="quick" style={{ left: clamp(first.x + first.w / 2, 90, spec.width * scale - 90), top: first.y - 12 }}>
             {kind === 'series' && <>
-              <ColorButton label={`Color for ${name}`} value={colorOf({ ...spec, highlight: [] }, readTable(spec.table), name)} onChange={(c) => put(['series', name, 'color'], c)} />
+              <ColorButton label={`Color for ${name}`} value={colorOf({ ...spec, highlight: [] }, dataOf(spec), name)} onChange={(c) => put(['series', name, 'color'], c)} />
               <button aria-pressed={spec.highlight.includes(name)} onClick={() => toggleEmphasis(name)}><Highlighter />{spec.highlight.includes(name) ? 'Remove emphasis' : 'Emphasize'}</button>
             </>}
             {EDITABLE.includes(kind) && <button onClick={() => setEditing(picked)}><Pencil />Edit text</button>}
@@ -184,10 +186,10 @@ const Mark = ({ box: b, picked }: { box: Box; picked?: boolean }) => b.point
 function Dimension({ side }: { side: 'width' | 'height' }) {
   const value = useChart()[side]
   const [draft, setDraft] = useState<string | null>(null)
-  const [lo, hi] = side === 'width' ? [320, 1400] : [240, 1200]
+  const [lo, hi] = SIZE[side]
   return (
     <input className={`dim ${side}`} aria-label={`Sheet ${side} in pixels`} inputMode="numeric" value={draft ?? value} onFocus={(e) => e.target.select()}
       onChange={(e) => setDraft(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); if (e.key === 'Escape') setDraft(null) }}
-      onBlur={() => { const n = parseInt(draft ?? ''); if (Number.isFinite(n)) put([side], clamp(n, lo, hi)); setDraft(null) }} />
+      onBlur={() => { const n = parseInt(draft ?? ''); if (Number.isFinite(n)) { put([side], clamp(n, lo, hi)); if (n < lo || n > hi) toast(`Sheet ${side} goes from ${lo} to ${hi}`) } setDraft(null) }} />
   )
 }

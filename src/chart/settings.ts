@@ -1,6 +1,6 @@
-import { isTime, readTable } from './data'
+import { isTime, dataOf } from './data'
 import { FONTS } from './themes'
-import { canSplit, isBar, isLine, isShare, type Spec } from './types'
+import { SIZE, canSplit, isBar, isLine, isShare, type Spec } from './types'
 
 export type Control =
   | { kind: 'switch' }
@@ -36,45 +36,46 @@ const linear = (s: Spec) => isLine(s.type)
 
 export const SETTINGS: Setting[] = [
   { part: 'chart', label: 'Font', path: ['style', 'font'], control: { kind: 'select', options: FONTS }, words: 'typeface', group: 'Text' },
-  { part: 'chart', label: 'Text size', path: ['style', 'textSize'], control: slider(10, 22, 'px') },
-  { part: 'chart', label: 'Width', path: ['width'], control: slider(320, 1400, 'px', 10), words: 'size', group: 'Sheet' },
-  { part: 'chart', label: 'Height', path: ['height'], control: slider(240, 1200, 'px', 10), words: 'size' },
-  { part: 'chart', label: 'Padding', path: ['style', 'padding'], control: slider(0, 80, 'px'), words: 'margin spacing' },
+  { part: 'chart', label: 'Text size', path: ['style', 'textSize'], control: slider(10, 48, 'px') },
+  { part: 'chart', label: 'Width', path: ['width'], control: slider(...SIZE.width, 'px', 10), words: 'size', group: 'Sheet' },
+  { part: 'chart', label: 'Height', path: ['height'], control: slider(...SIZE.height, 'px', 10), words: 'size' },
+  { part: 'chart', label: 'Padding', path: ['style', 'padding'], control: slider(0, 160, 'px'), words: 'margin spacing' },
   { part: 'chart', label: 'Background', path: ['style', 'background'], control: { kind: 'color' }, group: 'Colors', words: 'color' },
   { part: 'chart', label: 'Text color', path: ['style', 'text'], control: { kind: 'color' } },
   { part: 'chart', label: 'Quiet text', path: ['style', 'muted'], control: { kind: 'color' }, words: 'axis color' },
   { part: 'chart', label: 'Gridlines', path: ['style', 'grid'], control: { kind: 'color' }, words: 'grid color' },
 
   { part: 'title', label: 'Title', path: ['title'], control: { kind: 'area', placeholder: 'Say what the chart shows' }, words: 'headline' },
-  { part: 'title', label: 'Title size', path: ['style', 'titleSize'], control: slider(14, 64, 'px') },
+  { part: 'title', label: 'Title size', path: ['style', 'titleSize'], control: slider(14, 120, 'px') },
   { part: 'title', label: 'Title weight', path: ['style', 'titleWeight'], control: { kind: 'segment', options: opts(['400', 'Regular'], ['600', 'Semibold'], ['700', 'Bold']) } },
   { part: 'description', label: 'Description', path: ['description'], control: { kind: 'area', placeholder: 'Units, dates, who was measured' }, words: 'subtitle' },
 
   { part: 'marks', label: 'Order', path: ['marks', 'sort'], control: { kind: 'segment', options: opts(['none', 'As typed'], ['desc', 'Largest'], ['asc', 'Smallest']) }, when: (s) => !isLine(s.type) && s.type !== 'scatter', words: 'sort rank descending ascending' },
   { part: 'marks', label: 'Rows shown', path: ['marks', 'limit'], control: { kind: 'slider', min: 0, max: 50, zero: 'All' }, when: (s) => !isLine(s.type) && s.type !== 'scatter' && s.type !== 'donut', words: 'top limit first' },
-  { part: 'marks', label: 'One panel per series', path: ['panels'], control: { kind: 'switch' }, when: (s) => canSplit(s.type) && readTable(s.table).series.length > 1, words: 'small multiples split facet grid' },
+  { part: 'marks', label: 'One panel per series', path: ['panels'], control: { kind: 'switch' }, when: (s) => canSplit(s.type) && dataOf(s).series.length > 1, words: 'small multiples split facet grid' },
   { part: 'marks', label: 'Size by', path: ['marks', 'size'], control: { kind: 'column' }, when: (s) => s.type === 'scatter', words: 'bubble radius' },
   { part: 'marks', label: 'Trend line', path: ['marks', 'trend'], control: { kind: 'switch' }, when: (s) => s.type === 'scatter', words: 'regression fit correlation' },
   { part: 'marks', label: 'Value labels', path: ['marks', 'numbers'], control: { kind: 'segment', options: tri }, when: (s) => s.type !== 'slope', words: 'numbers data labels' },
   { part: 'marks', label: 'Thickness', path: ['marks', 'thickness'], control: slider(10, 100, '%'), when: (s) => isBar(s.type), words: 'bar width gap' },
   { part: 'marks', label: 'Corner radius', path: ['marks', 'radius'], control: slider(0, 24, 'px'), when: (s) => isBar(s.type) || s.type === 'donut', words: 'rounded' },
-  { part: 'marks', label: 'Line width', path: ['marks', 'line'], control: slider(1, 8, 'px', 0.5), when: (s) => linear(s) && s.type !== 'area-stacked', words: 'stroke' },
+  { part: 'marks', label: 'Line width', path: ['marks', 'line'], control: slider(1, 16, 'px', 0.5), when: (s) => linear(s) && s.type !== 'area-stacked', words: 'stroke' },
   { part: 'marks', label: 'Line shape', path: ['marks', 'curve'], control: { kind: 'segment', options: opts('Straight', 'Smooth', 'Step') }, when: (s) => linear(s) && s.type !== 'slope', words: 'curve interpolation' },
   { part: 'marks', label: 'Points', path: ['marks', 'points'], control: { kind: 'switch' }, when: (s) => s.type === 'line' || s.type === 'area', words: 'dots markers' },
   { part: 'marks', label: 'Fill strength', path: ['marks', 'fill'], control: slider(0, 100, '%'), when: (s) => s.type === 'area', words: 'opacity' },
-  { part: 'marks', label: 'Dot size', path: ['marks', 'dot'], control: slider(3, 16, 'px'), when: (s) => s.type === 'dots' || s.type === 'scatter' },
+  { part: 'marks', label: 'Dot size', path: ['marks', 'dot'], control: slider(3, 40, 'px'), when: (s) => s.type === 'dots' || s.type === 'scatter' },
   { part: 'marks', label: 'Hole size', path: ['marks', 'hole'], control: slider(0, 85, '%'), when: (s) => s.type === 'donut', words: 'pie' },
 
-  { part: 'values', label: 'Show axis', path: ['values', 'axis'], control: { kind: 'segment', options: tri }, when: (s) => s.type !== 'donut' },
+  { part: 'values', label: 'Show axis', path: ['values', 'axis'], control: { kind: 'segment', options: tri }, when: (s) => s.type !== 'donut', words: 'x y axis hide' },
   { part: 'values', label: 'Gridlines', path: ['values', 'grid'], control: { kind: 'switch' }, when: (s) => s.type !== 'donut' },
   { part: 'values', label: 'Axis title', path: ['values', 'title'], control: { kind: 'text', placeholder: 'None' }, when: (s) => s.type !== 'donut' && s.type !== 'slope' },
   { part: 'values', label: 'Start at', path: ['values', 'min'], control: { kind: 'text', placeholder: 'Auto' }, when: (s) => s.type !== 'donut' && !isShare(s.type), words: 'minimum range zero' },
   { part: 'values', label: 'End at', path: ['values', 'max'], control: { kind: 'text', placeholder: 'Auto' }, when: (s) => s.type !== 'donut' && !isShare(s.type), words: 'maximum range' },
   { part: 'values', label: 'Steps', path: ['values', 'ticks'], control: slider(2, 12), when: (s) => s.type !== 'donut', words: 'ticks' },
 
-  { part: 'labels', label: 'Show labels', path: ['labels', 'show'], control: { kind: 'switch' }, when: (s) => s.type !== 'donut', words: 'categories' },
+  { part: 'labels', label: 'Show labels', path: ['labels', 'show'], control: { kind: 'switch' }, when: (s) => s.type !== 'donut', words: 'categories x y axis hide' },
   { part: 'labels', label: 'Baseline', path: ['labels', 'line'], control: { kind: 'switch' }, when: (s) => isBar(s.type) || (linear(s) && s.type !== 'slope'), words: 'zero line' },
-  { part: 'labels', label: 'Dates', path: ['labels', 'spacing'], control: { kind: 'segment', options: opts(['auto', 'To scale'], ['even', 'Evenly spaced']) }, when: (s) => linear(s) && s.type !== 'slope' && isTime(readTable(s.table).cats), words: 'time scale spacing gaps' },
+  { part: 'labels', label: 'Dates', path: ['labels', 'spacing'], control: { kind: 'segment', options: opts(['auto', 'To scale'], ['even', 'Evenly spaced']) }, when: (s) => linear(s) && s.type !== 'slope' && isTime(dataOf(s).cats), words: 'time scale spacing gaps' },
+  { part: 'labels', label: 'Write dates as', path: ['labels', 'dates'], control: { kind: 'select', options: opts(['typed', 'As typed'], ['year', '2025'], ['month', 'Mar 2025'], ['day', '9 Mar'], ['full', '9 Mar 2025']) }, when: (s) => isTime(dataOf(s).cats), words: 'date format month year' },
   { part: 'labels', label: 'Axis title', path: ['labels', 'title'], control: { kind: 'text', placeholder: 'None' }, when: (s) => s.type !== 'donut' },
 
   { part: 'format', label: 'Style', path: ['format', 'locale'], control: { kind: 'select', options: opts(['en-US', '1,234.5'], ['es-ES', '1.234,5'], ['fr-FR', '1 234,5'], ['de-CH', '1’234.5']) }, words: 'locale thousands separator comma' },
