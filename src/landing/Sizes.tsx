@@ -74,6 +74,11 @@ export function Sizes() {
         </div>
         <div className="dock">
           <div className="picks" role="group" aria-label="Place">{SHOWN.map((x, i) => <button key={x.name} aria-pressed={i === place} onClick={() => go(i)}>{x.name}</button>)}<button aria-pressed={web} onClick={() => go(WEB)}>Web page</button></div>
+          <select aria-label="Export format" value={place} onChange={(e) => go(Number(e.target.value))}>
+            {place < 0 && <option value={-1} disabled>Custom size</option>}
+            {SHOWN.map((x, i) => <option key={x.name} value={i}>{x.name}</option>)}
+            <option value={WEB}>Web page</option>
+          </select>
           <div className="take"><output data-words={web || undefined}>{said}</output><button className="press small" disabled={busy} onClick={() => void save()}><DownloadSimple />{web ? 'Save page' : 'Save PNG'}</button></div>
         </div>
       </div>

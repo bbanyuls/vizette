@@ -180,7 +180,7 @@ test('every sheet stays inside its picture', async ({ page }) => {
   for (const width of [360, 390, 412, 820, 1080, 1280]) {
     await page.setViewportSize({ width, height: 900 })
     for (const id of ['paste', 'looks', 'checks', 'sizes']) { await page.locator('#' + id).scrollIntoViewIfNeeded(); await page.locator(`#${id} svg`).first().waitFor() }
-    await expect.poll(() => page.locator('.advice').evaluateAll((rows) => rows.every((r) => r.scrollWidth <= r.clientWidth + 1)), `${width} controls`).toBe(true)
+    await expect.poll(() => page.locator('.advice, .bar .picks, .stage .dock').evaluateAll((rows) => rows.every((r) => r.scrollWidth <= r.clientWidth + 1)), `${width} controls`).toBe(true)
     await expect.poll(() => page.evaluate(() => [...document.querySelectorAll('#paste .sheet, #looks .sheet, #checks .sheet, #sizes .sheet')].filter((s) => { const a = s.getBoundingClientRect(), b = (s.closest('.tile, .stage') ?? s.parentElement!).getBoundingClientRect(); return a.width > 0 && (a.left < b.left || a.right > b.right + 0.5) }).length), `${width}`).toBe(0)
   }
 })
@@ -427,4 +427,22 @@ test('advice about a table without numbers fits a phone', async ({ page }) => {
   const [text, tile] = await page.evaluate(() => ['.empty', '.made'].map((s) => document.querySelector(s)!.getBoundingClientRect())).then((r) => r.map((x) => [x.left, x.right]))
   expect(text[0]).toBeGreaterThanOrEqual(tile[0])
   expect(text[1]).toBeLessThanOrEqual(tile[1])
+})
+
+test('all export formats fit beside a phone chart without covering its handle', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 740 })
+  const stage = page.locator('#sizes')
+  await stage.scrollIntoViewIfNeeded()
+  await stage.locator('.sheet svg').first().waitFor()
+  const clear = () => stage.evaluate((el) => el.querySelector('.corner')!.getBoundingClientRect().bottom <= el.querySelector('.dock')!.getBoundingClientRect().top)
+  await expect.poll(clear).toBe(true)
+  const format = stage.getByRole('combobox', { name: 'Export format' })
+  for (const label of ['Presentation', 'LinkedIn post', 'Instagram post', 'Instagram story', 'Web page']) {
+    await format.selectOption({ label })
+    await expect.poll(clear).toBe(true)
+  }
+  await expect(stage.locator('iframe')).toBeVisible()
+  const file = page.waitForEvent('download')
+  await stage.getByRole('button', { name: 'Save page' }).click()
+  expect((await file).suggestedFilename()).toMatch(/\.html$/)
 })
