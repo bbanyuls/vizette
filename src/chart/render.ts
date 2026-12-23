@@ -133,7 +133,7 @@ function sided(s: Spec, d: Data, name: string) {
 }
 
 const NO_ANSWER = /^(don.?t know|no (answer|opinion|response)|not sure|unsure|n\/?a|ns\/?nc|no sabe.*|no contesta)$/i
-const STRONG = /^(very|strongly|totally|completely|extremely|much|a lot|excellent|terrible|muy|totalmente|mucho|excelente|très|tout à fait|sehr|stark|molto|muito)\b/i
+const STRONG = /^(very|strongly|totally|completely|extremely|much|a lot|excellent|terrible|not at all|never|always|muy|totalmente|mucho|excelente|nada|nunca|siempre|très|tout à fait|pas du tout|jamais|toujours|sehr|stark|gar nicht|nie|immer|molto|muito)\b/i
 /** Answers to a question run from one end to the other, so their colors do too, with grey in the middle. No answer stands beside the scale. */
 function answerColor(st: Style, names: string[], name: string): string | null {
   if (NO_ANSWER.test(name)) return mix(st.muted, st.background, 0.35)
@@ -143,6 +143,9 @@ function answerColor(st: Style, names: string[], name: string): string | null {
   return far ? mix(st.palette[i < mid ? 0 : 1], st.background, 0.6 * (1 - far)) : mix(st.muted, st.background, 0.6)
 }
 export function colorOf(s: Spec, d: Data, name: string): string {
+  // An average has the color of what it is the average of.
+  const derived = s.series[name]?.color ? undefined : d.series.find((x) => x.name === name && x.col < -1), source = derived && d.series.find((x) => x.col === -1 - derived.col)
+  if (source) return colorOf(s, d, source.name)
   const { names, byRow } = entities(s, d)
   const tint = byRow ? tinted(s) : null
   const base = s.series[name]?.color ?? (tint ? tintOf(s, tint.words, tint.of.get(name) ?? '') : null)
@@ -509,8 +512,10 @@ export function render(input: Spec, o: Options = {}): string {
   const cats = order.map((i) => d.cats[i])
   const totals = order.map((i) => d.series.reduce((a, x) => a + Math.abs(x.values[i] ?? 0), 0) || 1)
   if (thumb && (s.type === 'heatmap' || s.type === 'bump')) d.series = d.series.slice(0, 5)
+  /** Lines that stand behind their own average. */
+  const behind = (name: string) => { const own = d.series.find((x) => x.name === name); return !!own && s.type === 'line' && !s.series[name]?.columns && d.series.some((x) => x.col < -1 && x.col === -1 - own.col) }
   let cols = d.series.map((x) => ({
-    name: x.name, color: colorOf(s, d, x.name),
+    name: x.name, color: behind(x.name) && d.series.length > 2 ? mix(colorOf(s, d, x.name), st.background, 0.55) : colorOf(s, d, x.name),
     raw: order.map((i) => x.values[i]),
     v: order.map((i, k) => (x.values[i] === null ? null : isShare(s.type) ? (x.values[i]! / totals[k]) * 100 : x.values[i]!)),
   }))
@@ -672,7 +677,7 @@ export function render(input: Spec, o: Options = {}): string {
       if (Math.abs(scale(hi) - scale(lo)) >= fs * 1.2) return { ticks: [lo, hi], say: tickFormatter(fmt, [lo, hi]) }
     }
     for (let n = Math.max(1, count); ; n--) {
-      const ticks = scale.base ? logTicks(scale.domain(), n + 1) : scale.ticks(n), say = tickFormatter(fmt, ticks)
+      const ticks = scale.base ? logTicks(scale.domain(), n + 1) : scale.ticks(n), say = scale.base && fmt.decimals === 'auto' && !fmt.compact ? (t: number) => tickFormatter(fmt, [t, 0])(t) : tickFormatter(fmt, ticks)
       const need = across ? Math.max(0, ...ticks.map((t) => w(say(t)))) + 12 : fs * 1.5
       if (ticks.length < 2 || Math.abs(scale(ticks[1]) - scale(ticks[0])) >= need) return { ticks, say }
       if (n > 1) continue
@@ -1011,7 +1016,7 @@ export function render(input: Spec, o: Options = {}): string {
     /** Lines whose highest and lowest value are written: the emphasized ones, or all. */
     const peaked = thumb || split || !mk.peaks || mk.numbers === 'on' || (s.type !== 'line' && s.type !== 'area') ? [] : cols.some((c) => strong(c.name)) ? cols.filter((c) => strong(c.name)) : cols
     const peaksOf = (c: (typeof cols)[number]) => { const own = c.v.filter((n) => n !== null), hi = Math.max(...own), lo = Math.min(...own); return hi > lo ? [hi, lo] : [] }
-    const endLabel = (c: (typeof cols)[number]) => { const last = c.v[c.v.length - 1]; return [c.name, (slope || mk.numbers === 'on' || (peaked.includes(c) && peaksOf(c).some((n) => c.v.indexOf(n) === c.v.length - 1))) && last !== null ? num(last) : ''] }
+    const endLabel = (c: (typeof cols)[number]) => { const last = c.v[c.v.length - 1]; return [cols.length > 2 ? d.series.find((x) => x.col > 0 && x.col === -1 - (d.series.find((q) => q.name === c.name)?.col ?? 0))?.name ?? c.name : c.name, (slope || mk.numbers === 'on' || (peaked.includes(c) && peaksOf(c).some((n) => c.v.indexOf(n) === c.v.length - 1))) && last !== null ? num(last) : ''] }
     if (direct) r -= Math.min(Math.max(...cols.map((c) => w(endLabel(c).join(' '), fs, 700))) + 18, (R - L) * 0.35)
     if (slope && !thumb) l += Math.max(0, ...cols.map((c) => (c.v[0] === null ? 0 : w(num(c.v[0]))))) + 14
     if (colsType && showNumbers() && !isStacked(s.type)) T += fs + 6
@@ -1164,7 +1169,7 @@ export function render(input: Spec, o: Options = {}): string {
       const ok = (p: (typeof pts)[number]) => p.y1 !== null
       for (const p of pts) if (p.y1 !== null && p.val !== null) spots.set(spotKey(cats[p.k], c.name), [pos(p.k), v(p.y1)])
       const own = s.series[c.name] ?? {}
-      const lw = thumb ? 1.5 : (own.width ?? mk.line) + (strong(c.name) ? 0.75 : 0)
+      const lw = thumb ? 1.5 : (own.width ?? (behind(c.name) ? Math.max(1, mk.line * 0.45) : mk.line)) + (strong(c.name) ? 0.75 : 0)
       let g = ''
       if (s.type.startsWith('area')) {
         const a = area<(typeof pts)[number]>().defined(ok).curve(curve).x((p) => pos(p.k)).y0((p) => v(p.y0)).y1((p) => v(p.y1!))
@@ -1211,7 +1216,7 @@ export function render(input: Spec, o: Options = {}): string {
         if (live) g += `<circle cx="${pos(q.k)}" cy="${v(q.y1)}" r="9" fill="transparent"${tipAttr(`${whenOf(q.k)}\n${c.name}: ${num(q.val)}`)}${isPlain(s) ? ` data-c="${esc(c.color)}"` : ''}/>`
       }
       const lastPt = pts.findLast(ok)
-      if (lastPt) ends.push({ c, x: pos(lastPt.k), y: stacked ? (v(lastPt.y0) + v(lastPt.y1!)) / 2 : v(lastPt.y1!) })
+      if (lastPt && !(behind(c.name) && cols.length > 2)) ends.push({ c, x: pos(lastPt.k), y: stacked ? (v(lastPt.y0) + v(lastPt.y1!)) / 2 : v(lastPt.y1!) })
       ;(slot >= 0 ? out : strong(c.name) ? front : strokes).push(part('series:' + c.name, g))
     }
     // Lower layers last, so an empty layer above does not hide their edge.

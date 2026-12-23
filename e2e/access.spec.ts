@@ -37,6 +37,9 @@ for (const look of ['light', 'dark'] as const) test(`every screen passes the acc
   await page.keyboard.press('Escape')
   await page.getByRole('button', { name: /^All \d+ charts/ }).click()
   await clean(page, 'library')
+  await page.getByRole('button', { name: 'Examples' }).click()
+  await expect(page.getByRole('dialog', { name: 'Examples' })).toBeVisible()
+  await clean(page, 'examples')
 })
 
 test('a new column is ready to be named', async ({ editor, page }) => {

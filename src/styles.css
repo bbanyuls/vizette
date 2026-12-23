@@ -470,3 +470,6 @@ textarea.field { resize: vertical; display: block; }
 .dialog.replace { max-height: calc(100vh - 32px); overflow: auto; }
 .dialog.replace .data { min-height: min(320px, calc(100vh - 340px)); }
 .feed-changes { display: grid; gap: 6px; padding: 12px; border: 1px solid var(--line); border-radius: 8px; overflow-wrap: anywhere; max-height: 160px; overflow: auto; font-variant-numeric: tabular-nums; }
+
+/* Examples */
+.shelf h3 { font-size: 18px; line-height: 24px; font-weight: 500; margin: 0 0 2px; }

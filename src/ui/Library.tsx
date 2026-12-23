@@ -39,7 +39,7 @@ function morph(from: Element | null | undefined, to: () => Element | null | unde
 interface Drag { id: string; shelf: string; before: string | null }
 
 /** Every chart, on shelves, at a size where it can be read. */
-export function Library({ onClose, onNew }: { onClose: () => void; onNew: (shelf: string) => void }) {
+export function Library({ onClose, onNew, onExamples }: { onClose: () => void; onNew: (shelf: string) => void; onExamples: () => void }) {
   const { charts, current } = useStore()
   const [{ empty, size }, setKept] = useState(kept)
   const [query, setQuery] = useState('')
@@ -83,6 +83,7 @@ export function Library({ onClose, onNew }: { onClose: () => void; onNew: (shelf
                 if (e.key === 'Escape' && query) { e.stopPropagation(); setQuery('') }
               }} />
             <Segment label="Chart size" value={size} options={[{ value: 'large', label: 'Large' }, { value: 'small', label: 'Small' }]} onChange={(v) => setKept((k) => ({ ...k, size: v as Kept['size'] }))} />
+            <button className="btn" onClick={onExamples}>Examples</button>
             <button className="btn" onClick={() => { setQuery(''); addShelf() }}>New shelf</button>
             <button className="btn primary" onClick={() => onNew(charts.find((c) => c.id === current)!.shelf)}>New chart</button>
             <Dialog.Close className="icon" aria-label="Close"><X /></Dialog.Close>

@@ -13,7 +13,7 @@ export function draft(table: string[][], type: ChartType = mapOfWords(table) ?? 
   // A column that says something else about every place does not sort them.
   if (type === 'locator-map') spec.marks.tint = wordColumns(spec).find((x) => x.distinct.length <= 8 && x.distinct.length < x.values.length)?.name ?? ''
   else if (type !== 'route-map' && isMap(type) && !readTable(table, mark).series.length) spec.marks.tint = wordColumns(spec)[0]?.name ?? ''
-  if (type === 'locator-map') spec.map.globe = 'right'
+  if (type === 'locator-map') spec.map.globe = 'left'
   // A column of totals on top of its own parts would count everything twice.
   const total = isStacked(type) ? totalColumn(readTable(table, mark)) : null
   if (total) spec.series = { [total]: { hidden: true } }
