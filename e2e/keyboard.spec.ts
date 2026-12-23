@@ -67,10 +67,11 @@ test('a note is written, then moved with the arrow keys', async ({ editor, page 
   await editor.openPart('Notes')
   await page.getByRole('button', { name: 'Add a note' }).click()
   await page.keyboard.type('New lanes')
-  await editor.expectChart({ notes: [{ text: 'New lanes', x: 0.4 }] })
+  await editor.expectChart({ notes: [{ text: 'New lanes' }] })
+  const { x } = (await editor.saved())!.charts[0].notes[0]
   await page.locator('.paper-svg').focus()
   await page.keyboard.press('Shift+ArrowRight')
-  await editor.expectChart({ notes: [{ x: 0.4 + 10 / 720 }] })
+  await editor.expectChart({ notes: [{ x: expect.closeTo(x + 10 / 720, 6) }] })
 })
 
 test('search puts the best match first', async ({ editor, page }) => {

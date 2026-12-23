@@ -2,8 +2,9 @@ import { Menu } from '@base-ui/react/menu'
 import { ChevronDown, LayoutGrid, Redo2, RefreshCw, Search, Undo2, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { isTable, readFile, typed, type Incoming } from '../import'
-import { facing, MAX_ROWS, nameOf, readPaste, readTable } from '../chart/data'
+import { MAX_ROWS, nameOf, readPaste, readTable } from '../chart/data'
 import { copyPng, saveBackup, saveCsv, savePng, saveSvg } from '../export'
+import { facing, topicOf } from '../chart/long'
 import { draft } from '../chart/draft'
 import { add, isTool, openPart, pick, redo, restore, undo, useChart, useStore } from '../store'
 import { Canvas, removeBand, removeLine, removeNote } from './Canvas'
@@ -62,12 +63,12 @@ export function App() {
     }
     const paste = (e: ClipboardEvent) => {
       if (typing(e.target)) return
-      const text = e.clipboardData?.getData('text/plain') ?? '', { table, total, source } = readPaste(text)
+      const text = e.clipboardData?.getData('text/plain') ?? '', { table, full, total, source } = readPaste(text)
       if (!isTable(table)) return text.trim() ? toast('To paste a chart, copy a table with a column of labels and one of numbers') : undefined
       if (!readTable(table).series.length && !wordsOnMap(table)) return toast('No column of numbers in what you pasted')
-      const { table: ready, turned, by } = facing(table)
-      add({ ...draft(ready, undefined, undefined, total), source })
-      toast(by ? `New chart, with a column for each ${by}` : turned ? 'New chart, with the dates across the top turned to run down' : total > MAX_ROWS ? `New chart from the first ${MAX_ROWS.toLocaleString('en-US')} of ${total.toLocaleString('en-US')} rows` : 'New chart from your clipboard')
+      const seen = facing(full), { turned, by, latest, choice } = seen, ready = seen.table.slice(0, MAX_ROWS + 1)
+      add({ ...draft(ready, undefined, undefined, turned ? seen.table.length - 1 : total), source, description: topicOf(seen) })
+      toast(choice ? `New chart of ${choice.value}, one of ${choice.options.length} in your data. Use New chart to choose another` : latest ? `New chart of ${latest}, the latest in your data` : by ? `New chart, with a column for each ${by}` : turned ? 'New chart, with the dates across the top turned to run down' : total > MAX_ROWS ? `New chart from the first ${MAX_ROWS.toLocaleString('en-US')} of ${total.toLocaleString('en-US')} rows` : 'New chart from your clipboard')
     }
     window.addEventListener('keydown', keys)
     window.addEventListener('paste', paste)

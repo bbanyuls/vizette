@@ -23,7 +23,7 @@ export interface Kit {
   put: (...svg: string[]) => void
   tip: (t: string) => string
   /** Notes where the value of a row is drawn, for notes tied to it. */
-  spot: (row: string, x: number, y: number) => void
+  spot: (row: string, x: number, y: number, col?: string) => void
   /** The whole table, with the columns that are not drawn. */
   all: Data
   /** Words that color the rows, and the one of a row. */
@@ -210,7 +210,9 @@ export function butterfly(k: Kit) {
     const [x, , way] = sides[i]
     k.put(k.part('series:' + c.name, c.v.map((n, r) => {
       if (n === null || n <= 0) return ''
-      const long = v(n), y = T + band * (r + 0.5) - th / 2, q = Math.min(thumb ? 0 : mk.radius, th / 2, long), end = x + way * long
+      const long = v(n)
+      if (!thumb) k.spot(cats[r], x + way * (long + (written ? k.w(k.num(n), fs, 500) + 14 : 0)), T + band * (r + 0.5), c.name)
+      const y = T + band * (r + 0.5) - th / 2, q = Math.min(thumb ? 0 : mk.radius, th / 2, long), end = x + way * long
       return `<path d="M${x},${y}H${end - way * q}Q${end},${y} ${end},${y + q}V${y + th - q}Q${end},${y + th} ${end - way * q},${y + th}H${x}Z" fill="${esc(c.color)}"${k.tip(`${cats[r]}\n${c.name}: ${k.num(n)}`)}/>`
         + (written ? k.text(end + way * 7, y + th / 2 + fs * 0.35, k.num(n), { anchor: way > 0 ? 'start' : 'end', weight: 500, fill: st.text }) : '')
     }).join('')))

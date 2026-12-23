@@ -21,11 +21,13 @@ function apart(names: string[]): string[] {
 }
 
 /** Whether a column shortens its numbers, such as 800k. Only then is 3.2m a million and not a length. */
-const shortens = (cells: string[]) => cells.some((c) => /\d\s*(k|K|M|mn|mln|bn|B|tn)\s*$/.test(c.trim()))
+export const shortens = (cells: string[]) => cells.some((c) => /\d\s*(k|K|M|mn|mln|bn|B|tn)\s*$/.test(c.trim()))
+/** Marks that published tables put on a number, such as 19.9*, 9.3 (e), 12.1 p or 4.5¹. They point to a note and are not part of it. */
+const MARKED = /(\d%?)\s*(?:[*†‡§#¹²³⁴-⁹ᵃ-ᵛ]+|[([](?:[a-z]{1,2}|\d{1,2})[)\]]|\s(?:[bepru]|ep|bp|eu|be))\s*$/i
 /** A cell taken apart: digits, a power of ten, and the unit around it. Null when it is not a number. */
 function parts(raw: string, short = false): Parts | null {
   const money = /[€$£¥]/.exec(raw)?.[0] ?? ''
-  let c = raw.replace(/[\s\u00a0\u202f€$£¥'’]/g, '').replace('−', '-')
+  let c = raw.replace(MARKED, '$1').replace(/[\s\u00a0\u202f€$£¥'’]/g, '').replace('−', '-')
   // Accounting tables write negatives in brackets.
   if (/^\([\d.,]+%?\)$/.test(c)) c = '-' + c.slice(1, -1)
   const m = /^([-+]?[\d.,]*\d[\d.,]*?)(?:e([-+]?\d+))?(%|[a-zµ°²³/]{0,8})$/i.exec(c)
@@ -56,8 +58,8 @@ export function decimalMark(cells: string[]): Mark {
 
 /** A number such as 1.234 that could be read either way, when nothing in the table settles it. */
 export function unclear(table: string[][]): string | null {
-  const cells = table.slice(1).flatMap((r) => r.slice(1)).filter((c) => /[.,]/.test(parts(c)?.digits ?? ''))
-  return cells.length > 0 && cells.every((c) => /^[-+]?[1-9]\d{0,2}\.\d{3}$/.test(parts(c)!.digits)) ? cells[0].trim() : null
+  const every = table.slice(1).flatMap((r) => r.slice(1)), cells = every.filter((c) => /[.,]/.test(parts(c)?.digits ?? ''))
+  return cells.length > 0 && decimalMark(every) === '.' && cells.every((c) => /^[-+]?[1-9]\d{0,2}\.\d{3}$/.test(parts(c)!.digits)) ? cells[0].trim() : null
 }
 
 export function toNumber(raw: string, mark: Mark, short = false): number | null {
@@ -112,7 +114,7 @@ export const nameOf = (s: { title: string; table: string[][]; mark: Mark | 'auto
 }
 
 /** Empty, or one of the usual ways to write "no value". */
-export const isBlank = (c: string) => /^([-–—.…]*|n\/?a|null|nan|none|#n\/a)$/i.test(c.trim())
+export const isBlank = (c: string) => /^([-–—.…:]*|n\/?a|null|nan|none|#n\/a)$/i.test(c.trim())
 
 /** Cells that look like they should count but cannot be read, such as "about 12". */
 export function unread(s: { table: string[][]; mark: Mark | 'auto' }): string[] {
@@ -121,8 +123,18 @@ export function unread(s: { table: string[][]; mark: Mark | 'auto' }): string[] 
   return rows.flatMap((r) => cols.map((c) => r[c] ?? '')).filter((c) => !isBlank(c) && toNumber(c, mark) === null)
 }
 
+/** A column that is mostly written in numbers, but in a way that cannot be read, such as 10–20. The chart leaves it out. */
+export function skipped(s: { table: string[][]; mark: Mark | 'auto' }): { name: string; cell: string } | null {
+  for (const { name, col } of wordColumns(s)) {
+    const cells = s.table.slice(1).map((r) => (r[col] ?? '').trim()).filter((c) => !isBlank(c)), mark = s.mark === 'auto' ? '.' : s.mark
+    if (cells.filter((c) => /^[^\p{L}\d]*\d/u.test(c) || toNumber(c, mark) !== null).length <= cells.length / 2 || isTime([...new Set(cells), cells[0]])) continue
+    return { name, cell: cells.find((c) => toNumber(c, mark) === null) ?? cells[0] }
+  }
+  return null
+}
+
 export function parseText(text: string): string[][] {
-  const { data } = Papa.parse<string[]>(text.replace(/^\ufeff/, '').trim(), {
+  const { data } = Papa.parse<string[]>(text.replace(/^\ufeff?[^\S\t]*/, '').trimEnd(), {
     delimiter: text.includes('\t') ? '\t' : '', skipEmptyLines: 'greedy',
   })
   return square(data)
@@ -135,10 +147,13 @@ export const inOrder = (cats: string[]) => isTime(cats) || isWeek(cats) || cats.
 export const MAX_ROWS = 2000
 
 /** Pasted or imported text as a table with a header row, no longer than a chart can use. */
-export function readPaste(text: string): { table: string[][]; total: number; named: boolean; source: string } {
+export function readPaste(text: string): { table: string[][]; total: number; named: boolean; source: string; full: string[][] } {
   const rows = parseText(text)
   // Published tables often end with where they come from. That is not a row of data.
   let source = ''
+  // Eurostat explains its signs below the table.
+  const signs = rows.findIndex((r) => /^special values?:?$/i.test(r[0].trim()))
+  if (signs > 1) rows.splice(signs)
   while (rows.length > 2 && rows.at(-1)!.length > 1 && rows.at(-1)!.slice(1).every((c) => !c.trim()) && /^(source|sources|fuente|quelle|fonte|note|notes|nota|notas)\s*[:.]/i.test(rows.at(-1)![0].trim())) {
     const said = /^(?:source|sources|fuente|quelle|fonte)\s*[:.]\s*(.+)/i.exec(rows.pop()![0].trim())
     if (said) source = said[1]
@@ -146,14 +161,33 @@ export function readPaste(text: string): { table: string[][]; total: number; nam
   // Skip titles and empty rows above the table: only their first cell is filled.
   const lone = (row: string[]) => row.slice(1).every((c) => !c.trim())
   const top = rows[0]?.length > 1 ? rows.findIndex((row) => !lone(row)) : 0
-  const all = square(rows.slice(Math.max(0, top)))
+  const all = oneHeading(square(rows.slice(Math.max(0, top))))
+  // The World Bank heads its years as 2020 [YR2020].
+  if (all[0]) all[0] = all[0].map((c) => c.replace(/^(\d{4}) \[YR\1\]$/, '$1'))
   const mark = decimalMark(all.flatMap((r) => r.slice(1)))
   const head = (all[0] ?? []).slice(1)
   const year = (c: string) => /^(1\d|20|21)\d\d$/.test(c.trim())
   // Numbers over numbers are data, not names. Years are the exception: they often head columns.
   const unnamed = head.length > 0 && head.every((c) => toNumber(c, mark) !== null && !/[a-z]/i.test(c)) && !head.every(year)
   const table = unnamed ? [['', ...head.map((_, i) => (head.length === 1 ? 'Value' : `Series ${i + 1}`))], ...all] : all
-  return { table: table.slice(0, MAX_ROWS + 1), total: Math.max(0, table.length - 1), named: unnamed, source }
+  return { table: table.slice(0, MAX_ROWS + 1), total: Math.max(0, table.length - 1), named: unnamed, source, full: table }
+}
+
+/** Some tables have two rows of headings: a unit under each name, or names that span several columns. Charts have room for one. */
+function oneHeading(rows: string[][]): string[][] {
+  // Eurostat says under its years that the rows are places.
+  if (rows.length > 3 && /^(geo|time)\b.*\((labels|codes)\)$/i.test(rows[1][0].trim()) && rows[1].slice(1).every((c) => !c.trim())) rows = [rows[0], ...rows.slice(2)]
+  const [first, second, third] = rows, said = (r: string[]) => r.slice(1).filter((c) => c.trim())
+  if (!third || said(second).length < Math.max(1, second.length / 2) || (first[0].trim() && second[0].trim())) return rows
+  const spans = said(first).length < first.length - 1, year = (c: string) => /^(19|20)\d\d$/.test(c.trim())
+  if (!said(second).every((c) => parts(c) === null || (spans && year(c))) || !said(third).some((c) => parts(c) !== null)) return rows
+  let last = ''
+  return [first.map((c, i) => {
+    if (!i) return c.trim() || second[0]
+    last = c.trim() || last
+    const under = second[i].trim()
+    return !under || !last ? last || under : spans ? `${last}, ${under}` : `${last} (${under})`
+  }), ...rows.slice(2)]
 }
 
 /** The unit every number in the table carries, such as €, % or kg, and whether they come shortened. */
@@ -201,7 +235,9 @@ function moment(label: string, dayFirst: boolean): number | null {
     const day = moment(time[1], dayFirst)
     return day === null ? null : day + ((time[5] ? (+time[2] % 12) + (time[5] === 'pm' ? 12 : 0) : +time[2]) * 3600 + +time[3] * 60 + +(time[4] ?? 0)) * 1000
   }
-  const c = whole
+  // Quarters, months and halves as statistics offices write them: 2023T4, 1T 2023, 2024M03, 2023-S1.
+  const c = whole.replace(/^(\d{4})[\s/-]*t([1-4])$/, '$1-q$2').replace(/^t([1-4])[\s/-]*'?(\d{4}|\d{2})$/, 'q$1 $2').replace(/^([1-4])\s*[ºo°.]?\s*(?:t|q|trim\.?|trimestre|quarter)[\s/-]*'?(\d{4}|\d{2})$/, 'q$1 $2')
+    .replace(/^(\d{4})[\s/-]*m(\d{1,2})$/, '$1-$2').replace(/^(\d{4})[\s/-]*s([12])$/, '$1-h$2').replace(/^(?:s([12])|([12])\s*[ºo°.]?\s*[sh])[\s/-]*'?(\d{4}|\d{2})$/, 'h$1$2 $3')
   const year = (y?: string) => (!y ? NO_YEAR : y.length === 2 ? 2000 + +y - (+y > 60 ? 100 : 0) : +y)
   const at = (y: number, m: number, d = 1) => {
     const t = new Date(Date.UTC(y, m, d))
@@ -230,15 +266,32 @@ function moment(label: string, dayFirst: boolean): number | null {
 /** Years that run into the next, such as 2023/24. */
 const isSeason = (c: string) => { const m = /^(\d{4})\s*[-/–]\s*(\d{2}|\d{4})$/.exec(bare(c).trim()); return !!m && +m[2] % 100 === (+m[1] + 1) % 100 }
 /** Periods with a name of their own. A month or a day in its place would say something else. */
-const ownPeriods = (cats: string[]) => cats.every(isSeason) || cats.some((c) => /(^|[\s\d-])(w|week|wk|kw|semana|sem|fy|h)\.?\s*'?\d/i.test(c) && !/\d:\d/.test(c))
+const ownPeriods = (cats: string[]) => cats.every(isSeason) || cats.some((c) => /(^|[\s\d-])(w|week|wk|kw|semana|sem|fy|h|s)\.?\s*'?\d/i.test(c) && !/\d:\d/.test(c))
 /** Dates that all close a month, as in accounts. */
 export const closesMonths = (ts: number[]) => ts.length > 1 && ts.every((t) => new Date(t + DAY).getUTCDate() === 1)
-function moments(cats: string[]): number[] | null {
-  const seasons = cats.length > 1 && cats.every(isSeason)
-  const dayFirst = !cats.some((c) => +(/^\d{1,2}[-/.](\d{1,2})[-/.]/.exec(c.trim())?.[1] ?? 0) > 12)
+/**
+ * Whether 3/4/2025 is 3 April. A number above 12 settles it. Otherwise it is the order in which the
+ * dates run on, at even steps. `sure` is false when both do.
+ */
+export function dayOrder(cats: string[]): { dayFirst: boolean; sure: boolean } {
+  const found = cats.map((c) => /^(\d{1,2})([-/.])(\d{1,2})[-/.]\d/.exec(bare(c).trim())).filter((m) => m !== null)
+  if (found.some((m) => +m[3] > 12)) return { dayFirst: false, sure: true }
+  if (!found.length || found.some((m) => +m[1] > 12 || m[2] === '.')) return { dayFirst: true, sure: true }
+  const [day, month] = [true, false].map((dayFirst) => {
+    const ts = cats.map((c) => moment(c, dayFirst) ?? 0), gaps = ts.slice(1).map((t, i) => t - ts[i]).filter(Boolean), up = gaps.filter((g) => g > 0).length, sizes = gaps.map(Math.abs)
+    return { turns: Math.min(up, gaps.length - up), uneven: gaps.length ? Math.max(...sizes) / Math.min(...sizes) : 1 }
+  })
+  if (!day.turns !== !month.turns) return { dayFirst: !day.turns, sure: true }
+  const ratio = day.uneven / month.uneven
+  return { dayFirst: !(ratio > 2), sure: found.every((m) => m[1] === m[3]) || ratio > 2 || ratio < 0.5 }
+}
+function moments(cats: string[], by = cats): number[] | null {
+  const seasons = cats.length > 1 && cats.every(isSeason), { dayFirst } = dayOrder(by)
   const out = cats.map((c) => (seasons ? Date.UTC(+c.trim().slice(0, 4), 0) : moment(c, dayFirst)))
   return out.length > 1 && out.every((t) => t !== null) ? out as number[] : null
 }
+/** Dates such as 3/4/2025 written so that they can be read in one way only. */
+export const plainDates = (cats: string[], dayFirst: boolean) => cats.map((c) => { const t = moment(c, dayFirst); return t === null ? c : new Date(t).toISOString().slice(0, 10) })
 /** A date label written another way, or null when it has no date in it. */
 export function writeDates(cats: string[], as: 'year' | 'month' | 'day' | 'full', locale: string): string[] | null {
   const ts = moments(cats)
@@ -272,7 +325,7 @@ const STEPS: [number, number][] = [...[1 / 96, 1 / 24, 1 / 8, 1 / 4, 1 / 2].map(
  */
 export function calendar(cats: string[], ts: number[], as: 'typed' | 'year' | 'month' | 'day' | 'full', locale: string, snap = false): { t: number; text: string; year?: string }[][] {
   if (ownPeriods(cats)) return []
-  const from = Math.min(...ts), to = Math.max(...ts), undated = !writeDates(cats, 'year', locale), quarters = cats.every((c) => /q[1-4]/i.test(c))
+  const from = Math.min(...ts), to = Math.max(...ts), undated = !writeDates(cats, 'year', locale), quarters = cats.every((c) => /^(\d{4}[\s/-]*)?[qt][1-4]\b|^[1-4]\s*[ºo°.]?\s*[qt]/i.test(c.trim())), q = cats.some((c) => /q/i.test(c)) ? 'Q' : 'T'
   const write = (t: number, o: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat(locale === 'en-US' ? 'en-GB' : locale, { ...o, timeZone: 'UTC' }).format(t)
   // Rows a month apart have no days to show, and rows a year apart no months.
   const near = Math.min(...[...ts].sort((a, b) => a - b).slice(1).map((t, i, all) => t - (i ? all[i - 1] : from)))
@@ -299,14 +352,14 @@ export function calendar(cats: string[], ts: number[], as: 'typed' | 'year' | 'm
       }
       if (as !== 'typed') return { t, text: write(t, { ...(as !== 'year' && { month: 'short' }), ...((as === 'day' || as === 'full') && { day: 'numeric' }), ...(as !== 'day' && !undated && { year: 'numeric' }) }) }
       if (m >= 12) return { t, text: String(y) }
-      if (quarters && !d) return { t, text: `Q${Math.floor(new Date(t).getUTCMonth() / 3) + 1}`, ...(fresh && { year: String(y) }) }
+      if (quarters && !d) return { t, text: `${q}${Math.floor(new Date(t).getUTCMonth() / 3) + 1}`, ...(fresh && { year: String(y) }) }
       return { t, text: write(t, { month: 'short', ...(d && { day: 'numeric' }) }), ...(fresh && { year: String(y) }) }
     })
   })
 }
 /** When something typed happened, read the way the labels are. */
 export function momentIn(cats: string[], typed: string): number | null {
-  const all = moments([...cats, typed])
+  const all = moments([...cats, typed], cats)
   return all && isTime(cats) ? all.at(-1)! : null
 }
 /** Whether an event can be placed: on a label, or on a date between the first and the last. */
@@ -347,59 +400,42 @@ export function unlike({ series }: Pick<Data, 'series'>): [string, string] | nul
   return small && sized[0].mid > small.mid * 50 ? [sized[0].name, small.name] : null
 }
 
+/** The one to leave out when two columns cannot share an axis: the one that stands apart from all the others. */
+export function outlier(series: Data['series']): string | null {
+  const pair = unlike({ series })
+  return pair && series.length > 2 ? unlike({ series: series.filter((x) => x.name !== pair[0]) }) ? pair[1] : pair[0] : null
+}
+
 const WEEK = ['monday lunes', 'tuesday martes', 'wednesday miércoles miercoles', 'thursday jueves', 'friday viernes', 'saturday sábado sabado', 'sunday domingo'].map((d) => d.split(' '))
 /** Labels with an order of their own that is not a date, so they are never sorted by size. */
 export const isWeek = (cats: string[]) => cats.length > 2 && cats.every((c) => { const x = bare(c).trim().toLowerCase().replace('.', ''); return x.length > 1 && WEEK.some((d) => d.some((n) => n.startsWith(x))) })
 
-/**
- * Databases write one row for each place and year. Charts want a column for each place, so such a
- * table is spread out. Null when it is not one, or when a pair comes up twice.
- */
-export function spread(table: string[][]): { table: string[][]; by: string } | null {
-  const [head = [], ...all] = table, body = all.filter((r) => r.some((c) => c.trim()))
-  if (head.length < 3 || head.length > 6 || body.length < 4) return null
-  const cells = (col: number) => body.map((r) => (r[col] ?? '').trim()), cols = head.map((_, i) => i), kinds = (list: string[]) => new Set(list).size
-  const time = cols.find((c) => { const all = cells(c), each = [...new Set(all)]; return each.length > 1 && each.length < body.length && isTime(each) })
-  if (time === undefined) return null
-  const mark = decimalMark(cols.filter((c) => c !== time).flatMap(cells)), rest = cols.filter((c) => c !== time), counts = (c: number) => { const list = cells(c), short = shortens(list), said = list.filter((x) => !isBlank(x)); return said.length > 0 && said.every((x) => toNumber(x, mark, short) !== null) }
-  const nums = rest.filter(counts), words = rest.filter((c) => !nums.includes(c)), [key] = words
-  if (nums.length !== 1 || key === undefined || cells(key).some((c) => !c) || kinds(cells(key)) < 2 || kinds(cells(key)) > 30) return null
-  // Codes of the places may stand beside their names, but another grouping would be lost.
-  if (words.some((c) => kinds(body.map((r) => r[key] + '|' + r[c])) !== kinds(cells(key)))) return null
-  const at = new Map(body.map((r) => [(r[time] ?? '').trim() + '|' + (r[key] ?? '').trim(), r[nums[0]] ?? '']))
-  if (at.size < body.length) return null
-  const names = [...new Set(cells(key))], when = [...new Set(cells(time))], ts = timesOf(when), order = when.map((_, i) => i)
-  if (ts) order.sort((a, b) => ts[a] - ts[b])
-  return { table: [[head[time], ...names], ...order.map((i) => [when[i], ...names.map((n) => at.get(when[i] + '|' + n) ?? '')])], by: head[key] || 'name' }
-}
-
-/** Tables often have years across the top. Charts read time down the side, so such a table is turned. */
-export function facing(table: string[][]): { table: string[][]; turned: boolean; by?: string } {
-  const long = spread(table)
-  if (long) return { table: long.table, turned: true, by: long.by }
-  const { cats, series } = readTable(table), names = series.map((x) => x.name)
-  if (series.length < 3 || cats.length > 40 || isTime(cats) || !isTime(names)) return { table, turned: false }
-  // Other columns, such as country codes, hold no numbers and would only be in the way.
-  const down = transpose(table.map((r) => [r[0], ...series.map((x) => r[x.col] ?? '')]))
-  // The heading of the old labels says nothing about the years that stand under it now.
-  return { table: [['', ...down[0].slice(1)], ...down.slice(1)], turned: true }
-}
+export const WHEN = /^(year|date|time|period|month|quarter|week|day|a[ñn]o|fecha|per[ií]odo|mes|trimestre|jahr|ann[ée]e|anno|ano)(\b|_)/i
+/** A column of years, which are written without a comma. */
+export const isYears = (name: string, values: number[]) => WHEN.test(name.trim()) && values.length > 0 && values.every((v) => Number.isInteger(v) && v >= 1000 && v < 3000)
 
 /** Whether most dates follow the one before by a single day. */
 const isDaily = (cats: string[]) => { const t = daysOf(cats); return !!t && t.filter((v, i) => i && Math.abs(v - t[i - 1]) === 1).length > cats.length * 0.6 }
 
+const SEX = /^(men|women|males?|females?|hombres?|mujeres?|varones|hommes?|femmes?|m[äa]nner|frauen|uomini|donne|homens|mulheres)\b/i
 /** Chart types that suit this data, best first. */
 export function suggestTypes(table: string[][]): ChartType[] {
   const { cats, series } = readTable(table)
   const n = series.length, rows = cats.length
   // Shares of separate groups add up to more than a whole, so stacking them says nothing.
-  const apart = readUnit(table).suffix.trim() === '%' && cats.some((_, k) => series.reduce((a, x) => a + (x.values[k] ?? 0), 0) > 101)
+  const crowded = readUnit(table).suffix.trim() === '%' && cats.some((_, k) => series.reduce((a, x) => a + (x.values[k] ?? 0), 0) > 101)
+  // The same years side by side are not parts of anything either.
+  const years = new Set(series.flatMap((x) => /\b(19|20)\d\d\b/.exec(x.name)?.[0] ?? [])).size > 1
+  const whole = n > 2 && rows > 1 && readUnit(table).suffix.trim() === '%' && cats.every((_, k) => { const sum = series.reduce((a, x) => a + (x.values[k] ?? 0), 0); return sum > 97 && sum < 103 })
+  const apart = crowded || years
   const positive = series.every((x) => x.values.every((v) => v === null || v >= 0))
   if (isWeek(cats)) return n === 1 ? ['column', 'line', 'bar'] : ['line', 'column', 'heatmap', 'column-stacked']
   if (isTime(cats)) {
     if (rows === 2) return n > 1 ? ['slope', 'dots', 'column', 'bar'] : ['column', 'bar']
     return n === 1 ? rows > 27 && isDaily(cats) ? ['line', 'calendar', 'column', 'area'] : ['line', 'column', 'area', 'bar'] : positive ? rows > 3 && n > 3 ? ['line', 'bump', 'area-stacked', 'heatmap'] : ['line', 'area-stacked', 'column-stacked', 'column'] : ['line', 'column', 'bar']
   }
+  if (whole) return ['bar-share', 'heatmap', 'bar', 'dots']
+  if (n === 2 && rows > 3 && series.every((x) => SEX.test(x.name)) && cats.filter((c) => /^(\d+\s*([-–]|to|a)\s*\d+|\d+\s*\+|[<>≥]\s*\d+|\d+)\b/.test(c)).length > rows / 2) return ['butterfly', 'bar', 'dots', 'column']
   if (n > 1 && rows > 2 && unlike({ series })) return ['scatter', 'bar', 'column', 'dots']
   // Parts that are all about the same size say nothing as areas.
   const even = n === 1 && Math.max(...series[0].values.map((v) => v ?? 0)) < 2 * Math.min(...series[0].values.filter((v) => v !== null))

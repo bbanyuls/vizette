@@ -2,7 +2,8 @@ import { isUsed } from './words'
 import { baseOf } from './maps'
 import { labelOf, mapState, matchPlaces, positions } from './places'
 import { contrast } from './color'
-import { bare, dataOf, spread, unitOf, wordColumns, inOrder, isTime, daysOf, unclear, unlike, unread } from './data'
+import { spread } from './long'
+import { bare, dataOf, dayOrder, outlier, plainDates, skipped, unitOf, wordColumns, inOrder, isTime, daysOf, unclear, unlike, unread } from './data'
 import { axisEnds, colorOf, drawn, entities, hasTotal, reach, render, totalColumn } from './render'
 import type { Part } from './settings'
 import { isMap, isBar, isFlat, isLine, isParts, isShare, isSingle, isStacked, SIZE, type Spec } from './types'
@@ -23,7 +24,6 @@ export interface Check {
   dismiss?: { label: string; apply: (s: Spec) => Spec }
 }
 
-const NO_ANSWER = /^(don.?t know|no (answer|opinion|response)|not sure|unsure|n\/?a|ns\/?nc|no sabe.*|no contesta)$/i
 const as = (type: Spec['type'], marks: Partial<Spec['marks']> = {}) => (c: Spec): Spec => ({ ...c, type, marks: { ...c.marks, ...marks } })
 
 /** Advice about the finished chart. Empty means nothing stands out. */
@@ -59,6 +59,17 @@ export function runChecks(s: Spec): Check[] {
   if (odd.length)
     out.push({ id: 'unread', part: 'marks', serious: true, text: `“${odd[0].trim()}” ${odd.length > 1 ? `and ${odd.length - 1} more cells are` : 'is'} not a number, so the chart leaves ${odd.length > 1 ? 'them' : 'it'} out.`, go: { label: 'Go to the cell', cell: true } })
 
+  const lostColumn = skipped(s)
+  if (lostColumn)
+    out.push({ id: 'skipped', part: 'marks', serious: true, text: `${lostColumn.name} is left out. “${lostColumn.cell}” is not a number.`, go: { label: 'Open the data', cell: true } })
+
+  const slashed = s.table.slice(1).map((r) => r[0] ?? '').filter((c) => c.trim())
+  if (isTime(slashed) && !dayOrder(slashed).sure) {
+    const { dayFirst } = dayOrder(slashed), example = slashed.find((c) => { const [a, b] = c.split(/[-/]/); return +a !== +b })!, say = (first: boolean) => new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'long', timeZone: 'UTC' }).format(new Date(plainDates([example], first)[0]))
+    const as = (first: boolean) => (c: Spec): Spec => ({ ...c, table: [c.table[0], ...c.table.slice(1).map((r) => [plainDates([r[0]], first)[0], ...r.slice(1)])] })
+    out.push({ id: 'dates', part: 'marks', serious: true, text: `“${example}” is read as ${say(dayFirst)}. Is it ${say(!dayFirst)}?`, fix: { label: `Read as ${say(!dayFirst)}`, apply: as(!dayFirst) }, dismiss: { label: `${say(dayFirst)} is right`, apply: as(dayFirst) } })
+  }
+
   if (isLine(s.type) && d.cats.length === 1)
     out.push({ id: 'single', part: 'marks', serious: true, text: 'One row is a single moment, which a line cannot show.', fix: { label: 'Use columns', apply: as('column') } })
 
@@ -68,8 +79,10 @@ export function runChecks(s: Spec): Check[] {
 
   const both = isBar(s.type) || isLine(s.type) || s.type === 'dots' || s.type === 'butterfly' || (s.type === 'strip' && !s.marks.group) || (s.type === 'heatmap' && !s.marks.each)
   const apart = both && !(s.panels && s.free) && s.values.scale !== 'log' ? unlike(d) : null
+  // The one that stands apart from all the others is the one to leave out.
+  const far = outlier(d.series) ?? apart?.[0] ?? ''
   if (apart)
-    out.push({ id: 'unlike', part: 'marks', serious: isStacked(s.type), text: `${apart[0]} is so much larger than ${apart[1]} that one axis cannot show both.`, ...(s.type === 'heatmap' ? { fix: { label: 'Shade each column on its own', apply: as('heatmap', { each: true }) } } : s.panels ? { fix: { label: 'Give each panel its scale', apply: (c: Spec) => ({ ...c, free: true }) } } : d.cats.length > 2 && !isTime(d.cats) && { fix: { label: 'Use a scatter', apply: as('scatter') } }) })
+    out.push({ id: 'unlike', part: 'marks', serious: isStacked(s.type), text: `${apart[0]} is so much larger than ${apart[1]} that one axis cannot show both.`, ...(s.type === 'heatmap' ? { fix: { label: 'Shade each column on its own', apply: as('heatmap', { each: true }) } } : s.panels ? { fix: { label: 'Give each panel its scale', apply: (c: Spec) => ({ ...c, free: true }) } } : d.cats.length > 2 && !isTime(d.cats) ? { fix: { label: 'Use a scatter', apply: as('scatter') } } : d.series.length > 1 && { fix: { label: `Hide ${far}`, apply: (c: Spec) => ({ ...c, series: { ...c.series, [far]: { ...c.series[far], hidden: true } } }) } }) })
 
   const none = (list: (number | null)[]) => list.some((v) => v !== null && v <= 0)
   if (s.type === 'line' ? s.values.scale === 'log' && none(values)
@@ -142,10 +155,6 @@ export function runChecks(s: Spec): Check[] {
   const kinds = wordColumns(s).find((x) => x.distinct.length > 1 && x.distinct.length <= 8 && x.distinct.length <= d.cats.length / 2)
   if (kinds && !s.marks.group && !s.marks.tint && (s.type === 'scatter' || isMap(s.type) || (s.type === 'strip' && total === 1) || (isFlat(s.type) && !s.panels)))
     out.push({ id: 'kinds', part: 'marks', text: `${kinds.name} sorts the rows into ${kinds.distinct.length} kinds, which the chart does not show.`, fix: s.type === 'scatter' || isMap(s.type) ? { label: `Color by ${kinds.name}`, apply: as(s.type, { tint: kinds.name }) } : { label: `Group by ${kinds.name}`, apply: (c) => ({ ...c, marks: { ...c.marks, group: kinds.name } }) } })
-
-  const noAnswer = isShare(s.type) ? d.series.find((x) => NO_ANSWER.test(x.name) && !s.series[x.name]?.color) : undefined
-  if (noAnswer)
-    out.push({ id: 'answer', part: 'series', text: `“${noAnswer.name}” is not a step on the scale. Grey sets it apart.`, fix: { label: 'Make it grey', apply: (c) => ({ ...c, series: { ...c.series, [noAnswer.name]: { ...c.series[noAnswer.name], color: c.style.muted } } }) } })
 
   if (s.type.startsWith('column') && d.cats.some((c) => c.length > 14) && d.cats.length > 5)
     out.push({ id: 'long', part: 'labels', text: 'These labels are long. They read better beside horizontal bars.', fix: { label: 'Use bars', apply: (c) => ({ ...c, type: c.type.replace('column', 'bar') as Spec['type'] }) } })

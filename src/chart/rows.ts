@@ -1,7 +1,7 @@
 import { scaleLinear } from 'd3-scale'
 import { mix, onColor } from './color'
 import { flag, hasFlag } from './flags'
-import { inOrder, daysOf, unitOf, wordColumns } from './data'
+import { inOrder, daysOf, unitOf, wordColumns, isYears } from './data'
 import { esc, real, rect, rowsIn, scaleKey, shader, stacked, type Kit } from './more'
 
 const middle = (list: number[]) => { const s = [...list].sort((a, b) => a - b), h = s.length >> 1; return s.length % 2 ? s[h] : (s[h - 1] + s[h]) / 2 }
@@ -137,7 +137,7 @@ export function table(k: Kit) {
   const list = [
     make('name', s.table[0][0], 'labels', cats.map(k.say)),
     ...wordColumns(s).map((q) => make('word', q.name, 'labels', cats.map((c) => q.of.get(c) ?? ''))),
-    ...cols.map((c) => { const say = k.writer(real(c.v), unitOf(s, c.name)); return make(s.series[c.name]?.show ?? (cols.length === 1 ? 'bar' : 'number'), c.name, 'series:' + c.name, c.v.map((v) => (v === null ? '–' : say(v))), c.v, c.color) }),
+    ...cols.map((c) => { const say = isYears(c.name, real(c.v)) ? String : k.writer(real(c.v), unitOf(s, c.name)); return make(s.series[c.name]?.show ?? (cols.length === 1 ? 'bar' : 'number'), c.name, 'series:' + c.name, c.v.map((v) => (v === null ? '–' : say(v))), c.v, c.color) }),
     ...(trend ? [make('trend', `${cols[0].name} to ${cols.at(-1)!.name}`, 'marks', [])] : []),
   ]
   const full = () => list.reduce((a, c) => a + c.need, 0) + pad * (list.length - 1)

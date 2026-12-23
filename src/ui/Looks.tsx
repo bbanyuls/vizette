@@ -1,15 +1,22 @@
 import { ImagePlus, Plus, Trash2, X } from 'lucide-react'
 import { useRef, useState } from 'react'
 import { PALETTES, scaled, sheetScale, themeOf, THEMES, wear, type Theme } from '../chart/themes'
-import type { Spec } from '../chart/types'
+import { colorOf, drawn, entities } from '../chart/render'
+import type { Spec, Style } from '../chart/types'
 import { edit, put, useStore } from '../store'
 import { ColorButton } from './controls'
 import { removeTheme, returnTheme, saveTheme, useMine } from './mine'
 import { toast } from './toast'
 
-export const applyTheme = (t: Theme, own = false) => edit((s) => ({
-  ...s, style: own ? scaled(t.style, sheetScale(s)) : wear(s, t.style), series: Object.fromEntries(Object.entries(s.series).map(([k, v]) => [k, { ...v, color: undefined }])),
-}))
+export const applyTheme = (t: Theme, own = false) => edit((s) => dressed(s, own ? scaled(t.style, sheetScale(s)) : wear(s, t.style)))
+/** A chart in another style. Words and marks in a color of the old one take the same place in the new one. */
+export function dressed(s: Spec, style: Style): Spec {
+  const drawnNow = drawn(s), next: Spec = { ...s, style, series: Object.fromEntries(Object.entries(s.series).map(([k, v]) => [k, { ...v, color: undefined }])) }
+  const to = new Map<string, string>([[s.style.text, style.text], [s.style.muted, style.muted], ...s.style.palette.map((c, i): [string, string] => [c, style.palette[i % style.palette.length]])])
+  for (const name of entities(s, drawnNow).names) to.set(colorOf(s, drawnNow, name), colorOf(next, drawnNow, name))
+  const swap = <T extends { color: string }>(list: T[]) => list.map((x) => (to.has(x.color) ? { ...x, color: to.get(x.color)! } : x))
+  return { ...next, words: swap(s.words), notes: swap(s.notes), overlays: swap(s.overlays), fills: swap(s.fills) }
+}
 
 export function Themes({ spec }: { spec: Spec }) {
   const mine = useMine((s) => s.themes)

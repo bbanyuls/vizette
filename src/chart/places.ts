@@ -1,4 +1,4 @@
-import { geoAlbersUsa, geoArea, geoAzimuthalEqualArea, geoCentroid, geoConicConformal, geoDistance, geoEqualEarth, geoIdentity, geoPath, type GeoPermissibleObjects, type GeoProjection } from 'd3-geo'
+import { geoAlbersUsa, geoArea, geoAzimuthalEqualArea, geoCentroid, geoConicConformal, geoContains, geoDistance, geoEqualEarth, geoIdentity, geoPath, type GeoPermissibleObjects, type GeoProjection } from 'd3-geo'
 import type { Feature, Geometry } from 'geojson'
 import { feature } from 'topojson-client'
 import type { GeometryCollection, Topology } from 'topojson-specification'
@@ -82,7 +82,7 @@ const features = (f: File): Features => { if (inApp(f)) return inside(f); void l
 const key = (s: string) => s.normalize('NFD').replace(/(\p{Script=Latin}|\p{Script=Greek})\p{M}+/gu, '$1').toLowerCase().replace(/&/g, 'and').replace(/\bst\b\.?/g, 'saint').replace(/[^\p{L}\p{N}\p{M}]/gu, '')
 /** Names in tables that no language list has, most of them from the World Bank and Our World in Data. */
 const ALSO: Record<string, string[]> = {
-  US: ['USA', 'United States of America', 'America', 'EEUU', 'EE.UU.', 'Estados Unidos de América'], GB: ['UK', 'Britain', 'Great Britain'], CZ: ['Czech Republic', 'República Checa'], TR: ['Turkey', 'Turkiye'], NL: ['Holland', 'The Netherlands', 'Holanda'],
+  GR: ['EL'], US: ['USA', 'United States of America', 'America', 'EEUU', 'EE.UU.', 'Estados Unidos de América'], GB: ['UK', 'Britain', 'Great Britain'], CZ: ['Czech Republic', 'República Checa'], TR: ['Turkey', 'Turkiye'], NL: ['Holland', 'The Netherlands', 'Holanda'],
   CD: ['Democratic Republic of Congo', 'Democratic Republic of the Congo', 'DR Congo', 'DRC', 'Congo, Dem. Rep.', 'Congo (Kinshasa)', 'República Democrática del Congo'], CG: ['Republic of the Congo', 'Republic of Congo', 'Congo', 'Congo, Rep.', 'Congo (Brazzaville)'],
   CI: ['Ivory Coast', "Cote d'Ivoire", 'Costa de Marfil'], MM: ['Burma', 'Myanmar', 'Birmania'], SZ: ['Swaziland', 'Eswatini'], CV: ['Cape Verde', 'Cabo Verde'], MK: ['Macedonia', 'North Macedonia'], RU: ['Russian Federation'], KR: ['Korea', 'South Korea', 'Korea, Rep.', 'Republic of Korea', 'Korea, South'], KP: ['North Korea', 'Korea, Dem. People’s Rep.', 'Korea, North'],
   VN: ['Viet Nam'], SY: ['Syrian Arab Republic'], IR: ['Iran, Islamic Rep.', 'Islamic Republic of Iran'], LA: ['Lao PDR'], EG: ['Egypt, Arab Rep.'], BN: ['Brunei Darussalam'], SK: ['Slovak Republic'], KG: ['Kyrgyz Republic'], VE: ['Venezuela, RB'], YE: ['Yemen, Rep.'], BS: ['Bahamas, The', 'The Bahamas'], GM: ['Gambia, The', 'The Gambia'],
@@ -96,6 +96,8 @@ const SPANISH: Record<string, string[]> = {
   'Santa Cruz de Tenerife': ['Tenerife'], Sevilla: ['Seville'], Navarra: ['Navarre', 'Nafarroa'], 'Araba/Álava': ['Araba-Álava'], Andalucía: ['Andalusia'], 'Principado de Asturias': ['Asturias', 'Asturias, Principado de'], Canarias: ['Islas Canarias', 'Canary Islands'], 'Castilla-La Mancha': ['Castilla La Mancha', 'Castilla - La Mancha', 'Castile-La Mancha'], 'Castilla y León': ['Castile and León', 'Castilla León'],
   'Cataluña/Catalunya': ['Catalonia'], 'Comunitat Valenciana': ['Comunidad Valenciana', 'Valencia', 'Valencian Community', 'C. Valenciana'], 'Comunidad de Madrid': ['Madrid', 'Madrid, Comunidad de'], 'Región de Murcia': ['Murcia', 'Murcia, Región de'], 'Comunidad Foral de Navarra': ['Navarra', 'Navarre', 'Navarra, Comunidad Foral de'], 'País Vasco/Euskadi': ['Basque Country'], 'Ciudad Autónoma de Ceuta': ['Ceuta'], 'Ciudad Autónoma de Melilla': ['Melilla'],
 }
+/** The European codes of the Spanish regions, in the order of the Spanish ones. */
+const NUTS = '61 24 12 53 70 13 41 42 51 52 43 11 30 62 22 21 23 63 64'.split(' ')
 /** "Coruña, A" and "A Coruña" are the same place. */
 const turned = (n: string) => n.replace(/^(.+), (\S{1,3})$/, '$2 $1')
 /** Every known way to write a place, to its position in the file. */
@@ -110,16 +112,19 @@ const names = cache((file: File) => {
   else if (file === 'world') {
     const said = LANGUAGES.map((l) => new Intl.DisplayNames([l], { type: 'region', fallback: 'none' }))
     all.forEach((f, i) => { const { code, code3 } = f.properties; if (code) learn(i, code, code3, ...(ALSO[code] ?? []), ...said.map((d) => d.of(code))) })
-  } else all.forEach((f, i) => learn(i, String(f.id ?? ''), ...(f.properties.ways ?? []), ...(SPANISH[f.properties.name] ?? [])))
+  } else all.forEach((f, i) => learn(i, String(f.id ?? ''), ...(file === 'spain-regions' ? ['ES' + NUTS[+(f.id ?? 0) - 1]] : []), ...(f.properties.ways ?? []), ...(SPANISH[f.properties.name] ?? [])))
   return out
 })
 /** Where a name from a table is in a file. Spanish tables often write the code of the place first, as in "28079 Madrid". */
 function seek(file: File, name: string): number | undefined {
-  const known = names(file), at = known.get(key(name)) ?? (name.includes(',') ? known.get(key(turned(name))) : undefined)
+  const known = names(file), named = (n: string) => known.get(key(n)) ?? (n.includes(',') ? known.get(key(turned(n))) : undefined)
+  // Alicante/Alacant has two names, and either will do.
+  const at = named(name) ?? (name.includes('/') ? name.split('/').filter((n) => /\p{L}/u.test(n)).map(named).find((i) => i !== undefined) : undefined)
+  if (at === undefined && file === 'spain-regions') return named(/^\s*\d{2}[\s.-]+(\D+)$/.exec(name)?.[1] ?? '')
   if (at !== undefined || (file !== 'spain' && file !== 'municipalities')) return at
   // The name after the code has to be a place too, or 12 Jan would be Castellón.
   const [, code, rest] = /^\s*(\d{5}|\d{2})\s*[-–.,:]?\s*(\D*)$/.exec(name) ?? []
-  return code && (!key(rest) || known.has(key(rest)) || known.has(key(turned(rest)))) ? known.get(code) : undefined
+  return code && (!key(rest) || known.has(key(rest)) || known.has(key(turned(rest))) || rest.split('/').some((n) => known.has(key(n)))) ? known.get(code) : undefined
 }
 
 /** The two letters of a country, or nothing when the name is not one. */
@@ -275,6 +280,11 @@ export const viewOf = (base: Known, shape = 1.5, zoom: Focus | null = null) => l
 
 /** Names a map can be zoomed to. Municipalities go by province. */
 export const areasOf = (b: Known): string[] => { const f = fileOf(b); return (f in LANDS ? LANDS[f as Land].names.map((n) => n[0]) : (f === 'municipalities' ? features('spain') : features(f)).map((x) => x.properties.name)).toSorted((a, c) => a.localeCompare(c)) }
+/** The country that holds the positions. Some near a coast may fall just off the coarse land. */
+const homeOf = cache((points: string): number | undefined => {
+  const all = features('world'), list = JSON.parse(points) as Point[], homes = list.map((p) => all.findIndex((f) => geoContains(f, p))).filter((i) => i >= 0)
+  return homes.length >= list.length / 2 && new Set(homes).size === 1 ? homes[0] : undefined
+})
 /** Turns the chosen zoom into places. Without a choice, municipalities show the provinces in the table. */
 export function focusOf(want: string, base: Known, rows: number[], points: Point[] = []): Focus | null {
   if (want === 'all') return null
@@ -284,6 +294,8 @@ export function focusOf(want: string, base: Known, rows: number[], points: Point
     return codes.size && codes.size <= 8 ? { places: all.flatMap((_, i) => (codes.has(in2(i)) ? [i] : [])), named: true, also: rows.filter((i) => !codes.has(in2(i))) } : null
   }
   const at = want ? names(fileOf(base)).get(key(want)) : undefined
+  // Positions in one country need no continent around them.
+  if (!want && points.length > 1 && fileOf(base) === 'world') { const home = homeOf(JSON.stringify(points.slice(0, 40))); if (home !== undefined) return { places: [home], named: true, points } }
   return at === undefined ? null : { places: [at], named: true }
 }
 
