@@ -1,4 +1,4 @@
-import { ArrowLeft, Check, ChevronRight, ClipboardPaste, Copy, Eye, EyeOff, Highlighter, Plus, Search, Trash2, X } from 'lucide-react'
+import { ArrowLeft, Check, ChevronRight, ClipboardPaste, Copy, Eye, EyeOff, Highlighter, LayoutTemplate, Plus, Search, Trash2, X } from 'lucide-react'
 import { Fragment, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { runChecks } from '../chart/checks'
 import { baseOf } from '../chart/maps'
@@ -15,6 +15,7 @@ import { ColorButton, Field, Pick, Segment } from './controls'
 import { Colors, Logo, Themes } from './Looks'
 import { useMine } from './mine'
 import { Words } from './Words'
+import { keepTemplate } from './templates'
 import { toast } from './toast'
 
 export const copyStyle = (s: Spec) => { useStore.setState({ copiedStyle: { style: structuredClone(s.style), size: sheetScale(s) } }); toast('Style copied') }
@@ -235,6 +236,7 @@ function Look({ spec }: { spec: Spec }) {
       <button className="btn" onClick={() => copyStyle(spec)}><Copy />Copy style</button>
       <button className="btn" disabled={!copied} onClick={pasteStyle}><ClipboardPaste />Paste style</button>
     </div>
+    <button className="btn" onClick={() => keepTemplate(spec)}><LayoutTemplate />Save chart as template</button>
     <button className="btn" onClick={() => { styleAll(spec); toast('Style used on every chart, ⌘Z to undo') }}><Check />Use on all charts</button>
   </>
 }

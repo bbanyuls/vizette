@@ -1,5 +1,5 @@
 import { Menu } from '@base-ui/react/menu'
-import { ChevronDown, Redo2, Search, Undo2, X } from 'lucide-react'
+import { ChevronDown, LayoutGrid, Redo2, RefreshCw, Search, Undo2, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { isTable, readFile, typed, type Incoming } from '../import'
 import { facing, MAX_ROWS, nameOf, readPaste, readTable } from '../chart/data'
@@ -14,6 +14,8 @@ import { toggleMode, useMode } from './mode'
 import { Library } from './Library'
 import { NewChart } from './NewChart'
 import { Palette } from './Palette'
+import { MakeSet, ReplaceData } from './Reuse'
+import { addTemplates, useTemplates } from './templates'
 import { Toast, toast } from './toast'
 import { WebDialog } from './WebDialog'
 
@@ -29,6 +31,7 @@ export function App() {
   const here = useStore((s) => s.charts.find((c) => c.id === s.current)!.shelf)
   const start = (on: string | null = null) => { setShelf(on); setMaking(typed('')) }
   const [web, setWeb] = useState(false)
+  const [reuse, setReuse] = useState<'replace' | 'set' | null>(null)
   const [all, setAll] = useState(false)
   const [data, setData] = useState(false)
   // Beside a tall sheet the table goes to the left, so neither has to shrink.
@@ -88,11 +91,13 @@ export function App() {
       <Bar onAll={() => setAll(true)} data={data} onData={() => setData(!data)} onWeb={() => setWeb(true)} onNew={() => start()} onSearch={openSearch} />
       <main className="work" data-tall={tall || undefined}>
         <Canvas onSearch={openSearch} onData={() => setData(true)} />
-        {data && <DataDrawer tall={tall} onClose={() => setData(false)} />}
+        {data && <DataDrawer tall={tall} onClose={() => setData(false)} onReuse={setReuse} />}
       </main>
       <Strip onNew={() => start()} onAll={() => setAll(true)} />
       {all && <Library onClose={() => setAll(false)} onNew={start} />}
-      <Palette open={search} onOpen={setSearch} onNew={() => start()} onWeb={() => setWeb(true)} onData={() => setData(true)} onAll={() => setAll(true)} />
+      <Palette open={search} onOpen={setSearch} onNew={() => start()} onWeb={() => setWeb(true)} onData={() => setData(true)} onAll={() => setAll(true)} onReplace={() => setReuse('replace')} onSet={() => setReuse('set')} />
+      {reuse === 'replace' && <ReplaceData onClose={() => setReuse(null)} />}
+      {reuse === 'set' && <MakeSet onClose={() => setReuse(null)} onMade={() => { setReuse(null); setAll(true) }} />}
       <NewChart data={making} onData={(v) => { setMaking(v); if (!v) setShelf(null) }} shelf={shelf ?? here} onMade={() => setAll(false)} />
       <WebDialog open={web} onOpen={setWeb} />
       <Toast />
@@ -148,8 +153,8 @@ function Brand({ onNew, onAll }: { onNew: () => void; onAll: () => void }) {
   async function read(f?: File) {
     if (!f) return
     let n = { read: 0, added: 0, lost: 0 }, looks = 0
-    try { const raw = JSON.parse(await f.text()); looks = addThemes(raw?.themes); n = restore(raw) } catch { /* reported below */ }
-    toast(n.added ? `${n.added} ${n.added === 1 ? 'chart' : 'charts'} restored${n.lost ? `, ${n.lost} could not be read` : ''}` : looks ? `${looks} ${looks === 1 ? 'theme' : 'themes'} restored` : n.read ? 'Those charts are already here' : 'That file is not a DataHandle backup')
+    try { const raw = JSON.parse(await f.text()); looks = addThemes(raw?.themes) + addTemplates(raw?.templates); n = restore(raw) } catch { /* reported below */ }
+    toast(n.added ? `${n.added} ${n.added === 1 ? 'chart' : 'charts'} restored${n.lost ? `, ${n.lost} could not be read` : ''}` : looks ? `${looks} ${looks === 1 ? 'theme or template' : 'themes and templates'} restored` : n.read ? 'Those charts are already here' : 'That file is not a DataHandle backup')
   }
   return <>
     <input ref={file} type="file" accept=".json" hidden aria-label="Backup file" onChange={(e) => { void read(e.target.files?.[0]); e.target.value = '' }} />
@@ -159,7 +164,7 @@ function Brand({ onNew, onAll }: { onNew: () => void; onAll: () => void }) {
         <Menu.Item className="menu-item" onClick={onNew}>New chart</Menu.Item>
         <Menu.Item className="menu-item" onClick={onAll}>Your charts</Menu.Item>
         <Menu.Separator className="menu-line" />
-        <Menu.Item className="menu-item" onClick={() => saveBackup(useStore.getState().charts, useMine.getState().themes)}>Download a backup</Menu.Item>
+        <Menu.Item className="menu-item" onClick={() => saveBackup(useStore.getState().charts, useMine.getState().themes, useTemplates.getState().list)}>Download a backup</Menu.Item>
         <Menu.Item className="menu-item" onClick={() => file.current?.click()}>Restore a backup</Menu.Item>
         <Menu.Separator className="menu-line" />
         <Menu.Item className="menu-item" onClick={toggleMode}>{mode === 'dark' ? 'Light interface' : 'Dark interface'}</Menu.Item>
@@ -170,7 +175,7 @@ function Brand({ onNew, onAll }: { onNew: () => void; onAll: () => void }) {
 }
 
 /** The table, under a wide sheet or beside a tall one. */
-function DataDrawer({ tall, onClose }: { tall: boolean; onClose: () => void }) {
+function DataDrawer({ tall, onClose, onReuse }: { tall: boolean; onClose: () => void; onReuse: (how: 'replace' | 'set') => void }) {
   const { table, id } = useChart()
   const [height, setHeight] = useState(248)
   function drag(e: React.PointerEvent) {
@@ -187,7 +192,7 @@ function DataDrawer({ tall, onClose }: { tall: boolean; onClose: () => void }) {
       <div className="dock-bar">
         <h2>Data</h2>
         <span>{table.length - 1} {table.length === 2 ? 'row' : 'rows'}, {table[0].length - 1} {table[0].length === 2 ? 'column' : 'columns'}</span>
-        <MarkPicker /><SwapButton />
+        <button className="btn quiet" onClick={() => onReuse('replace')}><RefreshCw />Replace data</button><button className="btn quiet" onClick={() => onReuse('set')}><LayoutGrid />Make a set</button><MarkPicker /><SwapButton />
         <button className="icon" aria-label="Close data" onClick={onClose}><X /></button>
       </div>
       <DataGrid key={id} />

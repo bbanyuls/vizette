@@ -179,6 +179,10 @@ textarea.inline-edit { background: transparent; }
 .dock-bar { display: flex; align-items: center; gap: 8px; height: 44px; padding: 0 12px 0 16px; flex: none; color: var(--t3); }
 .dock-bar .select { width: auto; min-height: 32px; margin-left: auto; gap: 4px; padding: 0 8px; background: none; color: var(--t2); white-space: nowrap; }
 .dock-bar .select:hover { background: var(--hover); color: var(--t1); }
+.work[data-tall] .dock-bar { height: auto; padding: 6px 12px 6px 16px; flex-wrap: wrap; gap: 4px 8px; }
+.work[data-tall] .dock-bar .icon { margin-left: auto; }
+.work[data-tall] .dock-bar .select { order: 1; margin-left: -8px; }
+.work[data-tall] .dock-bar .select ~ .btn { order: 1; }
 .grid { overflow: auto; flex: 1; min-height: 0; border-top: 1px solid var(--line); scrollbar-width: thin; scrollbar-color: var(--raised) transparent; }
 .grid table { border-collapse: separate; border-spacing: 0; }
 .grid th, .grid td { position: relative; border: solid var(--line); border-width: 0 1px 1px 0; padding: 0; font-weight: 400; min-width: 112px; }
@@ -365,6 +369,21 @@ textarea.field { resize: vertical; display: block; }
 .options button { display: grid; gap: 8px; text-align: left; color: var(--t2); }
 .options button > span { display: block; border-radius: 8px; overflow: hidden; box-shadow: 0 0 0 1px var(--line); transition: box-shadow .14s var(--ease); }
 .options svg { display: block; width: 100%; height: auto; }
+.options h3 { grid-column: 1 / -1; padding-top: 8px; color: var(--t2); font-weight: 500; }
+.kept { position: relative; display: grid; }
+.kept > button:first-child > span { aspect-ratio: 400 / 260; display: grid; place-items: center; }
+.kept svg { height: 100%; min-height: 0; }
+.kept .icon { position: absolute; top: 6px; right: 6px; background: var(--panel); opacity: 0; }
+.kept .icon svg { width: 16px; height: 16px; }
+.kept:hover .icon, .kept .icon:focus-visible { opacity: 1; }
+.refit { display: grid; gap: 12px; align-content: start; }
+.refit > span, .set-view > span { display: grid; place-items: center; height: min(372px, calc(100vh - 300px)); border-radius: 8px; overflow: hidden; box-shadow: 0 0 0 1px var(--line); }
+.refit svg, .set-view svg { display: block; width: 100%; height: 100%; min-height: 0; }
+.set { justify-content: start; }
+.set .field { flex: none; }
+.set-view { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; align-content: start; }
+.set-view > span { height: 172px; }
+.set-view > p { grid-column: 1 / -1; min-height: 20px; }
 .options button:hover { color: var(--t1); }
 .options [aria-pressed=true] { color: var(--t1); }
 .options [aria-pressed=true] > span { box-shadow: 0 0 0 2px var(--accent); }

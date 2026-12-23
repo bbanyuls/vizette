@@ -1,14 +1,16 @@
 import { Dialog } from '@base-ui/react/dialog'
 import { Menu } from '@base-ui/react/menu'
-import { ArrowDown, ArrowUp, ChevronRight, Copy, FolderInput, Layers, MoreHorizontal, Plus, Trash2, X } from 'lucide-react'
+import { ArrowDown, ArrowUp, ChevronRight, Copy, Download, FolderInput, Layers, LayoutTemplate, MoreHorizontal, Plus, Trash2, X } from 'lucide-react'
 import { useEffect, useRef, useState, type DragEvent } from 'react'
 import { flushSync } from 'react-dom'
 import { nameOf } from '../chart/data'
 import { TYPES, type Spec } from '../chart/types'
 import { ago, shelvesOf, type Shelf } from '../shelves'
 import { duplicate, nameShelf, open, remove, shelve, shiftShelf, useStore } from '../store'
+import { saveAll } from '../export'
 import { Mini } from './Chart'
 import { Segment } from './controls'
+import { keepTemplate } from './templates'
 import { toast } from './toast'
 
 /** Shelves with nothing on them yet, and how large charts are shown. Neither belongs to a chart. */
@@ -125,6 +127,9 @@ function Row({ shelf: { name, charts }, current, wrap, naming, small, names, pla
   // Coming in, the chart last used is in view.
   useEffect(() => { list.current?.querySelector('[data-on]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' }) }, [])
 
+  async function images() {
+    try { await saveAll(charts, label, (i) => toast(`Making image ${i + 1} of ${charts.length}`)); toast(`${charts.length} ${charts.length === 1 ? 'image' : 'images'} downloaded`) } catch { toast('The images could not be made, try again') }
+  }
   const edited = Math.max(0, ...charts.map((c) => c.edited))
   const over = drag?.shelf === name && drag.id !== drag.before
   /** The chart the pointer is in front of, looking along the row it is on. */
@@ -154,6 +159,7 @@ function Row({ shelf: { name, charts }, current, wrap, naming, small, names, pla
             <Menu.Portal><Menu.Positioner className="layer" sideOffset={4} align="start"><Menu.Popup className="popup menu">
               <Menu.Item className="menu-item" disabled={place < 1} onClick={() => shiftShelf(name, -1)}><ArrowUp />Move up</Menu.Item>
               <Menu.Item className="menu-item" disabled={place < 0 || place === last} onClick={() => shiftShelf(name, 1)}><ArrowDown />Move down</Menu.Item>
+              <Menu.Item className="menu-item" disabled={!charts.length} onClick={() => void images()}><Download />Download as images</Menu.Item>
               {name && <Menu.Item className="menu-item" onClick={onRemove}><Trash2 />Remove shelf</Menu.Item>}
             </Menu.Popup></Menu.Positioner></Menu.Portal>
           </Menu.Root>
@@ -196,6 +202,7 @@ function Card({ spec: c, on, small, names, dragged, before, onDrag, onOpen, onMo
             </Menu.Popup></Menu.Positioner></Menu.Portal>
           </Menu.SubmenuRoot>
           <Menu.Item className="menu-item" onClick={() => duplicate(c.id)}><Copy />Duplicate</Menu.Item>
+          <Menu.Item className="menu-item" onClick={() => keepTemplate(c)}><LayoutTemplate />Save as template</Menu.Item>
           <Menu.Item className="menu-item" disabled={only} onClick={() => { remove(c.id); toast('Chart deleted, ⌘Z to undo') }}><Trash2 />Delete</Menu.Item>
         </Menu.Popup></Menu.Positioner></Menu.Portal>
       </Menu.Root>

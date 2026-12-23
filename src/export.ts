@@ -9,6 +9,7 @@ import Papa from 'papaparse'
 import { toPage } from './chart/page'
 import { render } from './chart/render'
 import type { Theme } from './chart/themes'
+import type { Template } from './ui/templates'
 import type { Spec } from './chart/types'
 
 const FILES: Record<string, string> = {
@@ -47,7 +48,7 @@ export async function toPng(s: Spec, scale = 2, bare = false) {
   } finally { URL.revokeObjectURL(url) }
 }
 
-const fileName = (s: Spec) => (s.title || 'chart').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60) || 'chart'
+const fileName = (s: Pick<Spec, 'title'>) => (s.title || 'chart').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60) || 'chart'
 
 function save(blob: Blob, name: string) {
   const a = document.createElement('a')
@@ -63,5 +64,19 @@ export const toHtml = async (s: Spec) => toPage(s, await fontData(s))
 export const saveHtml = async (s: Spec) => save(new Blob([await toHtml(s)], { type: 'text/html' }), fileName(s) + '.html')
 export const embedCode = (s: Spec, html: string) =>
   `<iframe title="${(s.title || 'Chart').replace(/[&"<>]/g, (c) => `&#${c.charCodeAt(0)};`)}" sandbox="allow-scripts" loading="lazy" style="width:100%;max-width:${s.width}px;height:${s.height}px;border:0" srcdoc="${html.replace(/&/g, '&amp;').replace(/"/g, '&quot;')}"></iframe>`
-export const saveBackup = (charts: Spec[], themes: Theme[]) => save(new Blob([JSON.stringify({ app: 'datahandle', charts, themes })], { type: 'application/json' }), `datahandle-${new Date().toISOString().slice(0, 10)}.json`)
+/** All charts as pictures in one file. */
+export async function saveAll(charts: Spec[], name: string, step: (done: number) => void) {
+  const files: Record<string, Uint8Array> = {}
+  for (const [i, c] of charts.entries()) {
+    step(i)
+    const base = fileName(c)
+    let as = base
+    for (let n = 2; files[as + '.png']; n++) as = `${base}-${n}`
+    files[as + '.png'] = new Uint8Array(await (await toPng(c)).arrayBuffer())
+  }
+  const { zipSync } = await import('fflate')
+  // Pictures are compressed already.
+  save(new Blob([zipSync(files, { level: 0 }) as BlobPart], { type: 'application/zip' }), fileName({ title: name }) + '.zip')
+}
+export const saveBackup = (charts: Spec[], themes: Theme[], templates: Template[]) => save(new Blob([JSON.stringify({ app: 'datahandle', charts, themes, templates })], { type: 'application/json' }), `datahandle-${new Date().toISOString().slice(0, 10)}.json`)
 export const copyPng = (s: Spec) => navigator.clipboard.write([new ClipboardItem({ 'image/png': toPng(s) })])
