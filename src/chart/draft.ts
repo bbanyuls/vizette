@@ -1,4 +1,4 @@
-import { changeOf, decimalMark, inOrder, interval, isAcross, MAX_ROWS, outlier, unitsOf, readTable, readUnit, sampleSize, suggestTypes, transpose, unlike, wordColumns } from './data'
+import { changeOf, decimalMark, inOrder, interval, isAcross, isTime, MAX_ROWS, outlier, unitsOf, readTable, readUnit, sampleSize, suggestTypes, transpose, unlike, wordColumns } from './data'
 import { mapOfWords } from './maps'
 import { baseFrom } from './places'
 import { newSpec } from './themes'
@@ -12,8 +12,8 @@ export function draft(table: string[][], type: ChartType = mapOfWords(table) ?? 
     const at = readTable(table, mark).series.find((x) => x.name === base)!.col, rest = draft(table.map((r) => r.filter((_, i) => i !== at)), type, mark, rows)
     return { ...rest, table, series: { ...rest.series, [base]: { hidden: true } } }
   }
-  // A slope runs from one year to another, so the years stand down the side.
-  if (type === 'slope' && isAcross(table)) { const change = changeOf(readTable(table, mark)); return draft(transpose(change ? table.map((r) => r.filter((_, i) => table[0][i].trim() !== change)) : table), type, mark, rows) }
+  // A slope and a ranking run from one year to another, so the years stand down the side.
+  if ((type === 'slope' || type === 'bump') && isAcross(table)) { const change = changeOf(readTable(table, mark)); return draft(transpose(change ? table.map((r) => r.filter((_, i) => table[0][i].trim() !== change)) : table), type, mark, rows) }
   const spec = newSpec({ table, type, mark, cut: Math.max(0, rows - MAX_ROWS) })
   if ((type === 'bar' || type === 'bar-lollipop') && !inOrder(readTable(table).cats)) spec.marks.sort = 'desc'
   spec.map.base = baseFrom(table[0][0])
@@ -42,8 +42,10 @@ export function draft(table: string[][], type: ChartType = mapOfWords(table) ?? 
     // Of two, both are wanted: a price and how much was sold.
     else if (all.series.length === 2 && unlike(all)) Object.assign(spec, { panels: true, free: true })
   }
+  // Bars of people and bars of children for each woman do not share an axis, or only the first can be seen.
+  else if ((type === 'bar' || type === 'column') && !isTime(all.series.map((x) => x.name)) && unlike(all)) Object.assign(spec, { panels: true, free: true })
   // Dollars and years do not share one scale of shades.
-  if (type === 'heatmap' && unitsOf({ table, mark }, all.series.map((x) => x.name)).length > 1) spec.marks.each = true
+  if (type === 'heatmap' && (unitsOf({ table, mark }, all.series.map((x) => x.name)).length > 1 || (!isTime(all.series.map((x) => x.name)) && unlike(all)))) spec.marks.each = true
   // Every name needs a line of its own.
   if ((isFlat(type) || type === 'heatmap') && all.cats.length * spec.style.textSize * 1.3 > spec.height - 110) spec.height = Math.min(SIZE.height[1], Math.ceil((all.cats.length * spec.style.textSize * 1.6 + 130) / 10) * 10)
   Object.assign(spec.format, readUnit(table))

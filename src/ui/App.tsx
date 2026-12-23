@@ -1,13 +1,15 @@
 import { Menu } from '@base-ui/react/menu'
-import { ArrowUUpLeft, ArrowUUpRight, ArrowsClockwise, CaretDown, ChartLine, ClockCounterClockwise, FrameCorners, MagnifyingGlass, PaintBrushBroad, SlidersHorizontal, SquareSplitHorizontal, SquaresFour, Table, X } from '@phosphor-icons/react'
-import { useEffect, useRef, useState } from 'react'
+import { ArrowUUpLeft, ArrowUUpRight, ArrowsClockwise, CaretDown, ChartLine, ClockCounterClockwise, FrameCorners, MagnifyingGlass, PaintBrushBroad, SlidersHorizontal, SquareSplitHorizontal, SquaresFour, Table, X, Warning } from '@phosphor-icons/react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { canChart, isTable, readFile, typed, type Incoming } from '../import'
 import { credited, markOf, MAX_ROWS, nameOf, readPaste } from '../chart/data'
 import { copyPng, saveBackup, saveCsv, savePng, saveSvg } from '../export'
+import { runChecks } from '../chart/checks'
 import { aboutOf, facing, tally } from '../chart/long'
 import { draft } from '../chart/draft'
 import { add, asOpened, isTool, peek, openPart, pick, redo, restore, undo, useChart, useStore } from '../store'
 import { Canvas, removeBand, removeLine, removeNote } from './Canvas'
+import { useMaps } from './Chart'
 import { Strip } from './Charts'
 import { CalcButton } from './Calculate'
 import { DataGrid, MarkPicker, SwapButton } from './DataGrid'
@@ -150,6 +152,7 @@ const SIGNS = { type: <ChartLine />, theme: <PaintBrushBroad />, size: <FrameCor
 function Bar({ onKeys, onPlaces, onVersions, onNew, onAll, onSearch, onWeb, data, onData }: Actions) {
   const spec = useChart()
   const part = useStore((s) => s.part), past = useStore((s) => s.past.length > 0 || s.aside !== null), future = useStore((s) => s.future.length), failed = useStore((s) => s.saveFailed)
+  const maps = useMaps(), warning = useMemo(() => runChecks(spec).find((c) => c.serious), [spec, maps])
   const run = (fn: () => Promise<unknown>, done?: string) => async () => {
     try { await fn(); if (done) toast(done) } catch { toast('Export failed, try again') }
   }
@@ -174,14 +177,17 @@ function Bar({ onKeys, onPlaces, onVersions, onNew, onAll, onSearch, onWeb, data
         <Menu.Root>
           <Menu.Trigger className="btn primary">Export</Menu.Trigger>
           <Menu.Portal><Menu.Positioner className="layer" sideOffset={8} align="end"><Menu.Popup className="popup menu">
+            {/* What a reader could get wrong is said once more before the chart leaves. */}
+            {warning && <><Menu.Item className="menu-item menu-warning" onClick={() => openPart('checks')}><Warning />{warning.text}</Menu.Item><Menu.Separator className="menu-line" /></>}
             <Menu.Item className="menu-item" onClick={run(() => copyPng(spec), 'Copied as PNG')}>Copy as PNG</Menu.Item>
             <Menu.Item className="menu-item" onClick={run(() => savePng(spec))}>Download PNG</Menu.Item>
-            <Menu.Item className="menu-item" onClick={onPlaces}>Sizes for posts and slides</Menu.Item>
             <Menu.Item className="menu-item" onClick={run(() => savePng(spec, 4))}>Download PNG for print</Menu.Item>
             <Menu.Item className="menu-item" onClick={run(() => savePng(spec, 2, true))}>Download PNG, no background</Menu.Item>
+            <Menu.Separator className="menu-line" />
             <Menu.Item className="menu-item" onClick={run(() => saveSvg(spec))}>Download SVG</Menu.Item>
             <Menu.Item className="menu-item" onClick={run(() => saveCsv(spec))}>Download CSV</Menu.Item>
             <Menu.Separator className="menu-line" />
+            <Menu.Item className="menu-item" onClick={onPlaces}>Sizes for posts and slides</Menu.Item>
             <Menu.Item className="menu-item" onClick={onWeb}>Put on a website</Menu.Item>
           </Menu.Popup></Menu.Positioner></Menu.Portal>
         </Menu.Root>

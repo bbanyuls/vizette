@@ -172,7 +172,7 @@ function Rows({ spec, part, flash }: { spec: Spec; part: Part; flash: string | n
       {x.group && <h3>{x.group}</h3>}
       <div className="setting" data-setting={settingId(x)} data-wide={['area', 'segment'].includes(x.control.kind) || undefined} data-flash={flash === settingId(x) || undefined}>
         {!(x.control.kind === 'area' && x.label === PARTS[part]) && <span>{x.label}</span>}
-        <Field label={x.label} control={x.control} error={errors[settingId(x)]} value={getAt(spec, x.path) || (x.control.kind === 'color' ? spec.style.palette[0] : getAt(spec, x.path))} onChange={(v) => put(x.path, v)} />
+        <Field label={x.label} control={x.control} error={errors[settingId(x)]} value={getAt(spec, x.path) || (x.control.kind === 'color' ? spec.style.palette[0] : getAt(spec, x.path))} onChange={(v) => (part === 'size' ? resize(x.path[0] === 'width' ? Number(v) : spec.width, x.path[0] === 'height' ? Number(v) : spec.height, 'size') : put(x.path, v))} />
       </div>
       {errors[settingId(x)] && <p className="error" role="status">{errors[settingId(x)]}</p>}
     </Fragment>
@@ -245,7 +245,13 @@ function Checks({ spec, onData }: { spec: Spec; onData: () => void }) {
 
 /** Common places a chart ends up. Text and marks grow with the sheet, so it reads the same at each size. */
 export const SIZES: [string, number, number][] = [['Article', 720, 460], ['Slide', 1600, 900], ['Square', 1080, 1080], ['Portrait', 1080, 1350], ['Story', 1080, 1920]]
-export const resize = (width: number, height: number) => edit((s) => sized(s, width, height))
+/** The sheet before its size was changed, and after. Several sizes in a row all start from the first, so a size looks the same however it was reached. */
+let turned: { from: Spec; made: Spec } | null = null
+export const resize = (width: number, height: number, key?: string) => edit((s) => {
+  const from: Spec = turned?.made.style === s.style && turned.made.marks === s.marks ? { ...s, width: turned.from.width, height: turned.from.height, style: turned.from.style, marks: turned.from.marks } : s
+  turned = { from, made: sized(from, width, height) }
+  return turned.made
+}, key)
 function Sizes({ spec, flash }: { spec: Spec; flash: string | null }) {
   return <>
     <div className="sizes" role="group" aria-label="Sheet size">
@@ -489,7 +495,7 @@ function Targets({ spec }: { spec: Spec }) {
       <div className="ref" key={x.id}>
         <input className="field" aria-label={`Name of line ${i + 1}`} value={x.label} placeholder={x.value === 'average' ? 'Average' : 'Target'} onChange={(e) => set(x.id, { label: e.target.value })} />
         {x.value === 'average' ? names.length > 1 ? <Pick label={`What line ${i + 1} is the average of`} value={names.includes(x.of ?? '') ? x.of! : ''} options={[{ value: '', label: 'All' }, ...names.map((n) => ({ value: n, label: n }))]} onChange={(of) => set(x.id, { of })} /> : <span className="hint">Auto</span>
-          : <input className="field" inputMode="decimal" aria-label={`Value of line ${i + 1}`} aria-invalid={(x.value !== '' && typedNumber(x.value) === null) || undefined} value={x.value} placeholder="Value" autoFocus={x.value === ''} onChange={(e) => set(x.id, { value: e.target.value })} />}
+          : <input className="field" inputMode="decimal" aria-label={`Value of line ${i + 1}`} aria-invalid={(x.value !== '' && typedNumber(x.value) === null) || undefined} value={x.value} placeholder="Value" autoFocus={x.id === added} onFocus={(e) => e.target.select()} onChange={(e) => set(x.id, { value: e.target.value })} />}
         <button className="icon" aria-label={`Delete line ${i + 1}`} onClick={() => removeLine(x.id)}><Trash /></button>
       </div>
     ))}
@@ -565,7 +571,15 @@ export function addBand(cats: string[]) {
   edit((s) => ({ ...s, bands: [...s.bands, { id: crypto.randomUUID(), from: at(0.4), to: at(0.6), label: '' }] }))
   openPart('refs')
 }
+/** The target that was just added, whose value is typed next. */
+let added = ''
+/** A new target stands in the middle of the values, where it can be seen and dragged. */
 export function addLine(value: string) {
-  edit((s) => ({ ...s, lines: [...s.lines, { id: crypto.randomUUID(), value, label: '' }] }))
+  edit((s) => {
+    const { series } = drawn(s), all = (s.type === 'scatter' ? series.slice(1, 2) : series).flatMap((x) => x.values).filter((v) => v !== null)
+    const at = value || (all.length ? String(+(all.reduce((a, v) => a + v, 0) / all.length).toPrecision(2)) : '')
+    added = crypto.randomUUID()
+    return { ...s, lines: [...s.lines, { id: added, value: at, label: '' }] }
+  })
   openPart('refs')
 }

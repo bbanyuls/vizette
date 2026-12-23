@@ -247,7 +247,7 @@ const FOOT = /^([([](\p{L}|\d{1,2}|notes?\b[^)\]]*)[)\]]|\.{2,3}|\*+|[⁰¹²³�
 const NUMBERED = /^\d{1,2}[.)]?\s+\p{L}{3,}\s+\p{L}/u
 /** Pasted or imported text as a table with a header row, no longer than a chart can use. */
 /** A mark that sends the reader to a footnote. */
-const SIGN = /^(\*+|[⁰¹²³⁴-⁹]+|[†‡§]+|\((?:\p{L}|\d{1,2})\))\s*\p{L}/u
+const SIGN = /^(\*+|[⁰¹²³⁴-⁹]+|[†‡§]+|\((?:\p{L}|\d{1,2})\)|\[(?:\p{L}|\d{1,2})\])\s*\p{L}/u
 /** Footnotes stand beside the source, which then is not all a source. */
 export const credited = (source: string, foot: string[]) => [source, ...foot].filter(Boolean).reduce((a, b) => (a ? a + (/[.!?]$/.test(a) ? ' ' : '. ') : '') + b, '')
 export const isFootnote = (source: string) => SIGN.test(source)
@@ -566,15 +566,17 @@ export function timesOf(cats: string[]): number[] | null {
 /** The day of each label, counted from 1970, for a calendar. Days may repeat, but without a year their weekday is unknown. */
 export function daysOf(cats: string[]): number[] | null {
   const ts = moments(cats)
+  // Months and years are no days.
+  if (ts && ts.length > 2 && [...ts].sort((a, b) => a - b).every((t, i, l) => !i || t - l[i - 1] >= 28 * 864e5)) return null
   return ts && !ts.some((t) => new Date(t).getUTCFullYear() === NO_YEAR) ? ts.map((t) => Math.floor(t / 864e5)) : null
 }
 
 /** Two columns so far apart in size that one axis cannot show both, such as income and age. */
-export function unlike({ series }: Pick<Data, 'series'>): [string, string] | null {
+export function unlike({ series }: Pick<Data, 'series'>, times = 50): [string, string] | null {
   const mid = (x: Data['series'][number]) => { const v = x.values.filter((n) => n !== null && n !== 0).map((n) => Math.abs(n!)).sort((a, b) => a - b); return v[v.length >> 1] ?? 0 }
   const sized = series.map((x) => ({ name: x.name, mid: mid(x) })).filter((x) => x.mid > 0).sort((a, b) => b.mid - a.mid)
   const small = sized.at(-1)
-  return small && sized[0].mid > small.mid * 50 ? [sized[0].name, small.name] : null
+  return small && sized[0].mid > small.mid * times ? [sized[0].name, small.name] : null
 }
 
 /** The one to leave out when two columns cannot share an axis: the one that stands apart from all the others. */
@@ -589,7 +591,9 @@ export const isWeek = (cats: string[]) => cats.length > 2 && cats.every((c) => {
 
 export const WHEN = /^(year|date|time|period|month|quarter|week|day|a[ñn]o|fecha|per[ií]odo|mes|trimestre|jahr|ann[ée]e|anno|ano)(\b|_)/i
 /** A column of years, which are written without a comma. */
-export const isYears = (name: string, values: number[]) => WHEN.test(name.trim()) && values.length > 0 && values.every((v) => Number.isInteger(v) && v >= 1000 && v < 3000)
+export const isYears = (name: string, values: number[]) => values.length > 0 && ((WHEN.test(name.trim()) && values.every((v) => Number.isInteger(v) && v >= 1000 && v < 3000)) || (LIFE.test(name.trim()) && values.every((v) => Number.isInteger(v) && v >= 1500 && v <= 2100)))
+/** What begins or ends in a year. */
+const LIFE = /^(start(ed)?|end(ed)?|began|begin|finish(ed)?|born|birth|died|death|founded|opened|closed|built|since|until|launched|inicio|fin|nacimiento|muerte|fundaci[oó]n|desde|hasta|beginn|ende|geboren|gestorben|naissance|mort|d[ée]but)\b(?!.*[(%$€£])/i
 
 /** Whether most dates follow the one before by a single day. */
 const isDaily = (cats: string[]) => { const t = daysOf(cats); return !!t && t.filter((v, i) => i && Math.abs(v - t[i - 1]) === 1).length > cats.length * 0.6 }

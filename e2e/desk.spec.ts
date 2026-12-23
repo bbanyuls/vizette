@@ -94,3 +94,33 @@ test('the settings card stays where it is while the sheet changes size', async (
   await editor.tool('Data')
   expect(await place()).toEqual(was)
 })
+
+test('a size looks the same however it was reached', async ({ editor, page }) => {
+  const text = async () => (await editor.saved())?.charts.find((c) => c.width === 1600)?.style.textSize
+  await editor.tool('Size')
+  await editor.panel.getByRole('button', { name: /^Slide/ }).click()
+  await expect.poll(text).toBeGreaterThan(20)
+  const slide = await text()
+  await editor.panel.getByRole('button', { name: /^Article/ }).click()
+  await editor.expectChart({ width: 720 })
+  for (const [side, n] of [['width', '1600'], ['height', '900']]) { await page.getByLabel(`Sheet ${side} in pixels`).fill(n); await page.keyboard.press('Enter') }
+  await editor.expectChart({ width: 1600, height: 900 })
+  expect(await text()).toBe(slide)
+})
+
+test('the tools of a line cover no other line and no name', async ({ editor, page }) => {
+  await editor.newChart('Year\tCentre\tNorth\tSouth\tWest\n' + Array.from({ length: 10 }, (_, i) => [2015 + i, 11 + i, 10 + i * 0.6, 8 + i * 0.5, 6 + i * 0.2].join('\t')).join('\n'))
+  await editor.sheet.locator('[data-part="series:North"] text').click()
+  const tools = page.getByRole('toolbar', { name: 'Tools for what is picked' })
+  await expect(tools).toBeVisible()
+  await expect.poll(async () => { const t = (await tools.boundingBox())!; return page.evaluate((t) => [...document.querySelectorAll('.paper-svg circle[data-tip], .paper-svg [data-part] text')].filter((el) => { const b = el.getBoundingClientRect(), x = b.x + b.width / 2, y = b.y + b.height / 2; return x > t.x && x < t.x + t.width && y > t.y && y < t.y + t.height }).length, t) }).toBe(0)
+})
+
+test('what a chart leaves out is said in the export menu', async ({ editor, page }) => {
+  await editor.newChart('Company\tProfit\nA\t48\nB\t-9\nC\t31\nD\t-4')
+  await editor.tool('Type')
+  await editor.panel.getByRole('button', { name: 'Donut', exact: true }).click()
+  await page.getByRole('button', { name: 'Export' }).click()
+  await page.getByRole('menuitem', { name: '2 rows are below zero and left out' }).click()
+  await expect(editor.panel).toContainText('Use columns')
+})

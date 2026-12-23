@@ -368,6 +368,8 @@ function one(k: Kit, look: Look) {
     for (const under of [0, Infinity]) for (const far of [1.8, 2.8, 4, 5.5]) for (const turn of [-60, -120, 60, 120, -90, 90, -20, 20, 160, 200]) {
       const a = (turn * Math.PI) / 180, ex = x + Math.cos(a) * fs * far, ey = y + Math.sin(a) * fs * far, sx = ex + (Math.cos(a) >= 0 ? 3 : -3 - ww), box = [sx, ey - hh / 2, sx + ww, ey + hh / 2]
       if (box[0] < L || box[2] > R || box[1] < T || box[3] > B || !free(box) || crossed(box, x, y) > under) continue
+      // The line may not strike through another name or place.
+      if ([0.25, 0.4, 0.55, 0.7, 0.85, 1].some((t) => { const [px, py] = [x + (ex - x) * t, y + (ey - y) * t]; return Math.hypot(px - x, py - y) > fs * 0.55 && taken.some((q) => px > q[0] - 1 && px < q[2] + 1 && py > q[1] - 1 && py < q[3] + 1) })) continue
       taken.push(box)
       return k.put(k.part('marks', `<path d="M${(x + Math.cos(a) * fs * 0.35).toFixed(1)},${(y + Math.sin(a) * fs * 0.35).toFixed(1)}L${ex.toFixed(1)},${ey.toFixed(1)}" stroke="${esc(st.text)}" stroke-width="1" pointer-events="none"/>` + write(sx, ey, [name], { fill: st.text, halo: true, anchor: 'start' }, bold)))
     }

@@ -2,12 +2,13 @@ import { expect, test } from 'vitest'
 import { examples } from '../examples'
 import { said } from '../picture/shades'
 import { runChecks } from './checks'
-import { credited, markOf, parseText, readPaste, sayCats, suggestTypes } from './data'
+import { credited, daysOf, markOf, parseText, readPaste, sayCats, suggestTypes } from './data'
 import { draft } from './draft'
+import { findings } from './findings'
 import { publicTable, toPage, widest } from './page'
 import { focusOf, loadCities, matchPlaces, thinned, viewOf } from './places'
 import { render } from './render'
-import { PLACES } from './sizes'
+import { placed, PLACES } from './sizes'
 import { newSpec, sized } from './themes'
 import type { Spec } from './types'
 
@@ -137,4 +138,56 @@ test('a published page has the link to its data under the chart, and grows with 
   const page = toPage(newSpec({ table: parseText('A,B\nx,1\ny,2') }), '')
   expect(page.indexOf('<button id="show-data"')).toBeGreaterThan(page.indexOf('id="graphic"'))
   expect(widest(newSpec({ width: 720 }))).toBeGreaterThan(900)
+})
+
+test('small numbers beside very large ones keep the decimals that tell them apart', () => {
+  const s = draft(parseText('Country\tGDP ($)\tPer head\tGrowth\nUS\t27720700000000\t82769\t0.029\nChina\t17794800000000\t12614\t0.052\nIndia\t3567550000000\t2481\t0.082'), 'bar'), svg = render(s)
+  expect(s.panels).toBe(true)
+  for (const said of ['$27.7T', '82.8K', '0.029', '0.052', '0.082']) expect(svg).toContain(`>${said}</text>`)
+  for (const said of ['0.029', '0.052', '0.082']) expect(render({ ...s, type: 'table' })).toContain(`>${said}</text>`)
+})
+
+test('years of birth and death are written without a comma', () => {
+  const s = draft(parseText('Person,Start,End\nAda,1939,1975\nBen,1950,2014\nCleo,1962,1999'), 'dots')
+  expect(render(s)).toContain('>1940</text>')
+  expect(render(s)).not.toMatch(/>1,9\d\d</)
+  expect(findings(s).map((f) => f.text).join()).not.toContain('1,9')
+})
+
+test('an idea about every row needs every row', () => {
+  const said = (rows: string) => findings(draft(parseText(rows), 'dots')).map((f) => f.id)
+  expect(said('Item,2022,2023\nFood,10,12\nRent,20,24\nFun,5,7')).toContain('all')
+  expect(said('Item,2022,2023\nFood,10,12\nRent,20,24\nFun,5,7\nSchool,,9')).not.toContain('all')
+  expect(said('Place,Jobs,Share\nA,1200,34\nB,900,31\nC,700,22')).not.toContain('all')
+})
+
+test('a calendar takes days, not years or months', () => {
+  expect(daysOf(['2019', '2020', '2021'])).toBeNull()
+  expect(daysOf(['2024-01', '2024-02', '2024-03'])).toBeNull()
+  expect(daysOf(['2024-01-01', '2024-01-08', '2024-01-15'])).toHaveLength(3)
+})
+
+test('the name of a target stands where no line passes behind it', () => {
+  const s = newSpec({ type: 'line', table: parseText('Year,A,B\n' + Array.from({ length: 10 }, (_, i) => `${2015 + i},${11 + i * 0.9},${10 + i * 0.6}`).join('\n')) })
+  const at = (value: string) => Number(/data-part="ref:t".*?<text x="([\d.]+)"/.exec(render({ ...s, lines: [{ id: 't', value, label: '' }] }, { edit: true }))![1])
+  // At 3 the space under both lines is empty, at 12 both of them start right there.
+  expect(at('3')).toBeLessThan(at('12'))
+})
+
+test('a short picture keeps the name of every row at the size of the other words', () => {
+  const names = ['Housing', 'Food', 'Transport', 'Restaurants', 'Health', 'Clothing', 'Education'], s = draft(parseText('Item,2019,2024\n' + names.map((n, i) => `${n},${9000 - i * 1200},${9800 - i * 1300}`).join('\n')), 'dots')
+  const made = placed({ ...s, title: 'What a household spends in a year' }, 1070, 497, 1.7), svg = render(made)
+  for (const n of names) expect(svg).toMatch(new RegExp(`font-size="${made.style.textSize}"[^>]*>${n}</text>`))
+  expect(made.style.textSize).toBeGreaterThan(sized(s, 1070, 497).style.textSize)
+})
+
+test('routes over an ocean are cut to that ocean', () => {
+  const near: [number, number][] = [[-74, 4.7], [-3.7, 40.4], [12.5, 41.9], [-0.1, 51.5]]
+  expect(focusOf('', 'world', [], near)).toEqual({ places: [], points: near })
+})
+
+test('a footnote in square brackets stays with the name that has its mark', () => {
+  const p = readPaste('Item\t2022\t2023\nFood\t10\t12\nClothing [a]\t4\t5\n[a] Provisional')
+  expect(p.foot).toEqual(['[a] Provisional'])
+  expect(p.table).toHaveLength(3)
 })

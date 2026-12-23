@@ -2,8 +2,7 @@ import { Dialog } from '@base-ui/react/dialog'
 import { Check, X } from '@phosphor-icons/react'
 import { useMemo, useState } from 'react'
 import { nameOf } from '../chart/data'
-import { PLACES } from '../chart/sizes'
-import { sized } from '../chart/themes'
+import { placed, PLACES } from '../chart/sizes'
 import type { Spec } from '../chart/types'
 import { savePictures } from '../export'
 import { Art } from '../picture/Art'
@@ -24,7 +23,7 @@ const keep = (key: string, value: string) => { try { localStorage.setItem(key, v
 export function Destinations({ onClose }: { onClose: () => void }) {
   const spec = useChart(), [on, setOn] = useState(last), [step, setStep] = useState<number | null>(null)
   const colors = useMemo(() => colorsIn(spec), [spec]), [chosen, setChosen] = useState(lastColor), color = chosen < 0 ? undefined : (colors[chosen] ?? colors[0]), painted = color !== undefined
-  const all = useMemo(() => PLACES.map((p) => ({ ...p, spec: sized(spec, p.width, p.height - (p.clear ? p.clear[0] + p.clear[1] : 0), p.by), on: painted ? onPicture(spec, p) : undefined })), [spec, painted])
+  const all = useMemo(() => PLACES.map((p) => ({ ...p, spec: placed(spec, p.width, p.height - (p.clear ? p.clear[0] + p.clear[1] : 0), p.by), on: painted ? onPicture(spec, p) : undefined })), [spec, painted])
   const some = all.filter((p) => on.includes(p.name))
   const pick = (name: string) => {
     const next = on.includes(name) ? on.filter((n) => n !== name) : [...on, name]
@@ -38,7 +37,7 @@ export function Destinations({ onClose }: { onClose: () => void }) {
     setStep(null)
   }
   const open = () => {
-    addAll(some.map((p): Spec => ({ ...structuredClone(sized(spec, p.width, p.height, p.by)), id: crypto.randomUUID() })))
+    addAll(some.map((p): Spec => ({ ...structuredClone(placed(spec, p.width, p.height, p.by)), id: crypto.randomUUID() })))
     onClose()
     toast(some.length === 1 ? 'Added as a chart' : `Added as ${some.length} charts`)
   }

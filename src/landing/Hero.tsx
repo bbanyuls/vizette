@@ -10,7 +10,7 @@ import { samples } from '../samples'
 import { openWith } from '../start'
 import { Art, useLines } from '../picture/Art'
 import { changed, front } from './changed'
-import { shades } from '../picture/shades'
+import { said, shades } from '../picture/shades'
 import { Sheet } from './Sheet'
 
 const KINDS: [ChartType, string, Icon][] = [['line', 'Lines', ChartLine], ['column', 'Columns', ChartBar], ['column-stacked', 'Stacked', StackSimple], ['bump', 'Ranking', Shuffle], ['slope', 'Slope', LineSegment], ['heatmap', 'Heatmap', GridNine], ['table', 'Table', Table]]
@@ -118,7 +118,7 @@ function tools(spec: Spec, part: string, edit: (change: (s: Spec) => Spec) => vo
   if (!colors && !stands) return <><b>{name}</b>{words}</>
   return <>
     <b>{name}</b>
-    {colors && spec.style.palette.slice(0, 6).map((c, i) => <button key={c} className="swatch" aria-label={`Color ${i + 1}`} aria-pressed={shown === c} style={{ '--color': c } as React.CSSProperties} onClick={() => edit((s) => painted(s, c))} />)}
+    {colors && spec.style.palette.slice(0, 6).map((c) => <button key={c} className="swatch" aria-label={`Color ${said(c)}`} aria-pressed={shown === c} style={{ '--color': c } as React.CSSProperties} onClick={() => edit((s) => painted(s, c))} />)}
     {stands && <button className="stand" aria-label="Emphasize" aria-pressed={strong} onClick={() => put(['highlight'], turned)}><Highlighter weight={strong ? 'fill' : 'regular'} /><span>Emphasize</span></button>}
   </>
 }

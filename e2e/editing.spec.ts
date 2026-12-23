@@ -115,7 +115,7 @@ test('a chart that could mislead says so beside the sheet', async ({ editor, pag
   await editor.tool('Type')
   await page.getByRole('button', { name: 'Donut' }).click()
   await page.keyboard.press('Escape')
-  await page.locator('.desk').getByText('Negative values are left out').click()
+  await page.locator('.desk').getByText('below zero and left out').click()
   await editor.panel.getByRole('button', { name: 'Use columns' }).click()
   await editor.expectChart({ type: 'column' })
 })

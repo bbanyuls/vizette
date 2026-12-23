@@ -1,4 +1,4 @@
-import { bare, dataOf, headingUnit, isRate, isTime, sayCats, timesOf, unitOf, unitsOf, unread } from './data'
+import { bare, dataOf, headingUnit, isRate, isTime, isYears, sayCats, timesOf, unitOf, unitsOf, unlike, unread } from './data'
 import { siteOf } from './maps'
 import { published } from './more'
 import { isPosition } from './places'
@@ -46,6 +46,7 @@ export function findings(s: Spec): Finding[] {
   const all = d.series.flatMap((x) => x.values.filter((v): v is number => v !== null))
   if (all.length < 2) return out
   const format = (x: (typeof d.series)[number]) => {
+    if (isYears(x.name, x.values.filter((v) => v !== null))) return String
     if (isShare(s.type)) return formatter({ format: { ...s.format, prefix: '', suffix: '%', compact: false, decimals: '0' } }, [100])
     // The heading may say the unit, as in Inflation (%).
     const said = headingUnit(x.name), sized = /^(\p{Sc})\s?(k|m|mn|bn|tn|million|billion|trillion)$/iu.exec(said), each = unitOf(s, x.name), own = each?.prefix || each?.suffix ? each : (s.format.prefix || s.format.suffix ? null : said === '%' ? { prefix: '', suffix: '%' } : /^\p{Sc}$/u.test(said) ? { prefix: said, suffix: '' } : sized ? { prefix: sized[1], suffix: (sized[2].length > 2 ? '\u00a0' : '') + sized[2] } : null)
@@ -127,7 +128,8 @@ export function findings(s: Spec): Finding[] {
     if (full.length > 1) {
       const up = full.filter((g) => g > 0).length, down = full.filter((g) => g < 0).length, n = full.length
       if (full.filter((g) => Math.abs(g) > widest * (1 - 1e-9)).length === 1) out.push({ id: 'gap', text: `The gap between ${called(a)} and ${called(b)} is widest ${when(wide)}: ${format(a)(a.values[wide]!)} against ${format(b)(b.values[wide]!)}`, at: { row: d.cats[wide], col: b.name }, note: 'The widest gap' })
-      if (n > 2 && (up >= n - 1 || down >= n - 1)) { const [hi, lo, most] = up > down ? [b, a, up] : [a, b, down]; out.push({ id: 'all', text: `${called(hi)} is higher than ${called(lo)} in ${most === n ? 'every row' : 'all rows but one'}` }) }
+      // A row with a gap says nothing, and columns of very different sizes measure different things.
+      if (n > 2 && n === d.cats.length && !unlike(d, 10) && (up >= n - 1 || down >= n - 1)) { const [hi, lo, most] = up > down ? [b, a, up] : [a, b, down]; out.push({ id: 'all', text: `${called(hi)} is higher than ${called(lo)} in ${most === n ? 'every row' : 'all rows but one'}` }) }
     }
     return out
   }

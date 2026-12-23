@@ -12,7 +12,7 @@ test.beforeEach(async ({ page }) => {
 test('a chart changed on the landing page goes on in the editor', async ({ page }) => {
   await page.locator('#hero [data-part="series:North"] text').first().click()
   await expect(page.getByRole('toolbar')).toContainText('North')
-  await page.getByRole('button', { name: 'Color 2' }).click()
+  await page.getByRole('button', { name: 'Color orange' }).click()
   await expect(page.locator('#hero [data-part="series:North"] path').first()).toHaveAttribute('stroke', '#f0703a')
   await page.locator('#hero [data-on] [data-part=title]').click()
   await page.keyboard.press('ControlOrMeta+A')
@@ -127,7 +127,7 @@ test('shares that do not add up are not put on top of each other', async ({ page
 })
 
 test('a changed chart is still there after a look at the editor', async ({ page }) => {
-  await page.locator('#hero li[data-on]').getByRole('button', { name: 'Color 3' }).click()
+  await page.locator('#hero li[data-on]').getByRole('button', { name: 'Color purple' }).click()
   await page.getByRole('button', { name: 'Continue in the editor' }).click()
   await expect(page.locator('.paper')).toContainText('Cycling took off')
   await page.goBack()
@@ -172,7 +172,7 @@ test('only tools that change the picture are offered', async ({ page }) => {
   await expect(tools).toContainText('Harbour')
   await page.getByRole('button', { name: 'Heatmap' }).click()
   await middle.locator('[data-part="series:Centre"]').first().click()
-  await expect(tools.getByRole('button', { name: 'Color 1' })).toHaveCount(0)
+  await expect(tools.getByRole('button', { name: 'Color teal' })).toHaveCount(0)
   await page.getByRole('button', { name: 'Lines' }).click()
   await middle.locator('[data-part=values] text').first().click()
   const before = await middle.locator('.sheet svg').first().innerHTML()
@@ -188,9 +188,9 @@ test('the picture is painted in the color of the line, at the end of the page to
   await expect.poll(ground).toBe('orange')
   await page.locator('#hero li[data-on] [data-part="series:Centre"] text').first().click()
   await expect.poll(ground).toBe('orange')
-  await page.getByRole('button', { name: 'Color 4' }).click()
+  await page.getByRole('button', { name: 'Color yellow' }).click()
   await expect.poll(ground).toBe('yellow')
-  await page.getByRole('button', { name: 'Color 1' }).click()
+  await page.getByRole('button', { name: 'Color teal' }).click()
   await expect.poll(ground).toBe('blue')
   await page.locator('#end').scrollIntoViewIfNeeded()
   await expect.poll(async () => { const [r, , b] = await painted(page, '#end'); return b > r }).toBe(true)
@@ -199,7 +199,7 @@ test('the picture is painted in the color of the line, at the end of the page to
 })
 
 test('the tools can be read on light and dark colors', async ({ page }) => {
-  for (const color of ['Color 1', 'Color 4', 'Color 5']) {
+  for (const color of ['Color teal', 'Color yellow', 'Color pink']) {
     await page.getByRole('button', { name: color }).click()
     const found = await new AxeBuilder({ page }).include('.dock').include('.near').withRules(['color-contrast']).analyze()
     expect(found.violations).toEqual([])

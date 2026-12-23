@@ -11,7 +11,7 @@ import { hasPoints, isLine, SIZE, type Note, type Spec } from '../chart/types'
 import { setAt, partName, type Part } from '../chart/settings'
 import { guided } from '../chart/guides'
 import { asOpened, edit, openPart, pick, put, settle, useChart, useStore, write } from '../store'
-import { Inspector, togglePoint } from './Inspector'
+import { Inspector, resize as sheetTo, togglePoint } from './Inspector'
 import { scrub } from './scrub'
 import { Toolbar, type Spot } from './Toolbar'
 import { WordBar } from './Words'
@@ -81,6 +81,8 @@ export function Canvas({ onData, onSearch }: { onSearch: () => void; onData: () 
   /** One value of the picked series, and the lines a dragged note is held by. */
   const [spot, setSpot] = useState<Spot | null>(null)
   const [guides, setGuides] = useState<{ x?: number; y?: number }>({})
+  /** Something is being dragged, so the tools for it are out of the way. */
+  const [moving, setMoving] = useState(false)
   /** A target on its way to another value. */
   const [pull, setPull] = useState<{ side: 'x' | 'y'; at: number; text: string } | null>(null)
   const maps = useMaps(), warning = useMemo(() => runChecks(own).find((c) => c.serious), [own, maps])
@@ -236,9 +238,9 @@ export function Canvas({ onData, onSearch }: { onSearch: () => void; onData: () 
   }
   function drag(e: React.PointerEvent, move: (dx: number, dy: number, free: boolean) => void, done: () => void) {
     const [x, y] = [e.clientX, e.clientY]
-    const on = (m: PointerEvent) => move((m.clientX - x) / scale, (m.clientY - y) / scale, m.metaKey || m.ctrlKey)
+    const on = (m: PointerEvent) => { if (Math.hypot(m.clientX - x, m.clientY - y) > 2) setMoving(true); move((m.clientX - x) / scale, (m.clientY - y) / scale, m.metaKey || m.ctrlKey) }
     settle()
-    const off = () => { settle(); done(); window.removeEventListener('pointermove', on); window.removeEventListener('pointerup', off); window.removeEventListener('pointercancel', off) }
+    const off = () => { settle(); setMoving(false); done(); window.removeEventListener('pointermove', on); window.removeEventListener('pointerup', off); window.removeEventListener('pointercancel', off) }
     window.addEventListener('pointermove', on)
     window.addEventListener('pointerup', off)
     window.addEventListener('pointercancel', off)
@@ -302,6 +304,22 @@ export function Canvas({ onData, onSearch }: { onSearch: () => void; onData: () 
   const inline = edge && (kind === 'description' || kind === 'source' || (kind === 'title' && !upward))
   const beside: React.CSSProperties = edge ? inline ? { left: Math.min(edge.r + 12, spec.width * scale - 12), top: (edge.t + edge.b) / 2, translate: edge.r + 180 > spec.width * scale ? '-100% -50%' : '0 -50%' } : { left: clamp((edge.l + edge.r) / 2, 120, Math.max(120, spec.width * scale - 120)), top: upward ? edge.t - 12 : edge.b + 12, translate: upward ? '-50% -100%' : '-50% 0' } : {}
 
+  /** The tools for a line stand where the chart is empty, as close to the line as that allows. */
+  useLayoutEffect(() => {
+    const el = area.current!.querySelector<HTMLElement>('.paper > .near')
+    if (!el || !edge || at || kind !== 'series' || !isLine(spec.type) || spec.panels) return
+    const p = paper.current!.getBoundingClientRect(), w = el.offsetWidth, h = el.offsetHeight, wide = spec.width * scale, high = spec.height * scale, gap = 6
+    const words = [...paper.current!.querySelectorAll('[data-part] text')].map((t) => { const r = t.getBoundingClientRect(); return [r.x - p.x, r.y - p.y, r.right - p.x, r.bottom - p.y] })
+    const ways = [...paper.current!.querySelectorAll<SVGPathElement>('[data-part^="series:"] path[fill=none]:not([stroke=transparent])')].flatMap((way) => { const long = way.getTotalLength(), m = way.getScreenCTM()!; return Array.from({ length: Math.ceil((long * scale) / 10) + 1 }, (_, i) => { const q = way.getPointAtLength((i * 10) / scale).matrixTransform(m); return [q.x - p.x, q.y - p.y, q.x - p.x, q.y - p.y] }) })
+    const full = [...words, ...ways], free = (x: number, y: number) => !full.some(([l, t, r, b]) => l < x + w + gap && r > x - gap && t < y + h + gap && b > y - gap)
+    let best: { x: number; y: number; far: number } | null = null
+    for (let y = 8; y + h < high - 8; y += 8) for (let x = 8; x + w < wide - 8; x += 16) {
+      const far = Math.min(...boxes.map((b) => Math.hypot(Math.max(x - b.x - b.w, 0, b.x - x - w), Math.max(y - b.y - b.h, 0, b.y - y - h))))
+      if ((!best || far < best.far) && free(x, y)) best = { x, y, far }
+    }
+    if (best) Object.assign(el.style, { left: `${best.x}px`, top: `${best.y}px`, translate: 'none' })
+  }, [boxes, moving, spot, editing, trial])
+
   return (
     <div className="desk" ref={area} data-grab={grab || undefined} onPointerDownCapture={haul} style={near ? { backgroundPosition: `calc(50% + ${pan.x}px) calc(50% + ${pan.y}px)` } : undefined} onPointerDown={(e) => e.target === e.currentTarget && pick(null)}>
       {room.w > 0 && <div className="paper" style={{ width: spec.width * scale, height: spec.height * scale, translate: `${-shift + (held ? 0 : pan.x)}px ${held ? held.y - above : pan.y}px`, transition: held || near ? 'none' : undefined }}>
@@ -313,7 +331,7 @@ export function Canvas({ onData, onSearch }: { onSearch: () => void; onData: () 
         {pull && <div className="pull" data-side={pull.side} style={{ [pull.side === 'y' ? 'top' : 'left']: pull.at * scale }}><b>{pull.text}</b></div>}
         {guides.y !== undefined && <i className="guide y" style={{ top: guides.y * scale }} />}
         {!editing && !trial && at && <div className="vertex" data-picked style={{ left: at[0] * scale, top: at[1] * scale }} />}
-        {!editing && !trial && picked && edge && guides.x === undefined && guides.y === undefined && !pull && !(CAPTIONS.includes(kind) && !textOf(spec, picked)) && <Toolbar spec={spec} picked={picked} spot={spot} onSpot={setSpot} style={beside} />}
+        {!editing && !trial && picked && edge && !moving && !(CAPTIONS.includes(kind) && !textOf(spec, picked)) && <Toolbar spec={spec} picked={picked} spot={spot} onSpot={setSpot} style={beside} />}
         {!editing && !trial && !at && boxes.map((b, i) => <Mark key={i} box={b} picked />)}
 
         {edBox && <>
@@ -373,16 +391,16 @@ const Mark = ({ box: b, picked }: { box: Box; picked?: boolean }) => b.point
 
 /** Sheet size, written at the edge it measures and editable in place. */
 function Dimension({ side }: { side: 'width' | 'height' }) {
-  const value = useChart()[side]
+  const { width, height } = useChart(), value = side === 'width' ? width : height, set = (n: number) => (side === 'width' ? sheetTo(n, height, 'size') : sheetTo(width, n, 'size'))
   const [draft, setDraft] = useState<string | null>(null)
   const [lo, hi] = SIZE[side]
   function commit() {
     const n = parseInt(draft ?? '')
-    if (Number.isFinite(n)) { put([side], clamp(n, lo, hi)); if (n < lo || n > hi) toast(`Sheet ${side} goes from ${lo} to ${hi}`) }
+    if (Number.isFinite(n)) { set(clamp(n, lo, hi)); if (n < lo || n > hi) toast(`Sheet ${side} goes from ${lo} to ${hi}`) }
     setDraft(null)
   }
   return (
     <input className={`dim ${side}`} aria-label={`Sheet ${side} in pixels`} inputMode="numeric" value={draft ?? value} onFocus={(e) => e.target.select()}
-      onPointerDown={scrub(value, { min: lo, max: hi, step: 1 }, (n) => put([side], n), side === 'height' ? 'y' : 'x')} onChange={(e) => setDraft(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { commit(); e.currentTarget.select() } if (e.key === 'Escape') setDraft(null) }} onBlur={commit} />
+      onPointerDown={scrub(value, { min: lo, max: hi, step: 1 }, set, side === 'height' ? 'y' : 'x')} onChange={(e) => setDraft(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { commit(); e.currentTarget.select() } if (e.key === 'Escape') setDraft(null) }} onBlur={commit} />
   )
 }

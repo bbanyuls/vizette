@@ -1,7 +1,7 @@
 import { scaleLinear, scaleLog } from 'd3-scale'
 import { arc, area, curveLinear, curveMonotoneX, curveStep, line } from 'd3-shape'
 import { mix, onColor } from './color'
-import { bare, calendar, isFootnote, closesMonths, decimalMark, dataOf, isTime, timesOf, wordColumns, momentIn, sayCats, writeDates, toNumber, type Data, unitOf, headingUnit, unlike } from './data'
+import { bare, calendar, isFootnote, closesMonths, decimalMark, dataOf, isTime, timesOf, wordColumns, momentIn, isYears, sayCats, writeDates, toNumber, type Data, unitOf, headingUnit, unlike } from './data'
 import { bump, butterfly, heatmap, histogram, percent, published, treemap, waffle, type Kit } from './more'
 import { isPlain, teller } from './told'
 import { baseOf, geographic, regionColor, emptyColor, hasGaps, marker, markerOf, sidesOf } from './maps'
@@ -65,31 +65,36 @@ function measure(text: string, size: number, weight: number, font: string) {
   return ctx.measureText(text).width
 }
 
-const numbers = (f: Spec['format'], o: Intl.NumberFormatOptions) => {
-  const n = new Intl.NumberFormat(f.locale, { useGrouping: 'always' as never, ...o })
+/** `years` are written without a comma. */
+type Format = Spec['format'] & { years?: boolean }
+const numbers = (f: Format, o: Intl.NumberFormatOptions) => {
+  const n = new Intl.NumberFormat(f.locale, { useGrouping: (f.years ? false : 'always') as never, ...o })
   // What rounds to nothing is not below nothing.
   // Three hundred zeros have no room beside any bar.
   const vast = new Intl.NumberFormat(f.locale, { notation: 'scientific', maximumFractionDigits: 2 })
   return (v: number) => { const t = (Math.abs(v) < 1e18 ? n : vast).format(Math.abs(v)); return (v < 0 && /[1-9١-٩۱-۹]/.test(t) ? '−' : '') + f.prefix + t + f.suffix }
 }
 
-export function formatter({ format: f }: Pick<Spec, 'format'>, values: number[]) {
+export function formatter({ format: f }: { format: Format }, given: number[]) {
+  // Only thousands and more are shortened. What is below them keeps the decimals that tell its values apart.
+  const short = f.compact && f.decimals === 'auto', values = short ? given.filter((v) => Math.abs(v) < 1000) : given
   const top = Math.max(0, ...values.map(Math.abs))
   // Enough decimals for three figures of the largest value, and never fewer than two.
   const cap = top > 0 && top < 1 ? Math.min(12, 2 - Math.floor(Math.log10(top))) : 2
   const found = Math.max(0, ...values.map((v) => (v.toFixed(cap).replace(/\.?0+$/, '').split('.')[1] ?? '').length))
   const auto = f.decimals === 'auto', cents = found === 1 && /[€$£¥]/.test(f.prefix + f.suffix)
-  // Beside millions a decimal is noise.
-  const digits = auto ? (top >= 1e5 ? 0 : cents ? 2 : found) : Number(f.decimals)
-  const usual = numbers(f, f.compact ? { notation: 'compact', maximumFractionDigits: auto ? 1 : digits } : { minimumFractionDigits: digits, maximumFractionDigits: digits })
+  // Beside tens of thousands a decimal is noise.
+  const digits = auto ? (top >= (cents ? 1e5 : 1e4) ? 0 : cents ? 2 : found) : Number(f.decimals)
+  const full = numbers(f, { minimumFractionDigits: digits, maximumFractionDigits: digits }), brief = f.compact ? numbers(f, { notation: 'compact', maximumFractionDigits: auto ? 1 : digits }) : full
+  const usual = (v: number) => (short && Math.abs(v) < 1000 ? full : brief)(v)
   const tiny = numbers(f, { maximumSignificantDigits: 3 })
   // A small value keeps three figures when rounding would change it by more than 3%, unless that rounding was asked for.
-  const off = (v: number) => (f.compact ? (Math.abs(v) < 0.05 ? 1 : 0) : Math.abs(+v.toFixed(Math.min(digits, 20)) - v) / Math.abs(v))
+  const off = (v: number) => (f.compact && Math.abs(v) >= 1000 ? 0 : Math.abs(+v.toFixed(Math.min(digits, 20)) - v) / Math.abs(v))
   return (v: number) => (auto && (v === 0 ? digits > 2 : off(v) > 0.03) ? tiny : usual)(v)
 }
 
 /** Axis numbers take their decimals from the step, so no two ticks read the same and none says another number than where it stands. */
-function tickFormatter(f: Spec['format'], ticks: number[]) {
+function tickFormatter(f: Format, ticks: number[]) {
   const span = Math.max(...ticks) - Math.min(...ticks) || Math.abs(ticks[0]) || 1
   const exact = (k: number) => f.decimals !== 'auto' || ticks.every((v) => { const unit = f.compact ? 10 ** (3 * Math.max(0, Math.floor(Math.log10(Math.abs(v) || 1) / 3))) : 1; return Math.abs(+(v / unit).toFixed(k) * unit - v) <= span * 0.005 })
   for (let k = f.decimals === 'auto' ? 0 : Number(f.decimals); ; k++) {
@@ -419,6 +424,8 @@ export function render(input: Spec, o: Options = {}): string {
   const late: string[] = []
   /** Boxes of words already placed inside the plot: left, right, top, bottom. */
   const taken: number[][] = []
+  /** The lines of the chart as short straight pieces, which names of targets keep clear of. */
+  let strands: number[][] = []
 
   // ---- text helpers
   const w = (t: string, size = fs, weight = 400) => measure(t, size, weight, st.font)
@@ -577,7 +584,7 @@ export function render(input: Spec, o: Options = {}): string {
     v: order.map((i, k) => (x.values[i] === null ? null : isShare(s.type) ? (x.values[i]! / totals[k]) * 100 : x.values[i]!)),
   }))
   const flatVals = cols.flatMap((c) => c.v.filter((v): v is number => v !== null))
-  let format = isShare(s.type) ? { ...s.format, prefix: '', suffix: '%', compact: false, decimals: '0' } : s.format
+  let format: Format = isShare(s.type) ? { ...s.format, prefix: '', suffix: '%', compact: false, decimals: '0' } : cols.length && cols.every((c) => isYears(c.name, c.v.filter((v) => v !== null))) ? { ...s.format, compact: false, years: true } : s.format
   let num = formatter({ format }, flatVals)
   // Drawing order and row limit are settled, so the axis only covers what is drawn.
   // The far side of zero only gets the tens it needs.
@@ -739,7 +746,7 @@ export function render(input: Spec, o: Options = {}): string {
   }
   function whole() { return cols.every((c) => c.v.every((v) => v === null || Number.isInteger(v))) }
   /** As many ticks as were asked for, or fewer when their labels would touch. */
-  function ticksFor(scale: { ticks: (n: number) => number[]; domain: () => number[]; base?: unknown; (v: number): number }, count: number, across: boolean, fmt: Spec['format'] = format, own = true) {
+  function ticksFor(scale: { ticks: (n: number) => number[]; domain: () => number[]; base?: unknown; (v: number): number }, count: number, across: boolean, fmt: Format = format, own = true) {
     const asked = own && !split ? s.values.at.split(/;|,\s+|\s+/).flatMap((x) => (x ? typedNumber(x) ?? [] : [])).filter((n) => n >= scale.domain()[0] && n <= scale.domain()[1]) : []
     if (asked.length) { const ticks = [...new Set(asked)].sort((p, q) => p - q); return { ticks, say: tickFormatter(fmt, ticks) } }
     // A panel with its own scale has to name its baseline, or readers assume the one next to it.
@@ -780,6 +787,11 @@ export function render(input: Spec, o: Options = {}): string {
     return [x.label || (oneOf(x) ? `${oneOf(x)!.name} average` : mean ? (lead.length && lead.length < cols.length ? (lead.length > 1 ? `Average of ${lead.length} emphasized` : `${lead[0].name} average`) : limited(s) && mk.limit < all.cats.length ? `Average of all ${all.cats.length}` : 'Average') : 'Target'), mean && Math.abs(val) >= 0.1 ? formatter(s, [round(val)])(round(val)) : fmt(val)]
   }
 
+  function crosses(x0: number, y0: number, x1: number, y1: number) { return strands.some(([a, b, c, d]) => {
+    // The part of the piece that is within the width of the box.
+    const [p, q] = [Math.max(x0, a), Math.min(x1, c)], at = (x: number) => b + ((d - b) * (x - a)) / (c - a || 1)
+    return p <= q && Math.max(at(p), at(q)) > y0 && Math.min(at(p), at(q)) < y1
+  }) }
   /** Targets and averages, drawn over the marks and named at their start. */
   function dashOf(x: Spec['lines'][number]) { return x.value === 'average' ? '2 3' : '6 4' }
   /** Rows of names needed above the plot, so names of lines that stand close do not meet. */
@@ -818,11 +830,13 @@ export function render(input: Spec, o: Options = {}): string {
       let words = ''
       if (split) words = ''
       else if (across) {
-        // Over the line at its start, or the next place that is free.
-        const spots = [l + 6, r - ww - 6].flatMap((q) => [[q, at - 7], [q, at + fs + 4]]).filter(([, y]) => y > t + fs * 0.5 && y < b)
-        const [q, y] = spots.find(([q, y]) => !taken.some((k) => q + ww > k[0] && q < k[1] && y > k[2] - 2 && y - fs < k[3] + 2)) ?? spots[0] ?? [l + 6, at - 7]
+        // Over the line at its start, or the next place that is free. Lines of the chart may not pass behind the words, where they look like a minus.
+        const from = l + 6, to = Math.max(from, r - ww - 6), spots = [0, 1, 0.5, 0.25, 0.75, 0.125, 0.375, 0.625, 0.875].flatMap((q) => [[from + (to - from) * q, at - 7], [from + (to - from) * q, at + fs + 4]]).filter(([, y]) => y > t + fs * 0.5 && y < b)
+        const free = spots.filter(([q, y]) => !taken.some((k) => q + ww > k[0] && q < k[1] && y > k[2] - 2 && y - fs < k[3] + 2))
+        const [q, y] = free.find(([q, y]) => !crosses(q - 3, y - fs, q + ww, y + fs * 0.25)) ?? free[0] ?? spots[0] ?? [from, at - 7]
         taken.push([q, q + ww, y - fs, y])
-        words = text(q, y, name, { tail: n, fill: st.text, weight: 500, halo: true })
+        const color = shaded.find(({ box: [x0, y0, x1, y1] }) => q + ww / 2 > x0 && q + ww / 2 < x1 && y > y0 && y < y1)?.color ?? st.background
+        words = `<rect x="${(q - 3).toFixed(1)}" y="${(y - fs * 0.9).toFixed(1)}" width="${(ww + 2).toFixed(1)}" height="${(fs * 1.15).toFixed(1)}" fill="${esc(color)}"/>` + text(q, y, name, { tail: n, fill: st.text, weight: 500 })
       } else {
         const last = rows > 1 ? R : R - ahead(i), mid = Math.max(rows > 1 ? L + ww / 2 : edge + ww / 2, Math.min(at, last - ww / 2))
         edge = mid + ww / 2 + 16
@@ -972,7 +986,7 @@ export function render(input: Spec, o: Options = {}): string {
     const units = (c: (typeof cols)[number]): typeof usual => {
       if (!s.free || thumb || isShare(s.type)) return usual
       const said = headingUnit(c.name), u = unitOf(s, c.name), none = !s.format.prefix && !s.format.suffix
-      const own = { ...s.format, ...(none && (u?.prefix || u?.suffix ? { prefix: u.prefix, suffix: u.suffix } : said === '%' ? { suffix: '%' } : /^[€$£¥]$/.test(said) ? { prefix: said } : {})) }
+      const own: Format = { ...s.format, years: isYears(c.name, c.v.filter((v) => v !== null)), ...(none && (u?.prefix || u?.suffix ? { prefix: u.prefix, suffix: u.suffix } : said === '%' ? { suffix: '%' } : /^[€$£¥]$/.test(said) ? { prefix: said } : {})) }
       return { format: own, num: formatter({ format: own }, c.v.filter((v) => v !== null)) }
     }
     const kinds = every.map((c) => headingUnit(c.name) || (unitOf(s, c.name)?.prefix ?? '') + (unitOf(s, c.name)?.suffix ?? '').trim()), several = new Set(kinds).size > 1
@@ -1060,16 +1074,19 @@ export function render(input: Spec, o: Options = {}): string {
     // Names above the bars start at the baseline, so the line leaves room for them.
     if (s.labels.line && !thumb && isBar(s.type) && dom[0] <= 0)
       for (const [y1, y2] of above ? cats.map((_, k) => [place(k) + head, place(k) + band]) : said ? cats.map((_, k) => [place(k), place(k) + band]) : [[T, b]]) out.push(rule(v(0), y1, v(0), y2, mix(st.muted, st.background, 0.4)))
-    const every = Math.ceil((fs * 1.15) / band)
+    // Names get smaller before any of them is left out.
+    const small = Math.max(Math.min(fs, 8), Math.min(fs, band / 1.15)), every = Math.ceil((small * 1.14) / band)
     if (lab) out.push(part('labels', hit(L, T, lab, b - T) + cats.map((c, k) => {
       if (k % every) return ''
       const lines = fitted(sayCat(c), lab - 10 - mast, Math.max(1, Math.min(3, Math.floor(band / (fs * 1.1)))))
       const right = s.labels.edge === 'right', y = place(k) + band / 2
-      return (mast ? flag(c, right ? L + lab - 10 - fs * 1.4 : L, y - fs * 0.47, fs * 1.4, st.muted) : '') + lines.map((t, i) => text(right ? L + lab - 10 - mast : L + mast, place(k) + band / 2 + fs * 0.35 + (i - (lines.length - 1) / 2) * fs * 1.1, t, { fill: st.text, weight: strong(c) ? 700 : 400, anchor: s.labels.edge === 'right' ? 'end' : 'start' })).join('')
+      return (mast ? flag(c, right ? L + lab - 10 - fs * 1.4 : L, y - fs * 0.47, fs * 1.4, st.muted) : '') + lines.map((t, i) => text(right ? L + lab - 10 - mast : L + mast, place(k) + band / 2 + small * 0.35 + (i - (lines.length - 1) / 2) * fs * 1.1, t, { size: small, fill: st.text, weight: strong(c) ? 700 : 400, anchor: s.labels.edge === 'right' ? 'end' : 'start' })).join('')
     }).join('')))
     if (above) out.push(part('labels', cats.map((c, k) => (mast ? flag(c, L, place(k) + head * 0.85 - fs * 0.82, fs * 1.4, st.muted) : '') + text(L + mast, place(k) + head * 0.85, clip(sayCat(c), R - L - mast), { fill: st.text, weight: strong(c) ? 700 : 500 })).join('')))
     if (isBar(s.type)) { bars(v, dom, band, place, true, head); return refs(line, [l, T, r, b], false, averaged()) }
 
+    // Two dots that stand one above the other need the height of both.
+    const pairs = cats.some((_, k) => { const at = cols.flatMap((c) => (c.v[k] === null ? [] : [v(c.v[k]!)])).sort((a, b) => a - b); return at.some((x, i) => i > 0 && x - at[i - 1] < Math.min(mk.dot, band * 0.42) * 1.2) })
     cats.forEach((cat, k) => {
       const y = place(k) + band / 2
       const xs = cols.flatMap((c) => (c.v[k] === null ? [] : [v(c.v[k]!)]))
@@ -1077,7 +1094,7 @@ export function render(input: Spec, o: Options = {}): string {
       for (const c of cols) if (c.v[k] !== null) spots.set(spotKey(cat, c.name), [v(c.v[k]!), y])
       if (gapRoom && cols[0].v[k] !== null && cols.at(-1)!.v[k] !== null && k % every === 0) out.push(text(R, y + fs * 0.35, gapOf(k), { anchor: 'end', fill: st.text, weight: 700 }))
       // Many rows get smaller dots, so none covers the row next to it.
-      const dot = thumb ? 2 : Math.max(1, Math.min(mk.dot, band * 0.42)), ring = thumb ? 0.5 : Math.min(2, dot * 0.3)
+      const dot = thumb ? 2 : Math.max(1, Math.min(mk.dot, band * (pairs && !mk.arrow ? 0.27 : 0.42))), ring = thumb ? 0.5 : Math.min(2, dot * 0.3)
       const ends = mk.arrow && cols.length > 1 ? [cols[0].v[k], cols.at(-1)!.v[k]] : [null, null]
       if (ends[0] !== null && ends[1] !== null) {
         const [a, z] = [v(ends[0]), v(ends[1])], way = Math.sign(z - a), size = thumb ? 2 : Math.min(band * 0.3, 5 + mk.dot * 0.5), c = esc(cols.at(-1)!.color), tail = Math.min(size, Math.abs(z - a))
@@ -1335,6 +1352,7 @@ export function render(input: Spec, o: Options = {}): string {
     }
     // Lower layers last, so an empty layer above does not hide their edge.
     out.push(...strokes, ...front, ...edges.reverse())
+    strands = stacked ? [] : cols.flatMap((c) => { const pts = c.v.flatMap((n, k) => (n === null ? [] : [[pos(k), v(n)]])); return pts.slice(1).map((p, i) => [...pts[i], ...p]) })
     refs(line0, [l, T, r, b], true, averaged())
     /** A dot on a line with its value, over or under it. */
     const tagged = (c: (typeof cols)[number], k: number, over: boolean, own = '') => {

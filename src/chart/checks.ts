@@ -160,9 +160,9 @@ export function runChecks(s: Spec): Check[] {
   if (adrift)
     out.push({ id: 'adrift', part: 'notes', serious: true, text: `The note “${adrift.text.slice(0, 40)}” points at ${adrift.on!.row}, which the chart does not show. The note is hidden.`, fix: { label: 'Remove the note', apply: (c) => ({ ...c, notes: c.notes.filter((n) => n.id !== adrift.id) }) }, dismiss: { label: 'Show it without a tie', apply: (c) => ({ ...c, notes: c.notes.map((n) => (n.id === adrift.id ? { ...n, on: null } : n)) }) } })
 
-  const slices = isParts(s.type)
+  const slices = isParts(s.type), under = slices ? d.cats.filter((_, i) => (d.series[0].values[i] ?? 0) < 0).map(bare) : []
   if (slices || s.type === 'butterfly' ? (slices ? d.series[0].values : values).some((v) => (v ?? 0) < 0) : isShare(s.type) && values.some((v) => (v ?? 0) < 0))
-    out.push({ id: 'negative', part: 'marks', serious: true, text: slices || s.type === 'butterfly' ? 'Negative values are left out, this chart cannot show them.' : 'Negative values do not add up in a parts-of-a-whole chart.', fix: { label: 'Use columns', apply: as('column') } })
+    out.push({ id: 'negative', part: 'marks', serious: true, text: slices ? `${under.length > 1 ? `${under.length} rows are` : `${under[0]} is`} below zero and left out, so the rest looks like the whole.` : s.type === 'butterfly' ? 'Negative values are left out, this chart cannot show them.' : 'Negative values do not add up in a parts-of-a-whole chart.', fix: { label: 'Use columns', apply: as('column') } })
 
   const turns = s.type === 'area-stacked' ? d.series.find((x) => x.values.some((v) => (v ?? 0) > 0) && x.values.some((v) => (v ?? 0) < 0)) : undefined
   if (turns)
@@ -192,7 +192,7 @@ export function runChecks(s: Spec): Check[] {
 
   if (s.type === 'calendar') {
     const when = daysOf(d.cats), days = when && new Set(when).size
-    if (!when) out.push({ id: 'dates', part: 'marks', serious: true, text: 'A calendar needs a date with its year in every row, such as 2025-03-09.', fix: { label: 'Use columns', apply: as('column') } })
+    if (!when) out.push({ id: 'dates', part: 'marks', serious: true, text: 'A calendar needs a day with its year in every row, such as 2025-03-09.', fix: { label: 'Use columns', apply: as('column') } })
     else if (days! < when.length) out.push({ id: 'twice', part: 'marks', serious: true, text: `${when.length - days!} ${when.length - days! > 1 ? 'rows share' : 'row shares'} a day with another row. Only the last one of each day is shown.`, fix: { label: 'Use lines', apply: as('line') } })
     else if (days! * 5 < Math.max(...when) - Math.min(...when)) out.push({ id: 'sparse', part: 'marks', serious: true, text: 'Most days have no number. A calendar suits numbers for every day.', fix: { label: 'Use lines', apply: as('line') } })
   }

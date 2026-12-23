@@ -437,8 +437,8 @@ export function focusOf(want: string, base: Known, rows: number[], points: Point
   const at = want ? names(fileOf(base)).get(key(want)) : undefined
   // Positions in one country need no continent around them.
   if (!want && points.length > 1 && fileOf(base) === 'world') { const home = homeOf(JSON.stringify(points.slice(0, 40))); if (home !== undefined) return { places: [home], named: true, points } }
-  // Places that lie within an ocean's width of each other do not need the whole world.
-  if (!want && points.length > 1 && base === 'world') { const mid = centerOf(points); if (Math.abs(mid[1]) < 60 && points.every((p) => geoDistance(p, mid) < 0.65)) return { places: [], points } }
+  // Places that lie within an ocean and its two shores of each other do not need the whole world.
+  if (!want && points.length > 1 && base === 'world') { const mid = centerOf(points); if (Math.abs(mid[1]) < 60 && points.every((p) => geoDistance(p, mid) < 1)) return { places: [], points } }
   if (!want && base in LOOK && (points.length > 1 || rows.length > 2)) return { places: rows, ...(points.length && { points }), part: true }
   return at === undefined ? null : { places: [at], named: true }
 }
