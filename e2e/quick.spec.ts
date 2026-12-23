@@ -107,3 +107,15 @@ test('where lines cross, the picked line keeps its own points', async ({ editor,
     await page.keyboard.press('Escape')
   }
 })
+
+test('an empty title is typed where it will stand', async ({ editor, page }) => {
+  await editor.newChart('City\tRent\nMadrid\t1200\nSoria\t500')
+  const field = page.getByLabel('Edit title')
+  await field.waitFor()
+  await page.waitForTimeout(300)
+  const before = (await field.boundingBox())!
+  await field.fill('Rents')
+  await page.keyboard.press('Enter')
+  const after = (await editor.sheet.locator('[data-part="title"] text').first().boundingBox())!
+  expect(Math.abs(before.y + before.height / 2 - (after.y + after.height / 2))).toBeLessThan(8)
+})

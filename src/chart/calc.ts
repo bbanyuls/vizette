@@ -73,6 +73,8 @@ export function addCalc(s: Spec, c: Calc, alone: boolean): Spec {
   const next = calculated({ ...s, calcs: [...s.calcs, { ...c, name }] })
   if (!alone || !canStandAlone(s)) return next
   const others = dataOf(next).series.map((x) => x.name).filter((x) => x !== name), unit = readUnit(next.table.map((r) => [r[0], r.at(-1)!]))
-  return { ...next, format: { ...s.format, prefix: unit.prefix, suffix: unit.suffix, compact: false }, map: isMap(s.type) ? { ...s.map, value: name } : s.map, values: hasAxis(s.type) && !isMap(s.type) ? { ...s.values, title: s.values.title || name } : s.values, series: { ...next.series, ...Object.fromEntries(others.map((x) => [x, { ...next.series[x], hidden: true }])), [name]: {} } }
+  // Alone it is no part of a stack any more, and a share of itself is always 100%.
+  const type = s.type.replace(/^area-stacked$/, 'line').replace(/-(stacked|share)$/, '') as Spec['type']
+  return { ...next, type, format: { ...s.format, prefix: unit.prefix, suffix: unit.suffix, compact: false }, map: isMap(s.type) ? { ...s.map, value: name } : s.map, values: hasAxis(s.type) && !isMap(s.type) ? { ...s.values, title: s.values.title || name } : s.values, series: { ...next.series, ...Object.fromEntries(others.map((x) => [x, { ...next.series[x], hidden: true }])), [name]: {} } }
 }
 export const emptyIn = (s: Spec, name: string) => { const x = dataOf(s).series.find((q) => q.name === name); return !x || x.values.every((v) => v === null) || s.table.slice(1).every((r) => isBlank(r[x.col] ?? '')) }

@@ -53,7 +53,7 @@ export function runChecks(s: Spec): Check[] {
 
   const vague = s.mark === 'auto' ? unclear(s.table) : null
   if (vague)
-    out.push({ id: 'mark', part: 'marks', serious: true, text: `${vague} is read as a decimal. Is it ${vague.replace('.', ',')}, in thousands?`, fix: { label: 'Read as thousands', apply: (c) => ({ ...c, mark: ',', format: { ...c.format, locale: 'es-ES' } }) }, dismiss: { label: 'Decimal is right', apply: (c) => ({ ...c, mark: '.' }) } })
+    out.push({ id: 'mark', part: 'marks', serious: true, text: `${vague} is read as a decimal. Is it ${vague.includes(',') ? vague.replace(',', '.') : vague.replace('.', ',')}, in thousands?`, fix: { label: 'Read as thousands', apply: (c) => ({ ...c, mark: vague.includes(',') ? '.' : ',', format: { ...c.format, locale: vague.includes(',') ? 'en-US' : 'es-ES' } }) }, dismiss: { label: 'Decimal is right', apply: (c) => ({ ...c, mark: vague.includes(',') ? ',' : '.' }) } })
 
   if (s.cut > 0) {
     const n = (v: number) => v.toLocaleString('en-US'), kept = s.table.length - 1
@@ -84,7 +84,7 @@ export function runChecks(s: Spec): Check[] {
 
   const spots = { made: null as ReturnType<typeof spotsOf> | null }, places = () => (spots.made ??= spotsOf(s))
   const both = isBar(s.type) || isLine(s.type) || s.type === 'dots' || s.type === 'butterfly' || (s.type === 'strip' && !s.marks.group) || (s.type === 'heatmap' && !s.marks.each)
-  const apart = both && !(s.panels && s.free) && s.values.scale !== 'log' ? unlike(d) : null
+  const apart = both && !(s.panels && s.free && canSplit(s.type)) && s.values.scale !== 'log' ? unlike(d) : null
   // The one that stands apart from all the others is the one to leave out.
   const far = outlier(d.series) ?? apart?.[0] ?? ''
   if (apart)
@@ -116,7 +116,7 @@ export function runChecks(s: Spec): Check[] {
     out.push({ id: 'twice', part: 'marks', serious: true, text: 'Some labels come up more than once, so the line jumps between them.', ...(long && { fix: { label: `Draw a line for each ${long.by}`, apply: (c: Spec) => ({ ...c, table: long.table }) } }) })
 
   // Lengths, weights and prices cannot share an axis.
-  const units = isMap(s.type) || isSingle(s.type) || s.type === 'scatter' || s.type === 'table' || (s.panels && s.free) || (s.type === 'heatmap' && s.marks.each) ? [] : unitsOf(s, d.series.filter(x => x.col > 0).map((x) => x.name))
+  const units = isMap(s.type) || isSingle(s.type) || s.type === 'scatter' || s.type === 'table' || (s.panels && s.free && canSplit(s.type)) || (s.type === 'heatmap' && s.marks.each) ? [] : unitsOf(s, d.series.filter(x => x.col > 0).map((x) => x.name))
   if (units.length > 1)
     out.push({ id: 'units', part: 'marks', serious: true, text: `${units[0].name} is in ${units[0].unit} and ${units[1].name} in ${units[1].unit}, so one axis cannot compare them.`, fix: canSplit(s.type) && !isStacked(s.type) ? { label: 'Give each panel its scale', apply: (c) => ({ ...c, panels: true, free: true }) } : s.type === 'heatmap' ? { label: 'Shade each column on its own', apply: as('heatmap', { each: true }) } : isStacked(s.type) ? { label: 'Use panels', apply: (c) => ({ ...c, type: s.type.startsWith('bar') ? 'bar' : s.type.startsWith('area') ? 'line' : 'column', panels: true, free: true }) } : { label: 'Use a table', apply: as('table') } })
   const low = isStacked(s.type) ? interval(d) : null
@@ -138,7 +138,7 @@ export function runChecks(s: Spec): Check[] {
     out.push({ id: 'turns', part: 'marks', serious: true, text: `${turns.name} goes above and below zero, so its layer is wrong between the dates.`, fix: { label: 'Use stacked columns', apply: as('column-stacked') } })
 
   if ((isStacked(s.type) && values.includes(null)) || (slices && d.series[0].values.includes(null)))
-    out.push({ id: 'missing', part: 'marks', serious: true, text: 'Some values are missing, so the total looks smaller than it is.' })
+    out.push({ id: 'missing', part: 'marks', serious: true, text: isShare(s.type) ? 'Some values are missing, so the shares of the others look larger than they are.' : 'Some values are missing, so the total looks smaller than it is.' })
 
   const total = dataOf(s).series.length
   if (isSingle(s.type) && !isMap(s.type) && total > 1)

@@ -331,19 +331,34 @@ function one(k: Kit, look: Look) {
   const small = fs * 0.92, wideOf = (list: string[]) => Math.max(...list.map((t) => k.w(t, small, 600))), tallOf = (list: string[]) => list.length * small * 1.15
   const write = (x: number, y: number, body: string[], look: { fill: string; halo?: boolean; anchor: string }, bold: boolean) => `<g pointer-events="none">${body.map((t, j) => k.text(x, y + small * 0.35 + (j - (body.length - 1) / 2) * small * 1.15, t, { ...look, size: small, weight: bold || (body.length > 1 && j === 0) ? 700 : 500 })).join('')}</g>`
   const put = (i: number, x: number, y: number, body: string[], look: { fill: string; halo?: boolean; anchor: string }) => k.put(k.part('series:' + cats[i], write(x, y, body, look, lit(i))))
+  const away2 = (b: number[], [x, y]: readonly [number, number]) => Math.max(b[0] - x, 0, x - b[2]) ** 2 + Math.max(b[1] - y, 0, y - b[3]) ** 2
   /** Puts words beside a mark, on the side with room. What is emphasized is always named. */
-  const beside = ([x, y]: readonly [number, number], r: number, body: string[], must: boolean, draw: (x: number, y: number, anchor: string) => void) => {
+  const beside = ([x, y]: readonly [number, number], r: number, body: string[], must: boolean, draw: (x: number, y: number, anchor: string) => void, others: readonly (readonly [number, number])[] = []) => {
     const ww = wideOf(body), hh = tallOf(body), away = r + 4, slant = r * 0.7 + 3
     const all = [[x + away, y, 0], [x - away - ww, y, 0], [x - ww / 2, y - r - 3 - hh / 2, 1], [x - ww / 2, y + r + 3 + hh / 2, 1], [x + slant, y - slant - hh / 3, 0], [x + slant, y + slant + hh / 3, 0], [x - slant - ww, y - slant - hh / 3, 0], [x - slant - ww, y + slant + hh / 3, 0]].map(([a, m, c]) => ({ a, m, c, box: [a, m - hh / 2, a + ww, m + hh / 2] }))
-    const spot = all.find((z) => z.box[0] >= L && z.box[2] <= R && z.box[1] >= T && z.box[3] <= B && free(z.box)) ?? (must ? all[0] : null)
-    if (!spot) return
+    const spot = all.find((z) => z.box[0] >= L && z.box[2] <= R && z.box[1] >= T && z.box[3] <= B && free(z.box) && others.every((o) => away2(z.box, o) > away2(z.box, [x, y]) + 9)) ?? (must ? all[0] : null)
+    if (!spot) return false
     taken.push(spot.box)
     draw(spot.c ? spot.a + ww / 2 : spot.a, spot.m, spot.c ? 'middle' : 'start')
+    return true
+  }
+  /** A name with no room beside its dot stands further off, with a line that leads to it. */
+  const led = ([x, y]: readonly [number, number], name: string, bold: boolean) => {
+    const ww = wideOf([name]), hh = tallOf([name])
+    for (const far of [1.8, 2.8, 4, 5.5]) for (const turn of [-60, -120, 60, 120, -90, 90, -20, 20, 160, 200]) {
+      const a = (turn * Math.PI) / 180, ex = x + Math.cos(a) * fs * far, ey = y + Math.sin(a) * fs * far, sx = ex + (Math.cos(a) >= 0 ? 3 : -3 - ww), box = [sx, ey - hh / 2, sx + ww, ey + hh / 2]
+      if (box[0] < L || box[2] > R || box[1] < T || box[3] > B || !free(box)) continue
+      taken.push(box)
+      return k.put(k.part('marks', `<path d="M${(x + Math.cos(a) * fs * 0.35).toFixed(1)},${(y + Math.sin(a) * fs * 0.35).toFixed(1)}L${ex.toFixed(1)},${ey.toFixed(1)}" stroke="${esc(st.text)}" stroke-width="1" pointer-events="none"/>` + write(sx, ey, [name], { fill: st.text, halo: true, anchor: 'start' }, bold)))
+    }
   }
   if (route) {
     const names = [...nodes], number = wants === 'numbers' || wants === 'both'
     for (const [, q] of names) taken.push([q.x - fs * 0.35, q.y - fs * 0.35, q.x + fs * 0.35, q.y + fs * 0.35])
-    if (wants === 'names' || wants === 'both' || names.some(([, q]) => q.lit)) for (const [name, q] of names.sort((a, b) => +b[1].lit - +a[1].lit || b[1].v - a[1].v)) if (wants === 'names' || wants === 'both' || q.lit) beside([q.x, q.y], fs * 0.3, [name], q.lit, (x, y, anchor) => k.put(k.part('marks', write(x, y, [name], { fill: st.text, halo: true, anchor }, q.lit))))
+    if (wants === 'names' || wants === 'both' || names.some(([, q]) => q.lit)) for (const [name, q] of names.sort((a, b) => +b[1].lit - +a[1].lit || b[1].v - a[1].v)) if (wants === 'names' || wants === 'both' || q.lit) {
+      const at = [q.x, q.y] as const
+      if (!beside(at, fs * 0.3, [name], false, (x, y, anchor) => k.put(k.part('marks', write(x, y, [name], { fill: st.text, halo: true, anchor }, q.lit))), names.filter((o) => o[1] !== q).map((o) => [o[1].x, o[1].y] as const))) led(at, name, q.lit)
+    }
     if (number && !plain) for (const q of middles.reverse()) { const v = value(q.i); if (v !== null) beside(q.at, 0, [k.num(v)], lit(q.i), (x, y, anchor) => put(q.i, x, y, [k.num(v)], { fill: st.text, halo: true, anchor })) }
   } else if (bubbles) {
     // Pins stand above their place, so their names go beside the head.
