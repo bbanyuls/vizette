@@ -5,8 +5,9 @@ import { parseText } from '../chart/data'
 import { newSpec } from '../chart/themes'
 import type { Spec } from '../chart/types'
 import { SAMPLE_SOURCE } from '../samples'
-import { Art, colorIn, useLines } from './Art'
-import { shades } from './shades'
+import { Art, useLines } from '../picture/Art'
+import { colorIn } from '../picture/lines'
+import { shades } from '../picture/shades'
 import { Sheet } from './Sheet'
 
 const base = newSpec(), make = (color: number, over: Partial<Spec>) => newSpec({ source: SAMPLE_SOURCE, alt: 'Sample', ...over, style: { ...base.style, palette: [...base.style.palette.slice(color), ...base.style.palette.slice(0, color)] } })

@@ -1,8 +1,8 @@
 import { useSyncExternalStore } from 'react'
-import { Art } from './Art'
+import { Art } from '../picture/Art'
 import { front } from './changed'
-import type { Lines } from './paint'
-import { shades } from './shades'
+import type { Lines } from '../picture/paint'
+import { shades } from '../picture/shades'
 
 /** The picture at the end has the line of the first one, lower, with room for words above it. */
 export function End() {

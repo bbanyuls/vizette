@@ -1,5 +1,5 @@
 import type { Spec } from '../chart/types'
-import type { Lines } from './paint'
+import type { Lines } from '../picture/paint'
 
 function keep<T>(value: T) {
   const heard = new Set<() => void>()

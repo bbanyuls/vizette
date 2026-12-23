@@ -8,8 +8,9 @@ import { totalColumn } from '../chart/render'
 import type { Spec } from '../chart/types'
 import { openWith } from '../start'
 import { useMaps } from '../ui/Chart'
-import { Art, colorIn, linesOf } from './Art'
-import { shades } from './shades'
+import { Art } from '../picture/Art'
+import { colorIn, linesOf } from '../picture/lines'
+import { shades } from '../picture/shades'
 import { Sheet } from './Sheet'
 
 const TABLES = [

@@ -4,8 +4,9 @@ import { onColor } from '../chart/color'
 import { PLACES } from '../chart/sizes'
 import { samples } from '../samples'
 import { changed } from './changed'
-import { Art, colorIn, linesOf } from './Art'
-import { shades } from './shades'
+import { Art } from '../picture/Art'
+import { colorIn, linesOf } from '../picture/lines'
+import { shades } from '../picture/shades'
 import { Sheet } from './Sheet'
 
 const SHOWN = ['Presentation', 'LinkedIn post', 'Instagram post', 'Instagram story'].map((name) => PLACES.find((p) => p.name === name)!)

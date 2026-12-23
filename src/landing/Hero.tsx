@@ -8,9 +8,9 @@ import type { ChartType, Spec } from '../chart/types'
 import { examples } from '../examples'
 import { samples } from '../samples'
 import { openWith } from '../start'
-import { Art, useLines } from './Art'
+import { Art, useLines } from '../picture/Art'
 import { changed, front } from './changed'
-import { shades } from './shades'
+import { shades } from '../picture/shades'
 import { Sheet } from './Sheet'
 
 const KINDS: [ChartType, string, Icon][] = [['line', 'Lines', ChartLine], ['column', 'Columns', ChartBar], ['column-stacked', 'Stacked', StackSimple], ['bump', 'Ranking', Shuffle], ['slope', 'Slope', LineSegment], ['heatmap', 'Heatmap', GridNine], ['table', 'Table', Table]]
