@@ -28,7 +28,7 @@ function apart(names: string[]): string[] {
 /** Whether a column shortens its numbers, such as 800k. Only then is 3.2m a million and not a length. */
 export const shortens = (cells: string[]) => cells.some((c) => /\d\s*(k|K|M|mn|mln|bn|B|tn)\s*$/.test(c.trim()))
 /** Marks that published tables put on a number, such as 19.9*, 9.3 (e), 12.1 p or 4.5¹. They point to a note and are not part of it. */
-const MARKED = /(\d%?)\s*(?:[*†‡§#¹²³⁴-⁹ᵃ-ᵛ]+|[([](?:[a-z]{1,2}|\d{1,2})[)\]]|\s(?:[bepru]|ep|bp|eu|be))\s*$/i
+const MARKED = /(\d%?)\s*(?:[*†‡§#¹²³⁴-⁹ᵃ-ᵛ]+|[([](?:[a-zA-Z]{1,2}|\d{1,2})[)\]]|\s(?:[bepru]|ep|bp|eu|be))\s*$/
 /** The signs of money, such as €, US$ and ₹, and the codes that stand for them, such as CHF. */
 const MONEY = /(?:(?<!\p{L})\p{Lu}{1,2}(?=\p{Sc}))?\p{Sc}|(?<!\p{L})(?:USD|EUR|GBP|CHF|SEK|NOK|DKK|PLN|CZK|HUF|RON|BGN|ISK|TRY|RUB|UAH|JPY|CNY|RMB|KRW|INR|IDR|THB|VND|PHP|MYR|SGD|HKD|TWD|AUD|NZD|CAD|MXN|BRL|ARS|CLP|COP|PEN|UYU|ZAR|EGP|NGN|KES|MAD|ILS|SAR|AED|QAR|Rs\.?|Fr\.)(?!\p{L})/u
 /** A cell taken apart: digits, a power of ten, and the unit around it. Null when it is not a number. */
@@ -38,7 +38,8 @@ function parts(raw: string, short = false): Parts | null {
   // 5'11 is a height in feet and inches, and 34'500 is a Swiss number.
   if (/\d\s*['’′]\s*\d{1,2}(?!\d)/.test(raw)) return null
   const money = MONEY.exec(raw)?.[0] ?? ''
-  let c = raw.replace(MARKED, '$1')
+  // After money a letter is a size, as in $1.2 b, and no note.
+  let c = (money && /[a-z]\s*$/i.test(raw) ? raw : raw.replace(MARKED, '$1'))
     // A share or a margin of error beside the number is said about it, as in 45 (12%) and 34 ± 2.
     .replace(/(\d)\s*\([\d.,]+\s?%\)\s*$/, '$1').replace(/(\d)\s*±\s*[\d.,]+\s*(%?)\s*$/, '$1$2')
     // In Turkey the percent sign comes first.
@@ -51,7 +52,7 @@ function parts(raw: string, short = false): Parts | null {
   const m = /^([-+]?[\d.,]*\d[\d.,]*?)(?:e([-+]?\d+))?(%|[\p{Script=Latin}µ°²³/]{0,9})$/iu.exec(c)
   if (!m || month(m[3].toLowerCase()) >= 0) return null
   const [, digits, e, word] = m
-  const factor = magnitudes.get(word.toLowerCase()) ?? FACTORS[word] ?? ((money || short) && word === 'm' ? 1e6 : money && word === 'T' ? 1e12 : 0)
+  const factor = magnitudes.get(word.toLowerCase()) ?? FACTORS[word] ?? ((money || short) && word === 'm' ? 1e6 : money && word === 'T' ? 1e12 : money && word === 'b' ? 1e9 : 0)
   return { digits, power: (e ? +e : 0) + (factor ? Math.log10(factor) : 0), unit: factor ? '' : word, money }
 }
 
@@ -225,7 +226,10 @@ const BASE = /^((un)?weighted\s+)?(bases?|n|sample( size)?|respondents|sample ba
 const FOOT = /^([([](\p{L}|\d{1,2}|notes?\b[^)\]]*)[)\]]|\.{2,3}|\*+)\s*\p{L}{3}/iu
 /** Pasted or imported text as a table with a header row, no longer than a chart can use. */
 export function readPaste(text: string): { left: string[]; table: string[][]; total: number; named: boolean; source: string; full: string[][]; title: string; about: string } {
-  const rows = parseText(text)
+  const pasted = parseText(text), lines = pasted.filter((r) => r.length === 1 && r[0].trim()).map((r) => r[0].trim())
+  // One column of numbers needs no names: each row is one of many.
+  const single = lines.length > 3 && lines.length === pasted.length && lines.slice(1).every((c) => isBlank(c) || toNumber(c, '.') !== null), headed = single && toNumber(lines[0], '.') === null
+  const rows = single ? [['', headed ? lines[0] : 'Value'], ...lines.slice(headed ? 1 : 0).map((c, i) => [`Row ${i + 1}`, c])] : pasted
   // Published tables often end with where they come from. That is not a row of data.
   let source = ''
   // Eurostat explains its signs below the table.
@@ -301,8 +305,10 @@ export function readUnit(table: string[][]): { prefix: string; suffix: string; c
 const MEASURE = /^(per|of|in|a|an|and|usd|eur|gbp|chf|jpy|cny|sek|nok|dkk|pln|inr|brl|mxn|cad|aud|percent|percentage|cent|pct|pp|pts?|points?|index|years?|months?|weeks?|days?|hours?|hrs?|h|hr|min|mins|minutes?|s|sec|secs|seconds?|ms|mm|cm|dm|m|km|ft|in|mi|miles?|ha|hectares?|acres?|mg|g|kg|t|kt|mt|gt|tonnes?|tons?|lbs?|oz|ml|cl|l|litres?|liters?|barrels?|w|kw|mw|gw|tw|wh|kwh|mwh|gwh|twh|j|kj|mj|gj|tj|pj|c|f|k|kcal|cal|db|hz|khz|mhz|ghz|kb|mb|gb|tb|people|persons?|inhabitants|capita|households|thousands?|millions?|billions?|trillions?|hundred|mn|bn|tn|mio|mrd|tsd|años|meses|días|horas|minutos|personas|habitantes|miles|millones|jahre?|tage|stunden|personen|einwohner|ans|jours|heures|personnes|habitants|co2|co2e|nm|knots|kn|mph|kph|bar|hpa|ppm|ppb|x|\d[\d,.]*)$/i
 const measures = (u: string) => /[^\d\s.,-]/.test(u) && (/[%‰€$£¥°²³µ/]/.test(u) || (!/\b(1[89]|20)\d\d\b/.test(u) && u.trim().split(/[\s.-]+/).filter(Boolean).every((w) => MEASURE.test(w))))
 const inBrackets = (name: string) => { const u = /[([]([^()[\]]{1,24})[)\]]\s*$/.exec(name)?.[1]; return u && measures(u) ? u : undefined }
+/** Rent, €/m² has a unit, and Smokers, men has not. */
+const afterComma = (name: string) => { const u = /,\s*([^,]{1,16})$/.exec(name)?.[1].trim(); return u && !/^(in|a|an|and|of|per|x|people|persons?|households|\d.*)$/i.test(u) && measures(u) ? u : undefined }
 /** The unit a heading gives, as in Rent (€) or Share of GDP, %. */
-export const headingUnit = (name: string) => (inBrackets(name) ?? /,\s*(%|[€$£¥][a-z]{0,2}|[a-zµ°]{1,3}\d?)$/i.exec(name)?.[1] ?? (/%/.test(name) ? '%' : '')).trim()
+export const headingUnit = (name: string) => (inBrackets(name) ?? afterComma(name) ?? (/%/.test(name) ? '%' : '')).trim()
 /** The different units of the columns, each with the first column that has it. Fewer than two when they can share an axis. */
 export function unitsOf(s: { table: string[][]; mark: Mark | 'auto' }, names: string[]): { unit: string; name: string }[] {
   const all = names.flatMap((name) => { const u = unitOf(s, name), unit = headingUnit(name) || (u ? u.prefix + u.suffix : '').trim(); return [{ unit: unit || 'plain numbers', name }] })
@@ -572,6 +578,7 @@ export function suggestTypes(pasted: string[][]): ChartType[] {
   // Two moments of the same thing, perhaps with the change between them.
   if (rows > 1 && !isTime(cats) && (periods({ cats, series }) || changeOf({ cats, series }))) return ['dots', 'bar', 'column', 'slope']
   const positive = series.every((x) => x.values.every((v) => v === null || v >= 0))
+  if (n === 1 && rows > 3 && cats.every((c, i) => c === `Row ${i + 1}`)) return ['histogram', 'strip', 'column', 'line']
   if (isWeek(cats)) return n === 1 ? ['column', 'line', 'bar'] : ['line', 'column', 'heatmap', 'column-stacked']
   if (isTime(cats)) {
     if (unitsOf({ table, mark: 'auto' }, series.map((x) => x.name)).length > 1 || interval({ cats, series }) || (n === 2 && unlike({ series }))) return ['line', 'column']

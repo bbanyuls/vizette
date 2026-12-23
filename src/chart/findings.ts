@@ -1,4 +1,4 @@
-import { bare, dataOf, headingUnit, isRate, isTime, sayCats, timesOf, unitOf, unitsOf } from './data'
+import { bare, dataOf, headingUnit, isRate, isTime, sayCats, timesOf, unitOf, unitsOf, unread } from './data'
 import { siteOf } from './maps'
 import { published } from './more'
 import { isPosition } from './places'
@@ -22,6 +22,8 @@ export function correlation(a: number[], b: number[]): number {
  * about differences too small to see. Empty when nothing does.
  */
 export function findings(s: Spec): Finding[] {
+  // With a cell that nobody could read, the highest and the lowest are not known.
+  if (unread(s).length) return []
   const shown = { ...drawn(s) }, out: Finding[] = []
   // A chart of shares says how large each part is, so its sentences do too.
   const names = shown.series.map((x) => x.name), wholeOf = (sum: number) => (published(s, names, sum) ? 100 : sum)
@@ -32,7 +34,7 @@ export function findings(s: Spec): Finding[] {
     const off = new Set(siteOf(s, dataOf(s), false).missing), on = shown.cats.flatMap((c, i) => (off.has(c) || off.has(bare(c)) ? [] : [i]))
     if (on.length) Object.assign(shown, { cats: on.map((i) => shown.cats[i]), series: shown.series.map((x) => ({ ...x, values: on.map((i) => x.values[i]) })) })
   }
-  const d = isShare(s.type) ? { cats: shown.cats, series: shown.series.map((x) => ({ ...x, values: x.values.map((v, i) => (v === null || !sums[i] ? null : (v / sums[i]) * 100)) })) } : { ...shown, series: shown.series.filter((x) => !isPosition(x.name)) }
+  const d = isShare(s.type) ? { cats: shown.cats, series: shown.series.map((x) => ({ ...x, values: x.values.map((v, i) => (v === null || !sums[i] ? null : (v / sums[i]) * 100)) })) } : { ...shown, series: shown.series.filter((x) => !isPosition(x.name) && !s.calcs.some((c) => c.kind === 'rank' && c.name === x.name)) }
   // Sentences about time follow the dates, in whatever order the bars stand.
   if (isTime(d.cats)) {
     const when = timesOf(d.cats), table = dataOf(s).cats, at = d.cats.map((c, i) => when?.[i] ?? table.indexOf(c)), order = at.map((_, i) => i).sort((a, b) => at[a] - at[b])
@@ -46,7 +48,7 @@ export function findings(s: Spec): Finding[] {
   const format = (x: (typeof d.series)[number]) => {
     if (isShare(s.type)) return formatter({ format: { ...s.format, prefix: '', suffix: '%', compact: false, decimals: '0' } }, [100])
     // The heading may say the unit, as in Inflation (%).
-    const said = headingUnit(x.name), own = unitOf(s, x.name) ?? (s.format.prefix || s.format.suffix ? null : said === '%' ? { prefix: '', suffix: '%' } : /^\p{Sc}$/u.test(said) ? { prefix: said, suffix: '' } : null)
+    const said = headingUnit(x.name), each = unitOf(s, x.name), own = each?.prefix || each?.suffix ? each : (s.format.prefix || s.format.suffix ? null : said === '%' ? { prefix: '', suffix: '%' } : /^\p{Sc}$/u.test(said) ? { prefix: said, suffix: '' } : null)
     return formatter({ format: own?.prefix || own?.suffix ? { ...s.format, prefix: own.prefix, suffix: own.suffix } : s.format }, x.values.filter((v) => v !== null))
   }
   // Dates are written the way the chart writes them.

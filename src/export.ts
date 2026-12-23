@@ -99,7 +99,7 @@ export async function toPng(s: Spec, scale = 2, bare = false, [above, below]: [n
   } finally { URL.revokeObjectURL(url) }
 }
 
-const fileName = (s: Pick<Spec, 'title'>) => (s.title || 'chart').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60) || 'chart'
+const fileName = (s: Pick<Spec, 'title'>) => (s.title || 'chart').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').replace(/^(.{1,60})(-.*)?$/, '$1').slice(0, 60) || 'chart'
 
 function save(blob: Blob, name: string) {
   const a = document.createElement('a')

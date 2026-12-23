@@ -1,4 +1,5 @@
-import { dataOf, decimalMark, headingUnit, isBlank, readUnit, timesOf, unclear } from './data'
+import { bare, dataOf, decimalMark, headingUnit, isBlank, readUnit, timesOf, unclear } from './data'
+import { holder, parentRow, totalRow } from './render'
 import { hasAxis, isMap, isParts, type Calc, type Spec } from './types'
 
 /** Rent 2024 against Rent 2015 is Rent, % change 2015 to 2024. */
@@ -44,7 +45,7 @@ export function work(c: Calc, cats: string[], a: (number | null)[], b: (number |
 /** Fills the calculated columns of a chart. One whose source is gone is no longer kept up, and its numbers stay. */
 export function calculated(s: Spec): Spec {
   if (!s.calcs.length) return s
-  const calcs: Calc[] = []
+  const calcs: Calc[] = [], holds = holder(s)
   let table = s.table
   for (const c of s.calcs) {
     const d = dataOf({ table, mark: s.mark }), a = d.series.find((x) => x.name === c.of), b = d.series.find((x) => x.name === c.by), about = calcOf(c.kind)
@@ -59,7 +60,11 @@ export function calculated(s: Spec): Spec {
       const text = String(+(Math.abs(v) < 1 ? v.toPrecision(3) : v.toFixed(2)))
       return (text.startsWith('-') ? '-' : '') + before + (/e/.test(text) ? '0' : text.replace('-', '').replace('.', mark)) + after
     }
-    const values = new Map(body.map((r, i) => [r, write(work(c, d.cats, a.values, b?.values)[i])]))
+    const done = work(c, d.cats, a.values, b?.values)
+    // A row that holds the others is the whole, and not one of its parts.
+    const one = { cats: d.cats, series: [a] }, top = c.kind === 'share' ? totalRow(one) ?? parentRow(one)?.row ?? d.cats.findIndex((x) => bare(x) === holds) : -1, whole = top < 0 ? null : a.values[top]
+    if (whole && a.values.every((v) => v === null || (v >= 0 && v <= whole))) a.values.forEach((v, i) => { done[i] = v === null ? null : (v / whole) * 100 })
+    const values = new Map(body.map((r, i) => [r, write(done[i])]))
     const at = head.findIndex((h, i) => i > 0 && h.trim() === c.name)
     table = [at < 0 ? [...head, c.name] : head, ...rows.map((r) => { const v = values.get(r) ?? ''; return at < 0 ? [...r, v] : r.map((x, i) => (i === at ? v : x)) })]
   }
@@ -82,6 +87,8 @@ export function addCalc(s: Spec, c: Calc, alone: boolean): Spec {
   const others = dataOf(next).series.map((x) => x.name).filter((x) => x !== name), unit = readUnit(next.table.map((r) => [r[0], r.at(-1)!]))
   // Alone it is no part of a stack any more, and a share of itself is always 100%.
   const type = s.type.replace(/^area-stacked$/, 'line').replace(/-(stacked|share)$/, '') as Spec['type']
-  return { ...next, type, format: { ...s.format, prefix: unit.prefix, suffix: unit.suffix, compact: false }, map: isMap(s.type) ? { ...s.map, value: name } : s.map, values: hasAxis(s.type) && !isMap(s.type) ? { ...s.values, title: s.values.title || name } : s.values, series: { ...next.series, ...Object.fromEntries(others.map((x) => [x, { ...next.series[x], hidden: true }])), [name]: {} } }
+  // What stood above the chart was about the column that is hidden now.
+  const description = !s.description || s.table[0].some((h) => h.trim() === s.description.trim()) ? name : s.description, marks = c.kind === 'rank' && s.marks.sort === 'desc' ? { ...s.marks, sort: 'asc' as const } : s.marks
+  return { ...next, type, description, marks, format: { ...s.format, prefix: unit.prefix, suffix: unit.suffix, compact: false }, map: isMap(s.type) ? { ...s.map, value: name } : s.map, values: hasAxis(s.type) && !isMap(s.type) ? { ...s.values, title: s.values.title || name } : s.values, series: { ...next.series, ...Object.fromEntries(others.map((x) => [x, { ...next.series[x], hidden: true }])), [name]: {} } }
 }
 export const emptyIn = (s: Spec, name: string) => { const x = dataOf(s).series.find((q) => q.name === name); return !x || x.values.every((v) => v === null) || s.table.slice(1).every((r) => isBlank(r[x.col] ?? '')) }

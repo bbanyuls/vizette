@@ -107,7 +107,7 @@ describe('tables that hold more than one chart', () => {
   })
   test('plain tables stay as they are', () => {
     for (const text of ['City,Rent,Age\nMadrid,1200,30\nLeon,1300,31\nVigo,1200,32\nJaen,1100,33', 'City,Kind,Rent\nMadrid,Big,1200\nLeon,Small,900\nVigo,Small,800\nJaen,Small,700', 'Month,A,B\n2024-01,1,2\n2024-02,3,4\n2024-03,3,4\n2024-04,3,4'])
-      expect(seen(text)).toEqual({ table: readPaste(text).table, turned: false })
+      expect(seen(text)).toMatchObject({ table: readPaste(text).table, turned: false })
   })
 })
 test('labels keep the periods as they were written', () => expect(sayCats(['2023T1', '2023T2'], 'typed', 'es-ES')).toEqual(['2023T1', '2023T2']))

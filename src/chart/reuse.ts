@@ -56,6 +56,8 @@ export function refit(s: Spec, pasted: string[][], mark: Spec['mark'] = 'auto', 
     if (twin) next = renamed(next, old, twin)
     else lost.push(old)
   }
+  // A description that was only the heading of the numbers follows the new heading.
+  if (olds.length === 1 && news.length === 1 && s.description === olds[0]) next = { ...next, description: news[0] }
   // The unit belongs to the data. A chart whose old data had none keeps what was typed for it.
   const was = readUnit(s.table), unit = readUnit(table), { prefix, suffix } = s.format
   if ((prefix + suffix === '' || (was.prefix === prefix && was.suffix === suffix)) && (unit.prefix || unit.suffix || was.prefix || was.suffix)) next = { ...next, format: { ...next.format, prefix: unit.prefix, suffix: unit.suffix } }

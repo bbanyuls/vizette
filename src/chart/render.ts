@@ -512,7 +512,7 @@ export function render(input: Spec, o: Options = {}): string {
     const credit = [s.source && `Source: ${s.source}`, isSpain && 'Map: IGN España, CC BY 4.0', some && `Showing ${mk.limit} of ${rows}`].filter(Boolean).join('. ')
     const credits = credit ? wrap(credit, footRoom, fs - 1, 400, false) : [], creditH = credits.length ? fs * (1.4 + (credits.length - 1) * 1.25) : 0
     if (o.listed) {
-      const notes = s.notes.filter((n) => n.text.trim()).map((n) => wrap(n.text, (R - L) * slack)).reverse()
+      const notes = s.notes.filter((n) => n.text.trim()).map((n) => { const of = n.on ? bare(n.on.row) : ''; return wrap(of && !n.text.includes(of) ? `${of}: ${n.text}` : n.text, (R - L) * slack) }).reverse()
       const foot = creditH ? creditH + 6 : 0
       for (const lines of notes) {
         out.push(styled(L, (i) => B - foot - (lines.length - 1 - i) * fs * 1.3, lines, { fill: st.text, anchor: 'start' }))
