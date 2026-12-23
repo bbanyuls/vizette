@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest'
 import { addCalc } from './calc'
 import { runChecks } from './checks'
-import { parseText, readPaste, unitsOf } from './data'
+import { mixedUnit, parseText, readPaste, readTable, readUnit, unitsOf } from './data'
 import { draft } from './draft'
 import { findings } from './findings'
 import { facing } from './long'
@@ -128,4 +128,85 @@ test('a bar without a value says so', () => {
 })
 test('one part is called the same percent in every chart of parts', () => {
   for (const type of ['donut', 'treemap', 'waffle'] as const) expect(render(newSpec({ type, table: parseText('a,b\nx,12.5\ny,37.5\nz,50') })), type).toContain('13%')
+})
+
+const told = (type: ChartType, csv: string, more: Partial<Spec> = {}) => findings({ ...newSpec({ type, table: parseText(csv) }), ...more }).map((f) => f.text).join('\n')
+const warned = (type: ChartType, csv: string) => runChecks(newSpec({ type, table: parseText(csv) }))
+describe('sentences about time', () => {
+  test('follow the dates, not the order of the bars', () => {
+    const s = newSpec({ type: 'column', table: parseText('Year,Sales\n2020,10\n2021,50\n2022,30\n2023,35') })
+    s.marks.sort = 'desc'
+    expect(findings(s).map((f) => f.text).join()).toContain('Sales rose from 10 to 35 between 2020 and 2023')
+    expect(told('column', 'Year,Sales\n2022,30\n2020,10\n2021,50')).toContain('Sales rose from 10 to 30 between 2020 and 2022')
+  })
+  test('call nothing the most while a line has no first or last value', () => {
+    expect(told('line', 'Year,Alpha,Beta,Gamma\n2019,100,50,\n2020,110,52,50\n2021,130,54,180\n2022,150,55,300')).not.toContain('the most')
+    expect(told('line', 'Year,North,South,Islands\n2020,100,90,400\n2021,95,60,200\n2022,90,50,')).not.toContain('the most')
+    expect(told('line', 'Year,North,South\n2020,100,90\n2021,95,60\n2022,120,50')).toContain('the most')
+  })
+})
+test('percentages that are no parts of a hundred are not stacked in silence', () => {
+  const many = 'Group,Price,Taste,Health\nMen,62%,54%,41%\nWomen,58%,61%,44%'
+  for (const type of ['bar-share', 'column-stacked'] as const) {
+    const s = newSpec({ type, table: parseText(many) }), ask = runChecks(s).find((c) => c.id === 'hundred')
+    expect(ask).toMatchObject({ serious: true })
+    expect(ask!.fix!.apply(s).type).toBe(type === 'bar-share' ? 'bar' : 'column')
+  }
+  expect(warned('bar-share', 'Group,Yes,No\nMen,62%,38%\nWomen,58%,42%').some((c) => c.id === 'hundred')).toBe(false)
+  expect(warned('bar-share', 'Group,Rent,Food\nMen,620,380\nWomen,58,42').some((c) => c.id === 'hundred')).toBe(false)
+})
+describe('units', () => {
+  const values = (csv: string) => readTable(parseText(csv)).series[0]?.values
+  test('kelvin is a temperature and k is a thousand', () => {
+    expect(values('Star,Temperature\nSun,5772 K\nSirius,9940 K')).toEqual([5772, 9940])
+    expect(readUnit(parseText('Star,Temperature\nSun,5772 K\nSirius,9940 K')).suffix.trim()).toBe('K')
+    expect(values('City,People\nA,800K\nB,120K')).toEqual([800000, 120000])
+  })
+  test('feet and inches are not one number', () => {
+    expect(values("Name,Height\nAna,5'11\nBen,6'2")).toBeUndefined()
+    expect(values("Ort,Leute\nBern,134'500\nZug,30'900")).toEqual([134500, 30900])
+  })
+  test('numbers with something said beside them are read', () => {
+    expect(values('a,b\nA,–5.2\nB,3.1\nC,–1.0')).toEqual([-5.2, 3.1, -1])
+    expect(values('a,b\nA,45 (12%)\nB,30 (8%)')).toEqual([45, 30])
+    expect(values('a,b\nA,34 ± 2\nB,30 ± 1')).toEqual([34, 30])
+    const dollars = parseText('a,b\nA,US$5.50\nB,US$7.25')
+    expect(readTable(dollars).series[0].values).toEqual([5.5, 7.25])
+    expect(readUnit(dollars).prefix).toBe('US$')
+  })
+  test('a bare zero has the unit of its column', () => {
+    const t = parseText('a,b\nA,0\nB,1.5 kg\nC,2 kg')
+    expect(mixedUnit(t, 1)).toBeNull()
+    expect(readUnit(t).suffix.trim()).toBe('kg')
+  })
+})
+describe('a row that holds others', () => {
+  const UK = 'Area,Residents\nUnited Kingdom,67000\nEngland,56500\nNorth East,2650\nNorth West,7420\nLondon,8800\nScotland,5480\nWales,3110\nNorthern Ireland,1910'
+  test('is pointed out where parts are added up, and the parts can be kept', () => {
+    const s = newSpec({ type: 'treemap', table: parseText(UK) }), ask = runChecks(s).find((c) => c.id === 'parent')!
+    expect(ask.text).toContain('United Kingdom is as large as England, Scotland, Wales and 1 more together')
+    expect(ask.fix!.apply(s).table.map((r) => r[0])).toEqual(['Area', 'England', 'Scotland', 'Wales', 'Northern Ireland'])
+  })
+  test('is no part of a top three', () => expect(told('bar', UK)).not.toContain('top three'))
+  test('is not seen in numbers that only happen to add up', () => {
+    expect(warned('treemap', 'a,b\nA,5\nB,3\nC,2\nD,1\nE,4').some((c) => c.id === 'parent')).toBe(false)
+    expect(told('bar', 'City,People\nA,5210344\nB,1210331\nC,910223\nD,310110\nE,90034\nF,8011')).toContain('top three')
+  })
+})
+test('footnotes under a table are no rows and make no columns', () => {
+  const { table } = readPaste('Country\t2021\t2022\t2023\nSpain\t1\t2\t3\nFrance\t2\t3\t4\n(p) provisional\t\t\t\t.. not available\n[note 2] Definition changed in 2024')
+  expect(table).toHaveLength(3)
+  expect(table[0]).toHaveLength(4)
+})
+test('answers of single people are counted', () => {
+  const rows = ['Bus', 'Car', 'Bus', 'Bike', 'Bus', 'Car'].map((a, i) => `2024-05-0${i + 1} 10:00,${a},${20 + i}`).join('\n'), table = parseText('Timestamp,Which transport do you use most?,Age\n' + rows)
+  expect(facing(table)).toMatchObject({ table: [['Which transport do you use most?', 'Answers'], ['Bus', '3'], ['Car', '2'], ['Bike', '1']], choice: { options: ['Which transport do you use most?', 'Age'] } })
+  expect(facing(table, 'Age').table[1]).toEqual(['2024-05-01 10:00', '20'])
+  expect(facing(parseText('Date,Close,Trend\n' + ['up', 'down', 'up', 'up', 'down', 'up'].map((t, i) => `2024-05-0${i + 1},${i + 5},${t}`).join('\n'))).choice).toBeUndefined()
+})
+test('an average can be about one column', () => {
+  const s = newSpec({ type: 'line', table: parseText('Year,Waiting,Admitted\n2020,14000,3000\n2021,15000,3600\n2022,16000,3300') })
+  s.lines = [{ id: 'a', value: 'average', label: '', of: 'Waiting' }]
+  expect(render(s)).toContain('Waiting average')
+  expect(render(s)).toContain('15,000')
 })

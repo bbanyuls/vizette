@@ -1,6 +1,6 @@
-import { bare, headingUnit, isRate, isTime, sayCats, unitOf, unitsOf } from './data'
+import { bare, dataOf, headingUnit, isRate, isTime, sayCats, timesOf, unitOf, unitsOf } from './data'
 import { isPosition } from './places'
-import { drawn, formatter } from './render'
+import { drawn, formatter, parentRow } from './render'
 import { isMap, isParts, isShare, isStacked, type Spec } from './types'
 
 /** Something the numbers say, as a sentence that can be a title. With `at`, it is about one value. */
@@ -25,6 +25,12 @@ export function findings(s: Spec): Finding[] {
   // Where a part is missing nobody knows the shares of the others.
   const sums = shown.cats.map((_, i) => (shown.series.some((x) => x.values[i] === null) ? 0 : shown.series.reduce((a, x) => a + Math.abs(x.values[i]!), 0)))
   const d = isShare(s.type) ? { cats: shown.cats, series: shown.series.map((x) => ({ ...x, values: x.values.map((v, i) => (v === null || !sums[i] ? null : (v / sums[i]) * 100)) })) } : { ...shown, series: shown.series.filter((x) => !isPosition(x.name)) }
+  // Sentences about time follow the dates, in whatever order the bars stand.
+  if (isTime(d.cats)) {
+    const when = timesOf(d.cats), table = dataOf(s).cats, at = d.cats.map((c, i) => when?.[i] ?? table.indexOf(c)), order = at.map((_, i) => i).sort((a, b) => at[a] - at[b])
+    d.cats = order.map((i) => d.cats[i])
+    d.series = d.series.map((x) => ({ ...x, values: order.map((i) => x.values[i]) }))
+  }
   // The rows of a route map are pairs of places, and a moment to the minute reads badly in a sentence.
   if (!d.series.length || !d.cats.length || s.type === 'route-map' || d.cats.some((c) => /\d{2}:\d{2}/.test(c))) return out
   const all = d.series.flatMap((x) => x.values.filter((v): v is number => v !== null))
@@ -55,15 +61,17 @@ export function findings(s: Spec): Finding[] {
     const moved = (q: (typeof runs)[number]) => `from ${format(q.x)(q.from)} to ${format(q.x)(q.to)}`
     // Lines with different ends or units are not measured against each other.
     const fair = alike ? runs.filter((q) => q.i === 0 && q.j === d.cats.length - 1) : []
-    if (one || !alike) for (const q of runs.slice(0, 2)) {
+    // The most of all can only be said when every line runs from the first moment to the last.
+    const whole = fair.length === d.series.length
+    if (one || !whole) for (const q of runs.slice(0, 2)) {
       if (Math.abs(q.to - q.from) > spread * 0.1) out.push({ id: 'change' + q.x.name, text: `${heading(q.x) || 'The value'} ${q.to > q.from ? 'rose' : 'fell'} ${moved(q)} between ${row(q.i)} and ${row(q.j)}`, at: { row: d.cats[q.j], col: q.x.name }, note: `${format(q.x)(q.to)} ${when(q.j)}` })
       else if (Math.abs(q.to - q.from) <= Math.max(Math.abs(q.to), Math.abs(q.from)) * 0.05) out.push({ id: 'flat' + q.x.name, text: `${heading(q.x) || 'The value'} was ${format(q.x)(q.to)} ${when(q.j)}, close to ${format(q.x)(q.from)} ${when(q.i)}` })
     }
-    else if (fair.length > 1) {
+    if (!one && fair.length > 1) {
       const by = [...fair].sort((a, b) => b.to - b.from - (a.to - a.from)), most = by[0], least = by.at(-1)!
-      if (s.type !== 'bump' && most.to - most.from > spread * 0.1 && most.to - most.from > (by[1].to - by[1].from) * 1.05) out.push({ id: 'grew', text: `${called(most.x)} grew the most, ${moved(most)}`, at: { row: d.cats[most.j], col: most.x.name }, note: `${format(most.x)(most.to)} ${when(most.j)}` })
+      if (whole && s.type !== 'bump' && most.to - most.from > spread * 0.1 && most.to - most.from > (by[1].to - by[1].from) * 1.05) out.push({ id: 'grew', text: `${called(most.x)} grew the most, ${moved(most)}`, at: { row: d.cats[most.j], col: most.x.name }, note: `${format(most.x)(most.to)} ${when(most.j)}` })
       const next = by.at(-2)!
-      if (s.type !== 'bump' && least.from - least.to > spread * 0.1 && least.to - least.from < (next.to - next.from) * 1.05) out.push({ id: 'fell', text: `${called(least.x)} fell the most, ${moved(least)}`, at: { row: d.cats[least.j], col: least.x.name }, note: `${format(least.x)(least.to)} ${when(least.j)}` })
+      if (whole && s.type !== 'bump' && least.from - least.to > spread * 0.1 && least.to - least.from < (next.to - next.from) * 1.05) out.push({ id: 'fell', text: `${called(least.x)} fell the most, ${moved(least)}`, at: { row: d.cats[least.j], col: least.x.name }, note: `${format(least.x)(least.to)} ${when(least.j)}` })
       // The last time one line passed another and stayed ahead.
       let pass: { a: number; b: number; k: number } | null = null
       if (!isStacked(s.type)) for (let a = 0; a < fair.length; a++) for (let b = 0; b < fair.length; b++) {
@@ -88,12 +96,14 @@ export function findings(s: Spec): Finding[] {
   const main = d.series[0], vals = main.values, i = top(vals), j = low(vals), say = format(main), count = vals.filter((v) => v !== null).length
   if (count > 1 && (one || isMap(s.type) || isParts(s.type)) && s.type !== 'column-waterfall' && s.type !== 'histogram' && vals[i] !== vals[j]) {
     const ranked = vals.filter((v) => v !== null).sort((a, b) => b - a), sum = ranked.reduce((a, v) => a + v, 0), about = heading(main)
-    out.push({ id: 'top', text: `The highest ${about ? lower(about) : 'value'}: ${row(i)}, ${say(vals[i]!)}`, at: { row: d.cats[i], col: main.name }, note: `Highest: ${say(vals[i]!)}` })
+    // The most visits, but the highest rent.
+    const counted = /^\p{L}+[^s]s$/u.test(about) && !isRate(s, main) && !headingUnit(main.name) && !say(1).replace(/1/, '').trim() && ranked.every((v) => Number.isInteger(v) && v >= 0)
+    out.push({ id: 'top', text: `${counted ? 'The most' : 'The highest'} ${about ? lower(about) : 'value'}: ${row(i)}, ${say(vals[i]!)}`, at: { row: d.cats[i], col: main.name }, note: `Highest: ${say(vals[i]!)}` })
     if (vals[j]! > 0 && vals[i]! / vals[j]! >= 1.5 && vals[i]! / vals[j]! <= 100 && !/°/.test(headingUnit(main.name) + s.format.suffix)) { const times = vals[i]! / vals[j]!; out.push({ id: 'times', text: `The highest is ${times < 10 ? times.toLocaleString(s.format.locale, { maximumFractionDigits: 1 }) : Math.round(times).toLocaleString(s.format.locale)} times the lowest: ${row(i)} ${say(vals[i]!)}, ${row(j)} ${say(vals[j]!)}`, at: { row: d.cats[i], col: main.name } }) }
-    if (count > 5 && ranked.at(-1)! >= 0 && !isRate(s, main) && (isParts(s.type) || ranked.every(Number.isInteger)) && !s.marks.limit) { const part = ((ranked[0] + ranked[1] + ranked[2]) / sum) * 100; if (part > 50) out.push({ id: 'three', text: `The top three make up ${Math.round(part)}% of the total` }) }
+    if (count > 5 && ranked.at(-1)! >= 0 && !isRate(s, main) && (isParts(s.type) || ranked.every(Number.isInteger)) && !s.marks.limit && !parentRow({ cats: d.cats, series: [main] })) { const part = ((ranked[0] + ranked[1] + ranked[2]) / sum) * 100; if (part > 50) out.push({ id: 'three', text: `The top three make up ${Math.round(part)}% of the total` }) }
     // Far above the rest, by the usual rule of boxplots.
     if (count > 7) { const q = (t: number) => ranked[Math.round((1 - t) * (count - 1))], far = q(0.75) + 3 * (q(0.75) - q(0.25)); if (ranked[0] > far && ranked[1] <= far && ranked[0] > ranked[1] * 1.3) out.push({ id: 'apart', text: `One stands far above the rest: ${row(i)}, ${say(vals[i]!)}`, at: { row: d.cats[i], col: main.name }, note: 'Far above the rest' }) }
-    out.push({ id: 'least', text: `The lowest ${about ? lower(about) : 'value'}: ${row(j)}, ${say(vals[j]!)}`, at: { row: d.cats[j], col: main.name }, note: `Lowest: ${say(vals[j]!)}` })
+    out.push({ id: 'least', text: `${counted ? 'The fewest' : 'The lowest'} ${about ? lower(about) : 'value'}: ${row(j)}, ${say(vals[j]!)}`, at: { row: d.cats[j], col: main.name }, note: `Lowest: ${say(vals[j]!)}` })
     return out.slice(0, 5)
   }
   if (d.series.length === 2 && alike && !isShare(s.type)) {

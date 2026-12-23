@@ -142,7 +142,7 @@ export function readSpec(raw: unknown): Spec | null {
     calcs: list(raw.calcs, (n) => ({ name: str(n.name), kind: CALCS.find((c) => c.kind === n.kind)?.kind ?? 'change', of: str(n.of), by: str(n.by), per: num(n.per, 1) || 1 })).filter((c) => c.name && c.of),
     points: list(raw.points, (n) => ({ row: str(n.row), col: str(n.col), text: str(n.text) })),
     words: list(raw.words, (n) => ({ text: str(n.text), color: HEX.test(str(n.color)) ? n.color : '', bold: n.bold === true, mark: n.mark === true })).filter((n, i, all) => n.text.trim() && all.findIndex((x) => x.text === n.text) === i),
-    lines: list(raw.lines, (n) => ({ id: str(n.id) || crypto.randomUUID(), value: str(n.value), label: str(n.label) })),
+    lines: list(raw.lines, (n) => ({ id: str(n.id) || crypto.randomUUID(), value: str(n.value), label: str(n.label), ...(str(n.of) && { of: str(n.of) }) })),
     overlays: list(raw.overlays, (n) => ({ id: str(n.id) || crypto.randomUUID(), column: str(n.column), to: str(n.to), look: n.look === 'error' ? 'error' : 'shade', label: str(n.label), color: HEX.test(str(n.color)) ? n.color : '' })),
     fills: list(raw.fills, (n) => ({ id: str(n.id) || crypto.randomUUID(), from: str(n.from), to: str(n.to), label: str(n.label), color: HEX.test(str(n.color)) ? n.color : '', below: HEX.test(str(n.below)) ? n.below : '', strength: Math.min(100, Math.max(0, num(n.strength, 20))) })),
     bands: list(raw.bands, (n) => ({ id: str(n.id) || crypto.randomUUID(), from: str(n.from), to: str(n.to), label: str(n.label) })),

@@ -54,7 +54,8 @@ export interface SeriesStyle {
 export interface Calc { name: string; kind: 'change' | 'growth' | 'index' | 'running' | 'share' | 'rank' | 'minus' | 'versus' | 'of' | 'per'; of: string; by: string; per: number }
 
 /** A reference line. `value` is a number as typed, or `average`. */
-export interface RefLine { id: string; value: string; label: string }
+/** `of` is the column an average is about, empty for all of them. */
+export interface RefLine { id: string; value: string; label: string; of?: string }
 
 /** A mark on every bar, read from another column: a line at one value, or the stretch between two. */
 export interface Overlay { id: string; column: string; to: string; look: 'shade' | 'error'; label: string; color: string }

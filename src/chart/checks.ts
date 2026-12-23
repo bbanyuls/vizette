@@ -3,8 +3,8 @@ import { siteOf, siteState, toColumn } from './maps'
 import { labelOf, positions } from './places'
 import { contrast } from './color'
 import { spread } from './long'
-import { mixedUnit, bare, dataOf, dayOrder, outlier, plainDates, skipped, unitsOf, wordColumns, inOrder, interval, isRate, isTime, daysOf, unclear, unlike, unread } from './data'
-import { axisEnds, colorOf, drawn, entities, reach, render, spotsOf, spotOf, totalColumn, totalRow } from './render'
+import { mixedUnit, bare, dataOf, dayOrder, outlier, plainDates, skipped, headingUnit, readUnit, unitOf, unitsOf, wordColumns, inOrder, interval, isRate, isTime, daysOf, unclear, unlike, unread } from './data'
+import { axisEnds, colorOf, drawn, entities, reach, render, spotsOf, spotOf, parentRow, totalColumn, totalRow } from './render'
 import type { Part } from './settings'
 import { canSplit, isMap, isBar, isFlat, isLine, isParts, isShare, isSingle, isStacked, SIZE, type Spec } from './types'
 
@@ -119,6 +119,16 @@ export function runChecks(s: Spec): Check[] {
   const units = isMap(s.type) || isSingle(s.type) || s.type === 'scatter' || s.type === 'table' || (s.panels && s.free && canSplit(s.type)) || (s.type === 'heatmap' && s.marks.each) ? [] : unitsOf(s, d.series.filter(x => x.col > 0).map((x) => x.name))
   if (units.length > 1)
     out.push({ id: 'units', part: 'marks', serious: true, text: `${units[0].name} is in ${units[0].unit} and ${units[1].name} in ${units[1].unit}, so one axis cannot compare them.`, fix: canSplit(s.type) && !isStacked(s.type) ? { label: 'Give each panel its scale', apply: (c) => ({ ...c, panels: true, free: true }) } : s.type === 'heatmap' ? { label: 'Shade each column on its own', apply: as('heatmap', { each: true }) } : isStacked(s.type) ? { label: 'Use panels', apply: (c) => ({ ...c, type: s.type.startsWith('bar') ? 'bar' : s.type.startsWith('area') ? 'line' : 'column', panels: true, free: true }) } : { label: 'Use a table', apply: as('table') } })
+  // Answers of which people could give several are no parts of a hundred.
+  const percents = isStacked(s.type) && d.series.length > 1 && d.series.every((x) => /%|percent/i.test(headingUnit(x.name) || unitOf(s, x.name)?.suffix || readUnit(s.table).suffix || s.format.suffix))
+  const off = percents ? d.cats.map((c, i) => ({ c, sum: d.series.reduce((a, x) => a + Math.abs(x.values[i] ?? 0), 0) })).find(({ sum }) => sum > 103 || (isShare(s.type) && sum > 0 && sum < 97)) : undefined
+  if (off)
+    out.push({ id: 'hundred', part: 'marks', serious: true, text: `The percentages of ${bare(off.c)} add up to ${Math.round(off.sum)}%, not 100%, so ${isShare(s.type) ? 'the bars show other numbers than your table' : 'they are not parts of one whole'}.`, fix: { label: 'Put them side by side', apply: (c) => ({ ...c, type: c.type === 'area-stacked' ? 'line' : (c.type.replace(/-(stacked|share)$/, '') as Spec['type']) }) } })
+  const above = isParts(s.type) ? parentRow(d) : null
+  if (above) {
+    const name = (i: number) => bare(d.cats[i]), parts = above.parts.map(name)
+    out.push({ id: 'parent', part: 'marks', serious: true, text: `${name(above.row)} is as large as ${parts.slice(0, 3).join(', ')}${parts.length > 3 ? ` and ${parts.length - 3} more` : ''} together. If it is their total, they count twice.`, fix: { label: 'Keep only those parts', apply: (c) => { const all = dataOf(c).cats, keep = new Set(above.parts.map((i) => d.cats[i])); let row = -1; return { ...c, table: c.table.filter((r, i) => !i || !r.some((x) => x.trim()) || keep.has(all[++row])) } } } })
+  }
   const low = isStacked(s.type) ? interval(d) : null
   if (low)
     out.push({ id: 'range', part: 'marks', serious: true, text: `${low.low} and ${low.high} are the ends of a range, not parts to add up.`, fix: { label: 'Use bars', apply: as('bar') } })

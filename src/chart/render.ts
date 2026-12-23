@@ -136,7 +136,7 @@ const NO_ANSWER = /^(don.?t know|no (answer|opinion|response)|not sure|unsure|n\
 const STRONG = /^(very|strongly|totally|completely|extremely|much|a lot|excellent|terrible|not at all|never|always|muy|totalmente|mucho|excelente|nada|nunca|siempre|très|tout à fait|pas du tout|jamais|toujours|sehr|stark|gar nicht|nie|immer|molto|muito)\b/i
 /** Answers to a question run from one end to the other, so their colors do too, with grey in the middle. No answer stands beside the scale. */
 function answerColor(st: Style, names: string[], name: string): string | null {
-  if (NO_ANSWER.test(name)) return mix(st.muted, st.background, 0.35)
+  if (NO_ANSWER.test(name)) return mix(st.muted, st.background, 0.05)
   const scale = names.filter((n) => !NO_ANSWER.test(n)), n = scale.length, i = scale.indexOf(name)
   if (n < 3 || n > 7 || st.palette.length < 2 || !STRONG.test(scale[0]) || !STRONG.test(scale[n - 1])) return null
   const mid = (n - 1) / 2, far = Math.abs(i - mid) / mid
@@ -187,6 +187,26 @@ export function totalRow({ cats, series: [first] }: Data): number | null {
   if (!first || cats.length < 3) return null
   const sum = first.values.reduce<number>((a, v) => a + (v ?? 0), 0), at = cats.findIndex((c, i) => TOTAL.test(c) && first.values[i] !== null && Math.abs(sum - 2 * first.values[i]!) <= Math.abs(sum) * 2e-3)
   return at < 0 ? null : at
+}
+
+/**
+ * A row that is as large as several others together, such as a country above its regions. Only numbers
+ * exact enough to make chance unlikely count, because any few round numbers add up to another one.
+ */
+export function parentRow({ cats, series: [first] }: Data): { row: number; parts: number[] } | null {
+  const rows = (first?.values ?? []).flatMap((v, i) => (v !== null && v > 0 ? [{ v, i }] : []))
+  if (rows.length < 4 || rows.length > 400 || isTime(cats)) return null
+  const deep = Math.max(...rows.map(({ v }) => (/\.(\d+)/.exec(String(v))?.[1] ?? '').length)), n = rows.map(({ v }) => Math.round(v * 10 ** Math.min(deep, 6)))
+  let step = 1
+  while (n.every((x) => x % (step * 10) === 0)) step *= 10
+  const top = n.indexOf(Math.max(...n)), exact = n[top] / step, out = (parts: number[], row: number) => ({ row: rows[row].i, parts: parts.map((k) => rows[k].i) })
+  // The rows right below it.
+  for (let i = 0; i < n.length && n.length * 20 < exact; i++) for (let j = i + 1, sum = 0; j < n.length && sum <= n[i]; j++) { sum += n[j]; if (sum === n[i] && j > i + 1) return out(n.flatMap((_, k) => (k > i && k <= j ? [k] : [])), i) }
+  // Or any of the others, for the largest row.
+  const rest = n.map((_, k) => k).filter((k) => k !== top)
+  if (rest.length > 14 || 2 ** rest.length * 10 > exact) return null
+  for (let set = 3; set < 2 ** rest.length; set++) { const parts = rest.filter((_, k) => set & (1 << k)); if (parts.length > 1 && parts.reduce((a, k) => a + n[k], 0) === n[top]) return out(parts, top) }
+  return null
 }
 
 /** Rows in the order they are drawn, without the ones that are left out. */
@@ -697,13 +717,16 @@ export function render(input: Spec, o: Options = {}): string {
     }
   }
 
+  /** The one column an average is about, when somebody chose one. */
+  function oneOf(x: Spec['lines'][number]) { return x.value === 'average' && !split && !isStacked(s.type) && cols.length > 1 ? cols.find((c) => c.name === x.of) : undefined }
   function refValue(x: Spec['lines'][number], mean: number) {
-    return x.value === 'average' ? mean : typedNumber(x.value)
+    const one = oneOf(x)
+    return one ? average(s, d, [one.name]) : x.value === 'average' ? mean : typedNumber(x.value)
   }
   function refWords(x: Spec['lines'][number], val: number, fmt: (n: number) => string) {
     const mean = x.value === 'average'
     const lead = leading(), round = (n: number) => (Math.abs(n) < 100 ? +n.toPrecision(3) : Math.round(n))
-    return [x.label || (mean ? (lead.length && lead.length < cols.length ? (lead.length > 1 ? `Average of ${lead.length} emphasized` : `${lead[0].name} average`) : limited(s) && mk.limit < all.cats.length ? `Average of all ${all.cats.length}` : 'Average') : 'Target'), mean && Math.abs(val) >= 0.1 ? formatter(s, [round(val)])(round(val)) : fmt(val)]
+    return [x.label || (oneOf(x) ? `${oneOf(x)!.name} average` : mean ? (lead.length && lead.length < cols.length ? (lead.length > 1 ? `Average of ${lead.length} emphasized` : `${lead[0].name} average`) : limited(s) && mk.limit < all.cats.length ? `Average of all ${all.cats.length}` : 'Average') : 'Target'), mean && Math.abs(val) >= 0.1 ? formatter(s, [round(val)])(round(val)) : fmt(val)]
   }
 
   /** Targets and averages, drawn over the marks and named at their start. */
@@ -1095,7 +1118,7 @@ export function render(input: Spec, o: Options = {}): string {
         return x + wide / 2 > Math.min(W - 4, R + (split ? 8 : pad)) ? [x - wide, x, 'end'] : [x - wide / 2, x + wide / 2, 'middle']
       }
       const spans = cats.map((_, k): [number, number, string] => turned ? [pos(k) - fs / 2, pos(k) + fs / 2, 'end'] : spanAt(pos(k), Math.max(...shown[k].map((t) => w(t, fs, strong(cats[k]) ? 700 : 400)))))
-      const keep = lines ? cats.map(() => true) : thin(spans.map(([a, z]) => [a, z]), !scaled, turned ? 2 : 10)
+      const keep = lines ? cats.map(() => true) : thin(spans.map(([a, z]) => [a, z]), !scaled || Math.max(...gaps) < Math.min(...gaps) * 1.2, turned ? 2 : 10)
       // A short series names its first and last date instead, unless its dates are written for computers.
       const plan = (keep.includes(false) && (cats.length > 20 || (!said && cats.every((c) => /^\d{4}-\d\d/.test(c))))) || (said && new Set(said).size < said.length) ? byCalendar(spanAt) : null
       // Years stand in a row of their own under the months.
@@ -1239,7 +1262,7 @@ export function render(input: Spec, o: Options = {}): string {
       for (const q of pts) if (slot < 0 && q.y1 !== null && q.val !== null && !thumb) {
         const alone = c.v[q.k - 1] == null && c.v[q.k + 1] == null, end = mk.ends && c.v.slice(q.k + 1).every((n) => n === null)
         if ((mk.points || slope || alone || end) && !stacked) g += symbol(pos(q.k), v(q.y1), lw + (end ? 3 : 2), c.color, { hollow: mk.hollow, edge: 1.5 })
-        if (live) g += `<circle cx="${pos(q.k)}" cy="${v(q.y1)}" r="9" fill="transparent"${tipAttr(`${whenOf(q.k)}\n${c.name}: ${num(q.val)}`)}${isPlain(s) ? ` data-c="${esc(c.color)}"` : ''}/>`
+        if (live) g += `<circle cx="${pos(q.k)}" cy="${v(q.y1)}" r="9" fill="transparent"${tipAttr(`${whenOf(q.k)}\n${c.name}: ${num(q.val)}`)}${isPlain(s) ? ` data-c="${esc(c.color)}"${split ? ' data-p=""' : ''}` : ''}/>`
       }
       const lastPt = pts.findLast(ok)
       if (lastPt && !(behind(c.name) && cols.length > 2)) ends.push({ c, x: pos(lastPt.k), y: stacked ? (v(lastPt.y0) + v(lastPt.y1!)) / 2 : v(lastPt.y1!) })
