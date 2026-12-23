@@ -227,8 +227,10 @@ export const MAX_ROWS = 2000
 
 /** What polls call the row or column with the number of people asked. */
 const BASE = /^((un)?weighted\s+)?(bases?|n|sample( size)?|respondents|sample base)\s*(\((n|(un)?weighted|=?\s*100%)\))?$|^(un)?(weighted )?base\s*[:,–-]/i
-/** (p) provisional, [note 2] Definition changed, .. not available. */
-const FOOT = /^([([](\p{L}|\d{1,2}|notes?\b[^)\]]*)[)\]]|\.{2,3}|\*+)\s*\p{L}{3}/iu
+/** (p) provisional, [note 2] Definition changed, ¹ Includes visits, .. not available. */
+const FOOT = /^([([](\p{L}|\d{1,2}|notes?\b[^)\]]*)[)\]]|\.{2,3}|\*+|[⁰¹²³⁴-⁹]+|[†‡§]+)\s*\p{L}{3}/iu
+/** 1 Includes evening visits. Only without numbers beside it, or it is a name. */
+const NUMBERED = /^\d{1,2}[.)]?\s+\p{L}{3,}\s+\p{L}/u
 /** Pasted or imported text as a table with a header row, no longer than a chart can use. */
 export function readPaste(text: string): { left: string[]; table: string[][]; total: number; named: boolean; source: string; full: string[][]; title: string; about: string } {
   const pasted = parseText(text), lines = pasted.filter((r) => r.length === 1 && r[0].trim()).map((r) => r[0].trim())
@@ -246,7 +248,7 @@ export function readPaste(text: string): { left: string[]; table: string[][]; to
   while (rows.length > 2) {
     const last = rows.at(-1)!, first = last[0].trim(), said = /^(?:source|sources|fuente|quelle|fonte|data from database)\s*[:.]\s*(.+)/i.exec(first)
     if (alone(last) && said) source = said[1]
-    else if (!(alone(last) && /^(note|notes|nota|notas|last updated)\s*[:.]|^\S{1,3}\s*=\s*\p{L}/iu.test(first)) && !(FOOT.test(first) && last.slice(1).every((c) => toNumber(c, '.') === null))) break
+    else if (!(alone(last) && /^(note|notes|nota|notas|last updated)\s*[:.]|^\S{1,3}\s*=\s*\p{L}/iu.test(first)) && !(alone(last) && NUMBERED.test(first)) && !(FOOT.test(first) && last.slice(1).every((c) => toNumber(c, '.') === null))) break
     else notes.unshift(first)
     rows.pop()
   }

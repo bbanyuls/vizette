@@ -200,6 +200,16 @@ test('footnotes under a table are no rows and make no columns', () => {
   expect(table).toHaveLength(3)
   expect(table[0]).toHaveLength(4)
 })
+test('numbered footnotes are left out one by one, and rows that begin with a number stay', () => {
+  const p = readPaste('Region\t2023\t2024\nNorth\t120\t130\nSouth\t80\t85\n¹ Includes evening visits\n2 Counted by hand\n** Not final\nNotes: rounded')
+  expect(p.table).toHaveLength(3)
+  expect(p.left).toEqual(['¹ Includes evening visits', '2 Counted by hand', '** Not final', 'Notes: rounded'])
+  expect(readPaste('Film\tSeen\n12 Angry Men\t40\n10 Things I Hate\t30').table).toHaveLength(3)
+})
+test('a line for all regions is left out when it is their sum', () => {
+  expect(facing(parseText('Region,Visits\nNorth,120\nSouth,80\nAll regions,200'))).toMatchObject({ left: 'All regions' })
+  expect(facing(parseText('Region,Visits\nNorth,120\nSouth,80\nAll regions,90')).left).toBeUndefined()
+})
 test('answers of single people are counted', () => {
   const rows = ['Bus', 'Car', 'Bus', 'Bike', 'Bus', 'Car'].map((a, i) => `2024-05-0${i + 1} 10:00,${a},${20 + i}`).join('\n'), table = parseText('Timestamp,Which transport do you use most?,Age\n' + rows)
   expect(facing(table)).toMatchObject({ table: [['Which transport do you use most?', 'Answers'], ['Bus', '3'], ['Car', '2'], ['Bike', '1']], choice: { options: ['Which transport do you use most?', 'Age'] } })

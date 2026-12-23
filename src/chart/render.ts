@@ -183,16 +183,18 @@ const visible = (s: Spec, table: Data): Data => {
 }
 
 export const TOTAL = /\b(total|totale|totaal|sum|summe|gesamt|suma|net|netto|result|resultado|saldo|balance)\b/i
+/** All regions is one too, when it is the sum. */
+const SUM = new RegExp(`${TOTAL.source}|^(all|overall|combined|todos|todas|alle)\\b`, 'i')
 /** A column called a total that is the sum of the ones before it, by name. */
 export function totalColumn({ series }: Data): string | null {
   const last = series.at(-1), before = series.slice(0, -1)
-  if (!last || before.length < 2 || !TOTAL.test(last.name)) return null
+  if (!last || before.length < 2 || !SUM.test(last.name)) return null
   return last.values.every((v, i) => { const sum = before.reduce((a, x) => a + (x.values[i] ?? 0), 0); return Math.abs(sum - (v ?? 0)) <= Math.abs(sum) * 1e-3 }) ? last.name : null
 }
 /** The row that is called a total and is the sum of all others. */
 export function totalRow({ cats, series: [first] }: Data): number | null {
   if (!first || cats.length < 3) return null
-  const sum = first.values.reduce<number>((a, v) => a + (v ?? 0), 0), at = cats.findIndex((c, i) => TOTAL.test(c) && first.values[i] !== null && Math.abs(sum - 2 * first.values[i]!) <= Math.abs(sum) * 2e-3)
+  const sum = first.values.reduce<number>((a, v) => a + (v ?? 0), 0), at = cats.findIndex((c, i) => SUM.test(c) && first.values[i] !== null && Math.abs(sum - 2 * first.values[i]!) <= Math.abs(sum) * 2e-3)
   return at < 0 ? null : at
 }
 
