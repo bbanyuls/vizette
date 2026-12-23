@@ -124,7 +124,7 @@ test('an empty title is typed where it will stand', async ({ editor, page }) => 
 })
 
 test('a paste that cannot be read names the cell, and single answers are counted', async ({ page }) => {
-  await page.goto('/')
+  await page.goto('/app/')
   await page.getByRole('button', { name: 'New chart' }).first().click()
   const data = page.getByLabel('Your data', { exact: true }), window = page.getByRole('dialog')
   await data.fill("Name\tHeight\nAna\t5'11\nBen\t6'2")
@@ -144,7 +144,7 @@ test('a point in a small panel speaks for its own panel only', async ({ editor, 
 })
 
 test('numbers that can be read two ways are asked about before the chart is made', async ({ editor, page }) => {
-  await page.goto('/')
+  await page.goto('/app/')
   await page.getByRole('button', { name: 'New chart' }).first().click()
   await page.getByLabel('Your data', { exact: true }).fill('Provincia\tViviendas\nSoria\t12.450\nTeruel\t15.210')
   await page.getByLabel('How to read 12.450').click()

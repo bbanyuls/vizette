@@ -69,7 +69,7 @@ test('readers zoom into a map and move it', async ({ editor, page, context }) =>
 
 test('every mark of every chart type tells a reader its value', async ({ page, context }) => {
   test.setTimeout(120_000)
-  await page.goto('/')
+  await page.goto('/app/')
   await page.locator('.paper svg').waitFor()
   const pages = await page.evaluate(async () => {
     const load = (m: string) => import(/* @vite-ignore */ `/src/chart/${m}.ts`)

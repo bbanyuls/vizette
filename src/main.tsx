@@ -8,9 +8,15 @@ import '@fontsource-variable/ibm-plex-sans'
 import '@fontsource-variable/newsreader'
 import '@fontsource-variable/bricolage-grotesque'
 import { FONTS } from './chart/themes'
+import { bring } from './start'
+import { add } from './store'
 import { App } from './ui/App'
 import './styles.css'
 import './ui/mode'
+
+// A chart begun on the landing page goes on here.
+const begun = bring()
+if (begun) add(begun)
 
 // Text is measured while drawing, so the chart fonts must be ready first.
 const fonts = Promise.all(FONTS.map((f) => document.fonts.load(`400 16px "${f.value}"`)))

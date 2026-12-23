@@ -8,12 +8,13 @@ A desktop chart editor. Paste a table or open an Excel file, click any part of t
 
 ```sh
 npm install
-npm run dev     # http://localhost:5173
+npm run dev     # http://localhost:5173, the editor is at /app/
 npm run check   # lint, types and unit tests
 npm run e2e     # browser tests
 npm run build
 ```
 
+- `index.html` and `src/landing` are the landing page at `/`. Its charts are drawn by the same code as the editor, which is at `/app/`.
 - `src/chart/render.ts` turns a chart document into SVG. The canvas, thumbnails and exports all use it.
 - `src/chart/settings.ts` lists every setting. The settings card and ⌘K search are built from it.
 - `src/chart/checks.ts` holds the suggestions shown in the Suggestions panel.

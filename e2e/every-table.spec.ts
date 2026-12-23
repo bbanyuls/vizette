@@ -20,7 +20,7 @@ const TABLES: Record<string, string> = {
 test.skip(({ browserName }) => browserName !== 'chromium', 'Text is measured in Chrome')
 
 for (const [name, text] of Object.entries(TABLES)) test(`a table of ${name} can be read as every chart, on a phone too`, async ({ page }) => {
-  await page.goto('/')
+  await page.goto('/app/')
   await page.locator('.paper svg').waitFor()
   const wrong = await page.evaluate(async ([name, text]) => {
     // Loaded by address from the development server, so nothing extra ends up in the app.

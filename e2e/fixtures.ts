@@ -41,7 +41,7 @@ export const test = base.extend<{ editor: Editor }>({
     const errors: string[] = []
     page.on('pageerror', (e) => errors.push(e.message))
     page.on('console', (m) => { if (['error', 'warning'].includes(m.type())) errors.push(m.text()) })
-    await page.goto('/')
+    await page.goto('/app/')
     await page.locator('.paper svg').waitFor()
     await use(new Editor(page))
     expect(errors).toEqual([])

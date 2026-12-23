@@ -1,0 +1,32 @@
+import type { ReactNode } from 'react'
+import { createRoot } from 'react-dom/client'
+import '@fontsource-variable/schibsted-grotesk'
+import '@fontsource-variable/source-serif-4'
+import '@fontsource-variable/sofia-sans-condensed'
+import '@fontsource-variable/figtree'
+import '@fontsource-variable/ibm-plex-sans'
+import '@fontsource-variable/newsreader'
+import '@fontsource-variable/bricolage-grotesque'
+import { Checks } from './Checks'
+import { Hero } from './Hero'
+import { Looks } from './Looks'
+import { Paste } from './Paste'
+import { Sizes } from './Sizes'
+
+const at = (id: string) => document.getElementById(id)!
+createRoot(at('hero')).render(<Hero />)
+
+/** Charts further down are drawn when they come close. */
+const later = new Map<Element, () => void>()
+const near = new IntersectionObserver((all) => { for (const e of all) if (e.isIntersecting) { near.unobserve(e.target); later.get(e.target)!() } }, { rootMargin: '800px' })
+const when = (el: HTMLElement, into: HTMLElement, node: ReactNode) => { later.set(el, () => createRoot(into).render(node)); near.observe(el) }
+when(at('paste'), at('paste'), <Paste />)
+const looks = at('looks')
+when(looks, looks.appendChild(document.createElement('div')), <Looks band={looks} />)
+when(at('checks'), at('checks'), <Checks />)
+when(at('sizes'), at('sizes'), <Sizes />)
+
+for (const b of document.querySelectorAll('[data-share]')) b.addEventListener('click', async () => {
+  const url = location.origin + '/', say = (t: string) => { document.querySelector('[data-shared]')!.textContent = t; b.textContent = t === 'Link copied' ? t : b.textContent }
+  try { if (navigator.share) await navigator.share({ title: 'DataHandle', url }); else { await navigator.clipboard.writeText(url); say('Link copied') } } catch (e) { if ((e as Error).name !== 'AbortError') say(`Open ${location.host} on your computer`) }
+})
