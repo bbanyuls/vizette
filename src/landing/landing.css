@@ -228,7 +228,7 @@ h1 { font-size: clamp(44px, 5.05vw, 96px); line-height: .98; }
 .kept li { padding-block: 16px; border-top: 1px solid var(--well); color: var(--t2); text-wrap: pretty; }
 .kept b { color: var(--t1); font-weight: 500; }
 .yours footer { display: flex; align-items: center; justify-content: space-between; gap: 12px 32px; margin-top: clamp(72px, 9vw, 144px); color: var(--t2); font-size: 15px; line-height: 22px; }
-.yours footer .logo { color: var(--t1); }
+.yours footer a { color: var(--t1); }
 
 @media (max-width: 1079px) {
   .hero { min-height: 0; }
