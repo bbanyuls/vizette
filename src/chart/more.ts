@@ -34,7 +34,7 @@ export interface Kit {
   gridline: (x1: number, y1: number, x2: number, y2: number) => string
   num: (n: number) => string
   /** Writes numbers with the decimals these values need. */
-  writer: (values: number[]) => (n: number) => string
+  writer: (values: number[], unit?: { prefix: string; suffix: string } | null) => (n: number) => string
   paint: (name: string) => string
   ticksFor: (scale: ReturnType<typeof scaleLinear<number, number>>, count: number, across: boolean, plain?: boolean) => { ticks: number[]; say: (n: number) => string }
   thin: (spans: [number, number][], even: boolean) => boolean[]
@@ -65,9 +65,9 @@ export function scaleKey(k: Kit, L: number, T: number, R: number, whole: number[
 }
 
 /** How many lines of a name fit in a row. */
-const rowsIn = (high: number, fs: number) => Math.max(1, Math.min(3, Math.floor(high / (fs * 1.15))))
+export const rowsIn = (high: number, fs: number) => Math.max(1, Math.min(3, Math.floor(high / (fs * 1.15))))
 /** Lines of a name, centered on the middle of its row. */
-const stacked = (lines: string[], mid: number, fs: number, draw: (t: string, y: number) => string) => lines.map((t, i) => draw(t, mid + fs * 0.35 + (i - (lines.length - 1) / 2) * fs * 1.1)).join('')
+export const stacked = (lines: string[], mid: number, fs: number, draw: (t: string, y: number) => string) => lines.map((t, i) => draw(t, mid + fs * 0.35 + (i - (lines.length - 1) / 2) * fs * 1.1)).join('')
 
 /** A table whose cells are shaded by value. */
 export function heatmap(k: Kit) {
@@ -136,8 +136,9 @@ export function treemap(k: Kit) {
     let g = rect(l + gap, t + gap, ww, h, fill, ` rx="${thumb ? 0 : Math.max(0, Math.min(mk.radius, ww / 4, h / 4))}"${k.tip(`${cat}: ${k.num(v)}\n${percent(s.format.locale, v / total)} of total`)}`)
     const n = mk.numbers === 'off' ? '' : mk.numbers === 'on' ? k.num(v) : percent(s.format.locale, v / total), pad = Math.min(10, ww * 0.1)
     if (!thumb && s.legend !== 'none' && ww > fs * 3 && h > fs * 1.7) {
-      const most = Math.floor((h - pad) / (fs * 1.2)), lines = k.fitted(cat, ww - pad * 2, Math.max(1, Math.min(3, most - (n ? 1 : 0)))), look = { fill: onColor(fill), weight: 600 }
-      if (lines[0] === cat || lines[0].length > 2) {
+      const most = Math.floor((h - pad) / (fs * 1.2)), lines = k.fitted(k.say(cat), ww - pad * 2, Math.max(1, Math.min(3, most - (n ? 1 : 0)))), look = { fill: onColor(fill), weight: 600 }
+      // The first letters of a date or a short name say nothing.
+      if (!lines.at(-1)!.endsWith('…') || lines.join('').length > 6) {
         g += lines.map((q, j) => k.text(l + gap + pad, t + gap + pad * 0.6 + fs * (1 + j * 1.2), q, look)).join('')
         if (n && most > lines.length && k.w(n) < ww - pad * 2) g += k.text(l + gap + pad, t + gap + pad * 0.6 + fs * (1 + lines.length * 1.2), n, { ...look, weight: 400 })
       }
@@ -176,7 +177,7 @@ export function waffle(k: Kit) {
     let g = Array.from({ length: share[i] }, () => { const c = at++; return rect(x0 + (c % 10) * cell, y0 + Math.floor(c / 10) * cell, cell * 0.9, cell * 0.9, q.color, ` rx="${thumb ? 0 : Math.min(mk.radius, cell / 2)}"${tip}`) }).join('')
     if (named) {
       const y = y0 + lh * (i + 0.5), box = fs * 0.85, n = says(q, i)
-      g += rect(x0 + side + 28 - cell * 0.1, y - box / 2, box, box, q.color, ` rx="${box / 4}"`) + (() => { const lines = k.fitted(q.name, room - fs * 1.8 - k.w(n, fs, 700), two ? 2 : 1); return stacked(lines, y, fs, (t, at) => k.text(x0 + side + 28 + fs * 1.3, at, t, { fill: st.text, weight: s.highlight.includes(q.name) ? 700 : 500, tail: t === lines.at(-1) ? n : '' })) })()
+      g += rect(x0 + side + 28 - cell * 0.1, y - box / 2, box, box, q.color, ` rx="${box / 4}"`) + (() => { const lines = k.fitted(k.say(q.name), room - fs * 1.8 - k.w(n, fs, 700), two ? 2 : 1); return stacked(lines, y, fs, (t, at) => k.text(x0 + side + 28 + fs * 1.3, at, t, { fill: st.text, weight: s.highlight.includes(q.name) ? 700 : 500, tail: t === lines.at(-1) ? n : '' })) })()
     }
     k.put(k.part('series:' + q.name, g))
   })
@@ -233,7 +234,8 @@ export function bump(k: Kit) {
   let [L, T, R, B] = k.box
   const names = thumb || s.legend === 'none' ? 0 : Math.min(Math.max(...cols.map((c) => k.w(c.name, fs, 700))) + 14, (R - L) * 0.32)
   // Long names wrap when that keeps all of them. Dates are short, and thinned out instead.
-  const room = (R - L - names) / Math.max(1, cats.length) - 8, wrapped = room > fs * 4 && !isTime(cats) && cats.some((c) => k.w(c) > room), heads = cats.map((c) => (wrapped ? k.fitted(c, room, 3) : [k.say(c)]))
+  // The first name moves inwards to stay on the sheet, which leaves less for the rest.
+  const room = cats.length > 1 ? (((R - L - names - fs * 1.9) / (cats.length - 1) - 10) * 2) / 3 : R - L - names, wrapped = room > fs * 4 && !isTime(cats) && cats.some((c) => k.w(c) > room), heads = cats.map((c) => (wrapped ? k.fitted(c, room, 3) : [k.say(c)]))
   if (!thumb && s.labels.show) B -= fs * (0.7 + 1.2 * Math.max(...heads.map((h) => h.length)))
   const step = (B - T) / cols.length, rad = thumb ? 1.6 : Math.min(step * 0.42, fs * 0.95)
   const l = L + rad, r = R - names - rad, x = (i: number) => (cats.length === 1 ? (l + r) / 2 : l + ((r - l) * i) / (cats.length - 1)), y = (slot: number) => T + step * (slot + 0.5)

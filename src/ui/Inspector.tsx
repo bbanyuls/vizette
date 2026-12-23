@@ -494,7 +494,7 @@ function Bands({ spec }: { spec: Spec }) {
     {spans.length === 0 && <p className="hint">Mark a period, such as a holiday or a crisis</p>}
     {spans.map((x, i) => (
       <div className="band" key={x.id}>
-        <input className="field" aria-label={`Name of range ${i + 1}`} value={x.label} placeholder="Name" onChange={(e) => set(x.id, { label: e.target.value })} />
+        <input className="field" aria-label={`Name of range ${i + 1}`} value={x.label} placeholder="Name" autoFocus={x.label === ''} onChange={(e) => set(x.id, { label: e.target.value })} />
         <button className="icon" aria-label={`Delete range ${i + 1}`} onClick={() => removeBand(x.id)}><Trash2 /></button>
         <Pick label={`Start of range ${i + 1}`} value={x.from} options={options} onChange={(v) => set(x.id, { from: v })} />
         <Pick label={`End of range ${i + 1}`} value={x.to} options={options} onChange={(v) => set(x.id, { to: v })} />

@@ -45,3 +45,15 @@ test('a new column is ready to be named', async ({ editor, page }) => {
   await page.keyboard.type('Forecast')
   await expect(page.locator(':focus')).toHaveValue('Forecast')
 })
+
+test('a new range is ready to be named, and a chart can be made from the keyboard', async ({ editor, page }) => {
+  await editor.openPart('Lines and ranges')
+  await page.getByRole('button', { name: 'Range', exact: true }).click()
+  await page.keyboard.type('Rent cap')
+  await expect(page.getByLabel('Name of range 1')).toHaveValue('Rent cap')
+  await page.getByRole('button', { name: 'New chart' }).click()
+  await page.getByLabel('Your data', { exact: true }).fill('City\tVisits\nOslo\t4\nRome\t7')
+  await expect(page.getByRole('button', { name: 'Create chart' })).toBeEnabled()
+  await page.keyboard.press('ControlOrMeta+Enter')
+  await editor.expectChart({ table: [['City', 'Visits'], ['Oslo', '4'], ['Rome', '7']] })
+})

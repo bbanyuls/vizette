@@ -58,7 +58,7 @@ export function NewChart({ data, onData, shelf, onMade }: { data: Incoming | nul
       onOpenChangeComplete={(open) => { if (open) made.current = false; else if (made.current) write('title') }}>
       <Dialog.Portal>
         <Dialog.Backdrop className="scrim" />
-        <Dialog.Popup className="popup dialog" finalFocus={() => (made.current ? false : document.querySelector<HTMLElement>('.paper-svg'))}>
+        <Dialog.Popup className="popup dialog" onKeyDown={(e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && chosen) { e.preventDefault(); make(chosen) } }} finalFocus={() => (made.current ? false : document.querySelector<HTMLElement>('.paper-svg'))}>
           <Dialog.Title>New chart</Dialog.Title>
           <Dialog.Description>Names go in the first row, labels in the first column</Dialog.Description>
           <div className="make">
@@ -86,7 +86,7 @@ export function NewChart({ data, onData, shelf, onMade }: { data: Incoming | nul
           <input ref={file} type="file" accept=".csv,.tsv,.txt,.xlsx" hidden aria-label="Data file" onChange={async (e) => { const f = e.target.files?.[0]; e.target.value = ''; const t = await readFile(f); if (t) onData(t) }} />
           <div className="dialog-foot">
             <button className="btn" onClick={() => file.current?.click()}>Choose a file</button>
-            <button className="btn primary" disabled={!chosen} onClick={() => chosen && make(chosen)}>Create chart</button>
+            <button className="btn primary" title="Create chart ⌘Enter" disabled={!chosen} onClick={() => chosen && make(chosen)}>Create chart</button>
           </div>
         </Dialog.Popup>
       </Dialog.Portal>
