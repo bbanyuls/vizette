@@ -9,7 +9,7 @@ import { savePictures } from '../export'
 import { Art } from '../picture/Art'
 import { colorsIn, onPicture } from '../picture/lines'
 import { plain } from '../picture/paint'
-import { shades } from '../picture/shades'
+import { said, shades } from '../picture/shades'
 import { addAll, useChart } from '../store'
 import { Mini } from './Chart'
 import { toast } from './toast'
@@ -34,7 +34,7 @@ export function Destinations({ onClose }: { onClose: () => void }) {
   const paintIn = (i: number) => { setChosen(i); keep(PICTURE, String(i)) }
   const download = async () => {
     setStep(0)
-    try { await savePictures(some, color, nameOf(spec), setStep); onClose() } catch { toast('Export failed, try again') }
+    try { await savePictures(some, nameOf(spec), setStep, color); onClose() } catch { toast('Export failed, try again') }
     setStep(null)
   }
   const open = () => {
@@ -65,7 +65,7 @@ export function Destinations({ onClose }: { onClose: () => void }) {
             {colors.length > 0 && <div className="behind" role="group" aria-label="Background">
               <span>Background</span>
               <button className="none" aria-label="No background" title="None" aria-pressed={!painted} onClick={() => paintIn(-1)} />
-              {colors.map((c, i) => <button key={c} aria-label={`Painted in ${c}`} title="Painted from this chart" aria-pressed={c === color} style={{ background: plain(shades(c)) }} onClick={() => paintIn(i)} />)}
+              {colors.map((c, i) => <button key={c} aria-label={`Painted in ${said(c)}`} title={`Painted from this chart, in ${said(c)}`} aria-pressed={c === color} style={{ background: plain(shades(c)) }} onClick={() => paintIn(i)} />)}
             </div>}
             <button className="btn" disabled={!some.length || step !== null} onClick={open}>{some.length > 1 ? 'Add as charts' : 'Add as a chart'}</button>
             <button className="btn primary" disabled={!some.length || step !== null} onClick={() => void download()}>{step !== null ? `Drawing ${step + 1} of ${some.length}` : some.length > 1 ? `Download ${some.length} PNGs` : 'Download PNG'}</button>

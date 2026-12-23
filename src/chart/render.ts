@@ -26,7 +26,10 @@ interface Options {
   height?: number
   /** Filled with where every value is drawn, by `spotKey`. */
   spots?: Spots
+  /** Filled with the targets that can be moved: which way, where they are, and the value at another place. */
+  holds?: Map<string, Hold>
 }
+export interface Hold { side: 'x' | 'y'; at: number; value: (at: number) => number }
 export type Spots = Map<string, [number, number]>
 export type Box = [left: number, top: number, right: number, bottom: number]
 /** From the side of the words that faces the point, to the point: where an arrow starts and what it bends around. Null when the words cover the point. */
@@ -65,7 +68,9 @@ function measure(text: string, size: number, weight: number, font: string) {
 const numbers = (f: Spec['format'], o: Intl.NumberFormatOptions) => {
   const n = new Intl.NumberFormat(f.locale, { useGrouping: 'always' as never, ...o })
   // What rounds to nothing is not below nothing.
-  return (v: number) => { const t = n.format(Math.abs(v)); return (v < 0 && /[1-9١-٩۱-۹]/.test(t) ? '−' : '') + f.prefix + t + f.suffix }
+  // Three hundred zeros have no room beside any bar.
+  const vast = new Intl.NumberFormat(f.locale, { notation: 'scientific', maximumFractionDigits: 2 })
+  return (v: number) => { const t = (Math.abs(v) < 1e18 ? n : vast).format(Math.abs(v)); return (v < 0 && /[1-9١-٩۱-۹]/.test(t) ? '−' : '') + f.prefix + t + f.suffix }
 }
 
 export function formatter({ format: f }: Pick<Spec, 'format'>, values: number[]) {
@@ -773,7 +778,7 @@ export function render(input: Spec, o: Options = {}): string {
     const wide = s.lines.flatMap((x) => { const n = refValue(x, averaged()); return n === null ? [] : [w(refWords(x, n, num).join('  '), fs, 700) + 16] })
     return !wide.length ? 0 : wide.reduce((a, n) => a + n, 0) > room ? wide.length : 1
   }
-  function refs(v: (n: number) => number, box: [number, number, number, number], across: boolean, mean: number, fmt = num, gutter = 0) {
+  function refs(v: { (n: number): number; invert(at: number): number }, box: [number, number, number, number], across: boolean, mean: number, fmt = num, gutter = 0) {
     if (thumb || !hasLines(s.type)) return
     const [l, t, r, b] = box
     let floor = t
@@ -786,6 +791,9 @@ export function render(input: Spec, o: Options = {}): string {
     for (const [i, { x, val }] of sorted.entries()) {
       const at = v(val)
       if (across ? at < t - 1 || at > b + 1 : at < l - 1 || at > r + 1) continue
+      const held = o.edit && !split && x.value !== 'average', line = across ? [l, at, r, at] : [at, t, at, b]
+      if (held) o.holds?.set(x.id, { side: across ? 'y' : 'x', at, value: (to) => v.invert(to) })
+      const grip = held ? `<line data-hold="${across ? 'y' : 'x'}" x1="${line[0]}" y1="${line[1]}" x2="${line[2]}" y2="${line[3]}" stroke="transparent" stroke-width="12"/>` : ''
       const [name, n] = refWords(x, val, fmt), label = `${name}  ${n}`
       if (gutter) {
         // Beside the columns, where nothing sits behind the words.
@@ -793,11 +801,10 @@ export function render(input: Spec, o: Options = {}): string {
         const y = Math.max(floor + tall / 2, Math.min(at, b - tall / 2))
         floor = y + tall / 2 + 3
         out.push(part('ref:' + x.id, `<line x1="${l}" y1="${at}" x2="${r}" y2="${at}" stroke="${esc(st.text)}" stroke-width="1.5" stroke-dasharray="${dashOf(x)}"/>` +
-          lines.map((q, i) => text(r + 8, y + fs * 0.35 + (i - (lines.length - 1) / 2) * fs * 1.15, q, { fill: st.text, weight: !one && i === lines.length - 1 ? 700 : 500, tail: one ? n : '' })).join('')))
+          lines.map((q, i) => text(r + 8, y + fs * 0.35 + (i - (lines.length - 1) / 2) * fs * 1.15, q, { fill: st.text, weight: !one && i === lines.length - 1 ? 700 : 500, tail: one ? n : '' })).join('') + grip))
         continue
       }
       const ww = w(label, fs, 700)
-      const line = across ? [l, at, r, at] : [at, t, at, b]
       let words = ''
       if (split) words = ''
       else if (across) {
@@ -811,7 +818,7 @@ export function render(input: Spec, o: Options = {}): string {
         edge = mid + ww / 2 + 16
         words = text(mid, t - 7 - (rows > 1 ? row++ : 0) * fs * 1.3, name, { tail: n, fill: st.text, weight: 500, anchor: 'middle' })
       }
-      out.push(part('ref:' + x.id, `<line x1="${line[0]}" y1="${line[1]}" x2="${line[2]}" y2="${line[3]}" stroke="${esc(st.text)}" stroke-width="1.5" stroke-dasharray="${dashOf(x)}"/>` + words))
+      out.push(part('ref:' + x.id, `<line x1="${line[0]}" y1="${line[1]}" x2="${line[2]}" y2="${line[3]}" stroke="${esc(st.text)}" stroke-width="1.5" stroke-dasharray="${dashOf(x)}"/>` + words + grip))
     }
   }
   /** What an average refers to: totals when stacked, the emphasized series when there is one. */
@@ -1247,8 +1254,9 @@ export function render(input: Spec, o: Options = {}): string {
       out.push(part('fill:' + q.x.id, q.x.below ? paint(shape((n) => tiny(n, 1)), q.color) + paint(shape((n) => tiny(n, -1)), q.x.below) : paint(shape(() => true), q.color)))
     }
     for (const c of others) out.push(`<path d="${line<number | null>().defined((x) => x !== null).curve(curve).x((_, k) => pos(k)).y((x) => v(x!))(c.v)}" fill="none" stroke="${esc(mix(st.muted, st.background, 0.65))}" stroke-width="1"/>`)
+    // Without one of its layers a pile has no true height, so all of it stops where a value is missing between two others.
+    const stacked = s.type === 'area-stacked', holes = cats.map((_, k) => stacked && cols.some((c) => c.v[k] === null && c.v.slice(0, k).some((n) => n !== null) && c.v.slice(k + 1).some((n) => n !== null)))
     for (const c of cols) {
-      const stacked = s.type === 'area-stacked'
       const before = { up: [...acc.up], down: [...acc.down] }
       const pts = c.v.map((val, k) => {
         if (!stacked) return { k, y0: dom[0] > 0 ? dom[0] : 0, y1: val, val }
@@ -1256,8 +1264,8 @@ export function render(input: Spec, o: Options = {}): string {
         pile[k] += val ?? 0
         return { k, y0, y1: val === null ? null : pile[k], val }
       })
-      const ok = (p: (typeof pts)[number]) => p.y1 !== null
-      for (const p of pts) if (p.y1 !== null && p.val !== null) spots.set(spotKey(cats[p.k], c.name), [pos(p.k), v(p.y1)])
+      const ok = (p: (typeof pts)[number]): p is (typeof pts)[number] & { y1: number } => p.y1 !== null && !holes[p.k]
+      for (const p of pts) if (ok(p) && p.val !== null) spots.set(spotKey(cats[p.k], c.name), [pos(p.k), v(p.y1)])
       const own = s.series[c.name] ?? {}
       const lw = thumb ? 1.5 : (own.width ?? (behind(c.name) ? Math.max(1, mk.line * 0.45) : mk.line)) + (strong(c.name) ? 0.75 : 0)
       let g = ''
@@ -1279,7 +1287,8 @@ export function render(input: Spec, o: Options = {}): string {
           const top = (sg: number) => line<(typeof pts)[number]>().defined((p) => ok(p) && [p.k - 1, p.k, p.k + 1].some((i) => (c.v[i] ?? 0) * sg > 0)).curve(curve).x((p) => pos(p.k)).y((p) => v(p.y1!))
           edges.push(`<path d="${(sides.length > 1 ? sides.map((x, i) => top(i ? -1 : 1)(x) ?? '') : [top(1)(pts) ?? '']).join('')}" fill="none" stroke="${esc(mix(c.color, st.text, 0.35))}" stroke-width="${thumb ? 0.5 : 1}" stroke-linejoin="round" pointer-events="none"/>`)
           // A point with a gap on both sides has no width, so it is drawn as a thin column.
-          for (const p of pts) if (p.val && c.v[p.k - 1] == null && c.v[p.k + 1] == null) g += `<path d="M${pos(p.k)},${v(p.y0)}V${v(p.y1!)}" stroke="${esc(c.color)}" stroke-width="${thumb ? 2 : 6}"/>`
+          const none = (k: number) => c.v[k] == null || holes[k]
+          for (const p of pts) if (p.val && ok(p) && none(p.k - 1) && none(p.k + 1)) g += `<path d="M${pos(p.k)},${v(p.y0)}V${v(p.y1!)}" stroke="${esc(c.color)}" stroke-width="${thumb ? 2 : 6}"/>`
         }
       }
       const slot = columns.indexOf(c)
@@ -1300,7 +1309,7 @@ export function render(input: Spec, o: Options = {}): string {
         } else g += drawnLine(p ?? '', dash)
         if (o.edit) g += `<path d="${p}" fill="none" stroke="transparent" stroke-width="16"/>`
       }
-      for (const q of pts) if (slot < 0 && q.y1 !== null && q.val !== null && !thumb) {
+      for (const q of pts) if (slot < 0 && ok(q) && q.val !== null && !thumb) {
         const alone = c.v[q.k - 1] == null && c.v[q.k + 1] == null, end = mk.ends && c.v.slice(q.k + 1).every((n) => n === null)
         if ((mk.points || slope || alone || end) && !stacked) g += symbol(pos(q.k), v(q.y1), lw + (end ? 3 : 2), c.color, { hollow: mk.hollow, edge: 1.5 })
         if (live) g += `<circle cx="${pos(q.k)}" cy="${v(q.y1)}" r="9" fill="transparent"${tipAttr(`${whenOf(q.k)}\n${c.name}: ${num(q.val)}`)}${isPlain(s) ? ` data-c="${esc(c.color)}"${split ? ' data-p=""' : ''}` : ''}/>`

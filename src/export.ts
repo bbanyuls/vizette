@@ -163,7 +163,7 @@ export async function saveAll(charts: Spec[], name: string, step: (done: number)
   await zip(files, fileName({ title: name }))
 }
 /** One chart at several sizes: a picture on its own, or all of them in one file. */
-export async function savePictures(list: { name: string; spec: Spec; scale: number; clear?: [number, number]; on?: OnPicture }[], color: string | undefined, title: string, step: (done: number) => void) {
+export async function savePictures(list: { name: string; spec: Spec; scale: number; clear?: [number, number]; on?: OnPicture }[], title: string, step: (done: number) => void, color?: string) {
   const base = fileName({ title }), as = (name: string) => `${base}-${fileName({ title: name })}.png`
   const draw = (p: (typeof list)[number]) => (p.on && color ? toPicture(p.on, color, p.scale) : toPng(p.spec, p.scale, false, p.clear))
   if (list.length === 1) return save(await draw(list[0]), as(list[0].name))

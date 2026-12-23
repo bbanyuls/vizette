@@ -78,8 +78,8 @@ test('an empty layer of a stacked area has no outline', () => {
   const svg = draw('area-stacked', 'M,Up,Down\nJan,10,-4\nFeb,12,-5\nMar,17,-6\nApr,,-3\nMay,9,-4')
   const lines = [...svg.matchAll(/<path d="([^"]*)" fill="none"[^>]*stroke-linejoin="round" pointer-events="none"/g)].map((m) => m[1])
   expect(lines).toHaveLength(2)
-  // The lower layer has one outline, not a second one along the layer above it.
-  expect(lines.map((d) => d.split('M').length - 1).sort()).toEqual([1, 2])
+  // Both stop where one has no value, and the lower layer has no second outline along the layer above it.
+  expect(lines.map((d) => d.split('M').length - 1)).toEqual([2, 2])
 })
 test('one column of shares is named as pointless', () => {
   expect(runChecks(newSpec({ type: 'bar-share', table: parseText('a,b\nx,3\ny,4') })).map((c) => c.id)).toContain('full')

@@ -219,7 +219,18 @@ export function parseText(text: string): string[][] {
   const { data } = Papa.parse<string[]>(text.replace(/^\ufeff?[^\S\t]*/, '').trimEnd(), {
     delimiter: text.includes('\t') ? '\t' : '', skipEmptyLines: 'greedy',
   })
-  return square(data)
+  return square(unsplit(data, lines.filter((l) => l.replace(/[,;]/g, '').trim())))
+}
+
+/** A title above comma-separated data may hold a comma of its own, "Spending by category, 2023", which is no border between cells. */
+function unsplit(data: string[][], lines: string[]): string[][] {
+  const at = data.slice(0, 4).findIndex((r, i) => r.length > 1 && !lines[i]?.includes(', ')), above = lines.slice(0, at)
+  if (at < 1 || !above.some((l) => l.includes(', ')) || above.some((l) => /["\t;|]/.test(l))) return data
+  const [head, ...body] = data.slice(at), number = (c: string) => toNumber(c, '.') !== null
+  // The next line has to be the heading of a table: words over numbers, and as wide as what stands under it.
+  if (!body.length || body.some((r) => r.length !== head.length) || !body.some((r) => r.slice(1).some(number))) return data
+  if (data.slice(0, at).every((r) => r.length === head.length) && head.some(number)) return data
+  return [...above.map((l) => [l.replace(/^\ufeff/, '').replace(/,+$/, '')]), head, ...body]
 }
 
 /** Rows kept from pasted or imported data. */
@@ -463,6 +474,8 @@ export function writeDates(cats: string[], as: 'year' | 'month' | 'day' | 'full'
 export function sayCats(cats: string[], as: 'typed' | 'year' | 'month' | 'day' | 'full', locale: string): string[] {
   if (as !== 'typed') return writeDates(cats, as, locale) ?? cats
   const own = cats.map(bare)
+  // 13/01/2024 has one reading. 03/04/2024 on its own has two, so that stays as it was typed.
+  if (cats.length > 1 && own.every((c) => /^\d{1,2}[/.-]\d{1,2}[/.-]\d{4}$/.test(c)) && dayOrder(own).sure) return writeDates(cats, 'full', locale) ?? cats
   if (!cats.length || !own.every((c) => /^\d{4}-\d\d(-\d\d)?$/.test(c)) || own.every(isSeason)) return cats
   const months = own.every((c) => c.length === 7 || c.endsWith('-01'))
   return writeDates(cats, cats.length > 1 && own.every((c) => c.endsWith('-01-01')) ? 'year' : months ? 'month' : 'full', locale) ?? cats
@@ -619,6 +632,8 @@ export function suggestTypes(pasted: string[][]): ChartType[] {
   // Parts that are all about the same size say nothing as areas.
   const even = n === 1 && Math.max(...series[0].values.map((v) => v ?? 0)) < 2 * Math.min(...series[0].values.filter((v) => v !== null))
   if (n === 1 && positive && even && rows > 6 && rows <= 40) return ['bar', 'bar-lollipop', 'column', 'strip']
+  // Shares of people who could choose several answers are not slices of one whole.
+  if (n === 1 && positive && readUnit(table).suffix.trim() === '%' && series[0].values.reduce((a: number, v) => a + (v ?? 0), 0) > 103) return ['bar', 'bar-lollipop', 'column', 'strip']
   if (n === 1 && positive && isRate(s, series[0])) return rows > 40 ? ['histogram', 'strip', 'bar'] : ['bar', 'bar-lollipop', 'column', 'strip']
   if (n === 1) return rows > 40 ? ['histogram', 'strip', 'bar', 'treemap'] : positive ? rows <= 6 ? ['bar', 'column', 'donut', 'waffle'] : ['bar', 'bar-lollipop', 'treemap', 'column'] : ['bar', 'column', 'column-waterfall']
   if (n === 2) return rows >= 8 ? ['scatter', 'dots', 'butterfly', 'bar'] : ['dots', 'bar', 'column', 'scatter']

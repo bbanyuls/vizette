@@ -163,7 +163,7 @@ export function runChecks(s: Spec): Check[] {
     out.push({ id: 'turns', part: 'marks', serious: true, text: `${turns.name} goes above and below zero, so its layer is wrong between the dates.`, fix: { label: 'Use stacked columns', apply: as('column-stacked') } })
 
   if ((isStacked(s.type) && values.includes(null)) || (slices && d.series[0].values.includes(null)))
-    out.push({ id: 'missing', part: 'marks', serious: true, text: isShare(s.type) ? 'Some values are missing, so the shares of the others look larger than they are.' : 'Some values are missing, so the total looks smaller than it is.' })
+    out.push({ id: 'missing', part: 'marks', serious: true, text: isShare(s.type) ? 'Some values are missing, so the shares of the others look larger than they are.' : s.type === 'area-stacked' ? 'Some values are missing, so the stack stops there or looks smaller than it is.' : 'Some values are missing, so the total looks smaller than it is.' })
 
   const total = dataOf(s).series.length
   if (isSingle(s.type) && !isMap(s.type) && total > 1)

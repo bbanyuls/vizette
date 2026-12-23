@@ -5,6 +5,12 @@ export function lch(hex: string): [number, number, number] {
   const x = 1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s, y = 0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s
   return [0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s, Math.hypot(x, y), ((Math.atan2(y, x) * 180) / Math.PI + 360) % 360]
 }
+const HUES: [number, string][] = [[15, 'pink'], [45, 'red'], [75, 'orange'], [112, 'yellow'], [160, 'green'], [232, 'teal'], [280, 'blue'], [320, 'purple'], [360, 'pink']]
+/** What people call a color, to tell buttons apart without seeing them. */
+export function said(hex: string) {
+  const [l, c, h] = lch(hex)
+  return c < 0.03 ? (l > 0.9 ? 'white' : l < 0.25 ? 'black' : 'grey') : (l < 0.42 ? 'dark ' : l > 0.8 ? 'light ' : '') + HUES.find(([to]) => h <= to)![1]
+}
 export type Lab = [number, number, number]
 const lab = (L: number, C: number, H: number): Lab => [L, C * Math.cos((H * Math.PI) / 180), C * Math.sin((H * Math.PI) / 180)]
 function rgb([L, a, b]: Lab): Lab {

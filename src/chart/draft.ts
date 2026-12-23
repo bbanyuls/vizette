@@ -37,6 +37,8 @@ export function draft(table: string[][], type: ChartType = mapOfWords(table) ?? 
     // Only suppress an outlier when it would flatten the other lines on a shared axis.
     const odd = outlier(all.series)
     if (odd && all.series.length > 2) hide([odd])
+    // More lines than anyone can follow get a small chart each.
+    else if (type === 'line' && all.series.length > 8 && all.series.length <= 20) spec.panels = true
     // Of two, both are wanted: a price and how much was sold.
     else if (all.series.length === 2 && unlike(all)) Object.assign(spec, { panels: true, free: true })
   }

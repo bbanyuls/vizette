@@ -5,6 +5,7 @@ import { dataOf, wordColumns } from './data'
 import { drawn, tinted, render } from './render'
 import { together } from './tip'
 import { canSplit, hasFills, hasOverlays, isFlat, isMap, isSingle, type Spec } from './types'
+import { toColumn } from './maps'
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)
 
@@ -20,9 +21,10 @@ export function publicTable(s: Spec) {
     : hasOverlays(s.type) ? s.overlays.flatMap(x => [x.column, x.to]) : []
   if (!s.panels) for (const x of data.series) if (bounds.includes(x.name)) columns.add(x.col)
   const tint = tinted(s)?.name
+  const to = s.type === 'route-map' ? toColumn(s)?.name : undefined
   const group = (isFlat(s.type) && !s.panels) || s.type === 'strip' ? s.marks.group : ''
   for (const x of wordColumns(s)) {
-    if (s.type === 'table' || x.name === tint || x.name === group) columns.add(x.col)
+    if (s.type === 'table' || x.name === tint || x.name === group || x.name === to) columns.add(x.col)
   }
   // Columns the tooltips name are there for readers to see.
   if (s.tip.show !== 'none') for (const name of [...s.tip.with, ...(s.tip.show === 'own' ? named(s.tip.text) : [])]) { const at = s.table[0].findIndex((h, i) => i > 0 && h.trim() === name); if (at > 0) columns.add(at) }
