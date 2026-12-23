@@ -1,5 +1,5 @@
 import { contrast } from './color'
-import { dataOf, isTime, unclear, unread } from './data'
+import { dataOf, isTime, unclear, unlike, unread } from './data'
 import { axisEnds, colorOf, drawn, entities, reach } from './render'
 import type { Part } from './settings'
 import { isBar, isFlat, isLine, isShare, isStacked, type Spec } from './types'
@@ -39,6 +39,22 @@ export function runChecks(s: Spec): Check[] {
 
   if (isLine(s.type) && d.cats.length === 1)
     out.push({ id: 'single', part: 'marks', serious: true, text: 'One row is a single moment, which a line cannot show.', fix: { label: 'Use columns', apply: as('column') } })
+
+  const lost = s.type === 'scatter' && d.series.length > 1 ? d.cats.filter((_, k) => d.series[0].values[k] === null || d.series[1].values[k] === null).length : 0
+  if (lost)
+    out.push({ id: 'lost', part: 'marks', serious: true, text: `${lost} of ${d.cats.length} rows ${lost === 1 ? 'is' : 'are'} not drawn. A dot needs both ${d.series[0].name} and ${d.series[1].name}.` })
+
+  const apart = s.type !== 'scatter' && s.type !== 'donut' && !s.panels && s.values.scale !== 'log' ? unlike(d) : null
+  if (apart)
+    out.push({ id: 'unlike', part: 'marks', serious: isStacked(s.type), text: `${apart[0]} is so much larger than ${apart[1]} that one axis cannot show both.`, ...(d.cats.length > 2 && !isTime(d.cats) && { fix: { label: 'Use a scatter', apply: as('scatter') } }) })
+
+  const none = (list: (number | null)[]) => list.some((v) => v !== null && v <= 0)
+  if (s.type === 'line' ? s.values.scale === 'log' && none(values)
+    : s.type === 'scatter' && ((s.values.scale === 'log' && none((d.series[1] ?? d.series[0]).values)) || (s.labels.scale === 'log' && none(d.series[0].values))))
+    out.push({ id: 'log', part: 'values', serious: true, text: 'Zero and negative values have no place on a scale of powers of ten, so an even scale is used.', fix: { label: 'Use an even scale', apply: (c) => ({ ...c, values: { ...c.values, scale: 'linear' }, labels: { ...c.labels, scale: 'linear' } }) } })
+
+  if (isBar(s.type) && !isStacked(s.type) && !s.panels && d.series.length > 7)
+    out.push({ id: 'thin', part: 'marks', text: `${d.series.length} bars beside each other are too thin to compare.`, fix: { label: 'Give each its own panel', apply: (c) => ({ ...c, panels: true }) } })
 
   if (isBar(s.type) && (axisEnds(s, reach(s, d)).min ?? 0) > 0)
     out.push({ id: 'zero', part: 'values', serious: true, text: 'Bars that do not start at zero exaggerate differences.', fix: { label: 'Start at zero', apply: (c) => ({ ...c, values: { ...c.values, min: '' } }) } })

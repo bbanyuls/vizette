@@ -1,7 +1,7 @@
 import { create } from 'zustand'
 import { decimalMark, readUnit, suggestTypes } from './chart/data'
 import { setAt, type Part } from './chart/settings'
-import { newSpec, readSpec } from './chart/themes'
+import { newSpec, readSpec, scaled, sheetScale } from './chart/themes'
 import type { ChartType, Spec, Style } from './chart/types'
 import { SAMPLE_SOURCE, samples } from './samples'
 
@@ -20,7 +20,8 @@ interface State extends Snapshot {
   picked: string | null
   /** A setting to flash after jumping to it from search. */
   flash: string | null
-  copiedStyle: Style | null
+  /** With the size of the sheet it came from, so text can be fitted to another. */
+  copiedStyle: { style: Style; size: number } | null
   saveFailed: boolean
   /** How the sheet is shown while checking its colours. Never saved or exported. */
   sight: 'normal' | 'blind' | 'grey'
@@ -44,7 +45,7 @@ function load(): Snapshot {
 }
 
 export const useStore = create<State>(() => ({
-  ...load(), past: [], future: [], part: null, picked: null, flash: null, copiedStyle: null, saveFailed: false, sight: 'normal',
+  ...load(), past: [], future: [], part: 'all', picked: null, flash: null, copiedStyle: null, saveFailed: false, sight: 'normal',
 }))
 const { getState: get, setState: set } = useStore
 
@@ -75,8 +76,11 @@ function travel(from: 'past' | 'future', to: 'past' | 'future') {
   set({ ...target, [from]: s[from].slice(0, -1), [to]: [...s[to], snap()], picked: null } as Partial<State>)
 }
 /** The state before an edit in progress, so Escape can bring it back without leaving an undo step. */
-export const mark = (): Partial<State> => { lastKey = ''; const { charts, current, past, future } = get(); return { charts, current, past, future } }
-export const rewind = (to: Partial<State>) => { lastKey = ''; set(to) }
+export const mark = (): Marked => { lastKey = ''; const { charts, current, past, future } = get(); return (marked = { charts, current, past, future }) }
+type Marked = Pick<State, 'charts' | 'current' | 'past' | 'future'>
+/** The latest mark. Changes from other tabs are added to it, so going back does not lose them. */
+let marked: Marked | null = null
+export const rewind = (to: Marked) => { lastKey = ''; set(to) }
 
 /** End the current undo step, so the next change starts a new one. */
 export const settle = () => { lastKey = '' }
@@ -87,7 +91,7 @@ export const redo = () => travel('future', 'past')
 export const open = (id: string) => set({ current: id, picked: null })
 export function add(spec: Spec) {
   commit({ charts: [spec, ...get().charts], current: spec.id })
-  set({ picked: null, part: null })
+  set((s) => ({ picked: null, part: s.part && 'all' }))
 }
 /** A new chart ready to look at, before it is added to the list. */
 export function draft(table: string[][], type: ChartType = suggestTypes(table)[0], mark: Spec['mark'] = 'auto'): Spec {
@@ -99,8 +103,8 @@ export function draft(table: string[][], type: ChartType = suggestTypes(table)[0
   return spec
 }
 
-export function styleAll(style: Style) {
-  commit({ charts: get().charts.map((c) => ({ ...c, style: structuredClone(style) })) })
+export function styleAll(from: Spec) {
+  commit({ charts: get().charts.map((c) => (c.id === from.id ? c : { ...c, style: scaled(from.style, sheetScale(c) / sheetScale(from)) })) })
 }
 
 /** Add charts from a backup next to the ones already here. Returns how many were readable and how many were new. */
@@ -110,7 +114,7 @@ export function restore(raw: unknown): { read: number; added: number } {
   const read = (Array.isArray(found) ? found : []).flatMap((c) => readSpec(c) ?? [])
   // Charts that are already here, unchanged, are not added a second time.
   const charts = read.filter((c) => !have.has(JSON.stringify({ ...c, id: '' }))).map((c) => ({ ...c, id: crypto.randomUUID() }))
-  if (charts.length) { commit({ charts: [...charts, ...get().charts], current: charts[0].id }); set({ picked: null, part: null }) }
+  if (charts.length) { commit({ charts: [...charts, ...get().charts], current: charts[0].id }); set((s) => ({ picked: null, part: s.part && 'all' })) }
   return { read: read.length, added: charts.length }
 }
 export function duplicate(id: string) {
@@ -125,9 +129,12 @@ export function remove(id: string) {
   commit({ charts: rest, current: current === id ? rest[Math.min(at, rest.length - 1)].id : current })
 }
 
-/** Select a part of the chart, from the canvas id used by the renderer. */
+/**
+ * Select a part of the chart, from the canvas id used by the renderer. The card opens for it and
+ * stays open afterwards, so the sheet holds still until the card is closed on purpose.
+ */
 export function pick(id: string | null) {
-  if (!id || id === 'chart') return set({ picked: null, part: null })
+  if (!id || id === 'chart') return set((s) => ({ picked: null, part: s.part && 'all' }))
   const kind = id.split(':')[0]
   set({ picked: id, part: ({ note: 'notes', ref: 'refs' }[kind] ?? kind) as Part })
 }
@@ -164,12 +171,18 @@ function pull() {
   const added = theirs.filter((c) => !was.has(c.id) && !mine.has(c.id))
   base = theirs.map((c) => { const old = was.get(c.id); return old && !swap.has(old) && mine.get(c.id) === old ? old : c })
   if (!swap.size && !added.length) return
-  const apply = (list: Spec[]) => [...added, ...list.flatMap((c) => (swap.has(c) ? swap.get(c) ?? [] : c))]
+  // Older versions of a chart changed elsewhere leave the history too, or undo here would erase that change.
+  const changed = new Map([...swap].map(([old, next]) => [old.id, next]))
+  const apply = (list: Spec[]) => [...added, ...list.flatMap((c) => (changed.has(c.id) ? changed.get(c.id) ?? [] : c))]
   const fix = (s: Snapshot): Snapshot => {
     const next = apply(s.charts)
     return { charts: next, current: next.some((c) => c.id === s.current) ? s.current : next[0]?.id }
   }
-  set({ ...fix({ charts, current }), past: past.map(fix).filter((s) => s.charts.length), future: future.map(fix).filter((s) => s.charts.length) })
+  const same = (a?: Snapshot, b?: Snapshot) => !!a && !!b && a.charts.length === b.charts.length && a.charts.every((c, i) => c === b.charts[i])
+  const steps = (list: Snapshot[], here: Snapshot) => list.map(fix).filter((s, i, all) => s.charts.length && !same(s, all[i + 1] ?? here))
+  const update = (s: Marked): Marked => { const here = fix(s); return { ...here, past: steps(s.past, here), future: steps(s.future, here) } }
+  if (marked) Object.assign(marked, update(marked))
+  set(update({ charts, current, past, future }))
 }
 window.addEventListener('storage', (e) => { if (e.key === KEY) pull() })
 

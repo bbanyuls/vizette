@@ -1,13 +1,13 @@
 import { Menu } from '@base-ui/react/menu'
 import { Popover } from '@base-ui/react/popover'
-import { ChevronDown, Copy, MoreHorizontal, Plus, Redo2, Search, Trash2, Undo2, X } from 'lucide-react'
+import { ChevronDown, Redo2, Search, Undo2, X } from 'lucide-react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { isTable, readFile, typed, type Incoming } from '../import'
-import { MAX_ROWS, readPaste, readTable } from '../chart/data'
+import { MAX_ROWS, nameOf, readPaste, readTable } from '../chart/data'
 import { copyPng, saveBackup, saveCsv, savePng, saveSvg } from '../export'
-import { add, draft, duplicate, open, openPart, pick, redo, remove, restore, undo, useChart, useStore } from '../store'
+import { add, draft, openPart, pick, redo, restore, undo, useChart, useStore } from '../store'
 import { Canvas, removeLine, removeNote } from './Canvas'
-import { Mini } from './Chart'
+import { AllCharts, Strip } from './Charts'
 import { DataGrid, MarkPicker, SwapButton } from './DataGrid'
 import { Sizes, Themes, Types } from './Inspector'
 import { toggleMode, useMode } from './mode'
@@ -24,6 +24,7 @@ export function App() {
   /** Data waiting in the new chart window, or null when it is closed. */
   const [making, setMaking] = useState<Incoming | null>(null)
   const [web, setWeb] = useState(false)
+  const [all, setAll] = useState(false)
   const [data, setData] = useState(false)
   // Beside a tall sheet the table goes to the left, so neither has to shrink.
   const tall = useStore((s) => { const c = s.charts.find((x) => x.id === s.current)!; return c.height > c.width })
@@ -34,7 +35,11 @@ export function App() {
       const mod = e.metaKey || e.ctrlKey, k = e.key.toLowerCase()
       if (mod && k === 'k') { e.preventDefault(); if (!document.querySelector('[cmdk-root]')) origin.current = document.activeElement; setSearch((v) => !v) }
       else if (mod && k === 'z') { e.preventDefault(); if (e.shiftKey) redo(); else undo() }
-      else if (e.key === 'Escape' && !typing(e.target)) pick(null)
+      else if (e.key === 'Escape' && !typing(e.target)) {
+        // One step back at a time: let go of the part, then the panel, then close the card.
+        const { picked, part } = useStore.getState()
+        if (picked) pick(null); else openPart(part === null || part === 'all' ? null : 'all')
+      }
       else if ((e.key === 'Backspace' || e.key === 'Delete') && !typing(e.target)) {
         const p = useStore.getState().picked
         if (p?.startsWith('note:')) removeNote(p.slice(5))
@@ -75,8 +80,9 @@ export function App() {
         <Canvas onData={() => setData(true)} />
         {data && <DataDrawer tall={tall} onClose={() => setData(false)} />}
       </main>
-      <Strip onNew={() => setMaking(typed(''))} />
-      <Palette open={search} onOpen={setSearch} onNew={() => setMaking(typed(''))} onWeb={() => setWeb(true)} onData={() => setData(true)} />
+      <Strip onNew={() => setMaking(typed(''))} onAll={() => setAll(true)} />
+      <AllCharts open={all} onOpen={setAll} />
+      <Palette open={search} onOpen={setSearch} onNew={() => setMaking(typed(''))} onWeb={() => setWeb(true)} onData={() => setData(true)} onAll={() => setAll(true)} />
       <NewChart data={making} onData={setMaking} />
       <WebDialog open={web} onOpen={setWeb} />
       <Toast />
@@ -96,7 +102,7 @@ function Bar({ onNew, onSearch, onWeb, data, onData }: Actions) {
     <header className="bar">
       <div>
         <Brand onNew={onNew} />
-        <h1>{spec.title || 'Untitled chart'}</h1>
+        <h1>{nameOf(spec)}</h1>
         {failed && <span className="bad" role="alert">Not saved, browser storage is full</span>}
       </div>
       <nav className="tools" aria-label="Chart tools">
@@ -158,32 +164,6 @@ function Brand({ onNew }: { onNew: () => void }) {
       </Menu.Popup></Menu.Positioner></Menu.Portal>
     </Menu.Root>
   </>
-}
-
-/** Every chart as it looks now, along the bottom. */
-function Strip({ onNew }: { onNew: () => void }) {
-  const { charts, current } = useStore()
-  const list = useRef<HTMLUListElement>(null)
-  useEffect(() => { list.current?.querySelector('[data-on]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' }) }, [current])
-  return (
-    <nav className="strip" aria-label="Your charts">
-      <button className="tile new" onClick={onNew}><span><Plus /></span><em>New chart</em></button>
-      <ul ref={list}>
-        {charts.map((c) => (
-          <li key={c.id} data-on={c.id === current || undefined}>
-            <button className="tile open" aria-current={c.id === current || undefined} title={c.title} onClick={() => open(c.id)}><Mini spec={c} /><em>{c.title || 'Untitled chart'}</em></button>
-            <Menu.Root>
-              <Menu.Trigger className="more" aria-label={`Options for ${c.title || 'untitled chart'}`}><MoreHorizontal /></Menu.Trigger>
-              <Menu.Portal><Menu.Positioner className="layer" side="top" sideOffset={4} align="start"><Menu.Popup className="popup menu">
-                <Menu.Item className="menu-item" onClick={() => duplicate(c.id)}><Copy />Duplicate</Menu.Item>
-                <Menu.Item className="menu-item" disabled={charts.length === 1} onClick={() => { remove(c.id); toast('Chart deleted, ⌘Z to undo') }}><Trash2 />Delete</Menu.Item>
-              </Menu.Popup></Menu.Positioner></Menu.Portal>
-            </Menu.Root>
-          </li>
-        ))}
-      </ul>
-    </nav>
-  )
 }
 
 /** The table, under a wide sheet or beside a tall one. */

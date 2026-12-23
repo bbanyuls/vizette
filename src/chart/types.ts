@@ -8,6 +8,7 @@ export type ChartType =
 export const SIZE = { width: [320, 2400], height: [240, 2400] } as const
 
 export type Tri = 'auto' | 'on' | 'off'
+export type Scale = 'linear' | 'log'
 
 export interface Style {
   font: string
@@ -52,9 +53,9 @@ export interface Spec {
   series: Record<string, SeriesStyle>
   /** Names kept in colour while the rest go grey. Empty means no emphasis. */
   highlight: string[]
-  values: { axis: Tri; grid: boolean; title: string; min: string; max: string; ticks: number }
-  /** `spacing` places dates by when they happened, or evenly. */
-  labels: { show: boolean; title: string; line: boolean; spacing: 'auto' | 'even'; dates: 'typed' | 'year' | 'month' | 'day' | 'full' }
+  values: { axis: Tri; grid: boolean; title: string; min: string; max: string; ticks: number; scale: Scale }
+  /** `spacing` places dates by when they happened, or evenly. A scatter has numbers here, so it can set the ends and the scale. */
+  labels: { min: string; max: string; scale: Scale; show: boolean; title: string; line: boolean; spacing: 'auto' | 'even'; dates: 'typed' | 'year' | 'month' | 'day' | 'full' }
   format: { locale: string; decimals: string; prefix: string; suffix: string; compact: boolean }
   marks: {
     thickness: number

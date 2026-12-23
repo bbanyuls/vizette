@@ -17,13 +17,35 @@ export const THEMES: { id: string; name: string; style: Style }[] = [
   { id: 'condensed', name: 'Condensed', style: { ...base, titleSize: 32, textSize: 15, font: FONTS[2].value, background: '#ffffff', text: '#171717', muted: '#666669', grid: '#e8e8ea', palette: ['#c2321f', '#1c5fb8', '#0b7a4b', '#8a2f8f', '#a35a00', '#4a55d6', '#b81d62'] } },
 ]
 
+/** How much larger text should be on a sheet than on an article-sized one. */
+export const sheetScale = ({ width, height }: { width: number; height: number }) => Math.min(width, height * 1.25) / 575
+export const fitSize = (n: number, lo: number, hi: number, step = 1) => Math.min(hi, Math.max(lo, Math.round(n / step) * step))
+
+/** A style from a chart of another size, with its text grown or shrunk to suit. */
+export const scaled = (style: Style, k: number): Style => ({
+  ...structuredClone(style), titleSize: fitSize(style.titleSize * k, 14, 120), textSize: fitSize(style.textSize * k, 10, 48), padding: fitSize(style.padding * k, 0, 160),
+})
+
+const look = ({ titleSize: _t, textSize: _s, padding: _p, ...rest }: Style) => JSON.stringify(rest)
+/** The theme a style came from. Sizes belong to the sheet, so they do not count. */
+export const themeOf = (style: Style) => THEMES.find((t) => look(t.style) === look(style))
+
+/** Change the theme but keep how large the text is compared to the one before. */
+export function wear(s: Spec, theme: Style): Style {
+  const from = THEMES.find((t) => t.style.font === s.style.font)?.style ?? theme
+  return {
+    ...structuredClone(theme), padding: s.style.padding,
+    titleSize: fitSize((theme.titleSize * s.style.titleSize) / from.titleSize, 14, 120), textSize: fitSize((theme.textSize * s.style.textSize) / from.textSize, 10, 48),
+  }
+}
+
 export function newSpec(patch: Partial<Spec> = {}): Spec {
   return {
     id: crypto.randomUUID(), type: 'bar', title: '', description: '', source: '', alt: '',
     table: [['', 'Value'], ['', '']], mark: 'auto', width: 720, height: 460,
     style: structuredClone(THEMES[0].style), series: {}, highlight: [],
-    values: { axis: 'auto', grid: true, title: '', min: '', max: '', ticks: 5 },
-    labels: { show: true, title: '', line: true, spacing: 'auto', dates: 'typed' },
+    values: { axis: 'auto', grid: true, title: '', min: '', max: '', ticks: 5, scale: 'linear' },
+    labels: { min: '', max: '', scale: 'linear', show: true, title: '', line: true, spacing: 'auto', dates: 'typed' },
     format: { locale: 'en-US', decimals: 'auto', prefix: '', suffix: '', compact: false },
     marks: { thickness: 68, radius: 3, sort: 'none', numbers: 'auto', line: 2.5, curve: 'straight', points: false, fill: 14, hole: 58, dot: 6, limit: 0, size: '', trend: false },
     legend: 'auto', panels: false, notes: [], lines: [], ...patch,
@@ -34,7 +56,7 @@ const HEX = /^#[0-9a-f]{6}$/i
 const CHOICES: Record<string, unknown[]> = {
   type: TYPES.map((t) => t.id), font: FONTS.map((f) => f.value), locale: ['en-US', 'es-ES', 'fr-FR', 'de-CH'],
   curve: ['straight', 'smooth', 'step'], sort: ['none', 'desc', 'asc'], numbers: ['auto', 'on', 'off'], axis: ['auto', 'on', 'off'],
-  legend: ['auto', 'direct', 'top', 'none'], spacing: ['auto', 'even'], mark: ['auto', '.', ','], dates: ['typed', 'year', 'month', 'day', 'full'], decimals: ['auto', '0', '1', '2'],
+  legend: ['auto', 'direct', 'top', 'none'], spacing: ['auto', 'even'], scale: ['linear', 'log'], mark: ['auto', '.', ','], dates: ['typed', 'year', 'month', 'day', 'full'], decimals: ['auto', '0', '1', '2'],
 }
 const isObj = (v: unknown): v is Record<string, any> => typeof v === 'object' && v !== null && !Array.isArray(v)
 

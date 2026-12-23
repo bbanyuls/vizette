@@ -62,10 +62,13 @@ test('resize by dragging the edge and by typing', async ({ editor, page }) => {
   const grip = (await page.locator('.grip.e').boundingBox())!
   await page.mouse.move(grip.x + 6, grip.y + 100)
   await page.mouse.down()
+  const left = (await editor.sheet.boundingBox())!.x
   await page.mouse.move(grip.x - 54, grip.y + 100, { steps: 4 })
+  // The edge stays under the pointer and the opposite one stays put.
+  const held = (await editor.sheet.boundingBox())!
+  expect(Math.abs(held.x + held.width - (grip.x - 54))).toBeLessThan(10)
+  expect(Math.abs(held.x - left)).toBeLessThan(1)
   await page.mouse.up()
-  // The edge stays under the pointer at any zoom.
-  await expect.poll(async () => { const b = (await editor.sheet.boundingBox())!; return Math.abs(b.x + b.width - (grip.x - 54)) }).toBeLessThan(10)
   await page.getByLabel('Sheet width in pixels').fill('640')
   await page.keyboard.press('Enter')
   await editor.expectChart({ width: 640 })
@@ -131,5 +134,59 @@ test('the card sits beside the sheet, whatever its size', async ({ editor, page 
       const data = (await page.locator('.dock').boundingBox())!, close = (await page.getByRole('button', { name: 'Close data' }).boundingBox())!
       return sheet.x >= 0 && card.x >= sheet.x + sheet.width && card.x + card.width <= 1440 && card.y + card.height <= 900 && close.x + close.width <= data.x + data.width
     }).toBe(true)
+  }
+})
+
+test('picking a part, or nothing, leaves the sheet where it is', async ({ editor, page }) => {
+  const at = async () => (await editor.sheet.boundingBox())!.x
+  const start = await at()
+  await editor.sheet.locator('text', { hasText: /^Centre$/ }).click()
+  await page.waitForTimeout(300)
+  expect(await at()).toBe(start)
+  await page.keyboard.press('Escape')
+  await expect(editor.panel.getByRole('heading', { name: 'Settings' })).toBeVisible()
+  expect(await at()).toBe(start)
+  // A second Escape closes the card.
+  await page.keyboard.press('Escape')
+  await expect(editor.panel).toHaveCount(0)
+})
+
+test('a note stays under the pointer when the card is closed', async ({ editor, page }) => {
+  await editor.openPart('Notes')
+  await page.getByRole('button', { name: 'Add a note' }).click()
+  await page.getByLabel('Note 1', { exact: true }).fill('New lanes open')
+  await page.getByRole('button', { name: 'Close settings' }).click()
+  await page.waitForTimeout(300)
+  const note = editor.sheet.locator('[data-part^="note:"]')
+  const box = (await note.boundingBox())!
+  await page.mouse.move(box.x + 20, box.y + 8)
+  await page.mouse.down()
+  await page.mouse.move(box.x + 100, box.y + 60, { steps: 5 })
+  await page.waitForTimeout(300)
+  const now = (await note.boundingBox())!
+  expect(Math.abs(now.x - box.x - 80)).toBeLessThan(3)
+  await page.mouse.up()
+  await expect(editor.panel.getByRole('heading', { name: 'Notes' })).toBeVisible()
+})
+
+test('all charts can be seen, filtered and opened', async ({ editor, page }) => {
+  await page.getByRole('button', { name: 'All 6 charts' }).click()
+  const all = page.getByRole('dialog', { name: 'Your charts' })
+  await expect(all.locator('li')).toHaveCount(6)
+  await all.getByLabel('Filter charts').fill('scatter')
+  await expect(all.locator('li')).toHaveCount(1)
+  await all.locator('.tile').click()
+  await expect(all).toHaveCount(0)
+  await editor.expectChart({ type: 'scatter' })
+  await expect(page.locator('.paper-svg')).toBeFocused()
+})
+
+test('search finds choices by their own names', async ({ page }) => {
+  for (const [typed, found] of [['smooth', 'Line shape'], ['dashed', 'Harbour'], ['delete', 'Delete this chart'], ['phone', 'Put on a website'], ['square', 'Square']]) {
+    await page.keyboard.press('ControlOrMeta+k')
+    await page.keyboard.type(typed)
+    await expect(page.locator('[cmdk-item]', { hasText: found }).first()).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(page.locator('[cmdk-root]')).toHaveCount(0)
   }
 })

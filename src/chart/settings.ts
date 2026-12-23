@@ -1,4 +1,5 @@
 import { isTime, dataOf } from './data'
+import { canLog } from './render'
 import { FONTS } from './themes'
 import { SIZE, canSplit, isBar, isLine, isShare, type Spec } from './types'
 
@@ -70,12 +71,16 @@ export const SETTINGS: Setting[] = [
   { part: 'values', label: 'Axis title', path: ['values', 'title'], control: { kind: 'text', placeholder: 'None' }, when: (s) => s.type !== 'donut' && s.type !== 'slope' },
   { part: 'values', label: 'Start at', path: ['values', 'min'], control: { kind: 'text', placeholder: 'Auto' }, when: (s) => s.type !== 'donut' && !isShare(s.type), words: 'minimum range zero' },
   { part: 'values', label: 'End at', path: ['values', 'max'], control: { kind: 'text', placeholder: 'Auto' }, when: (s) => s.type !== 'donut' && !isShare(s.type), words: 'maximum range' },
+  { part: 'values', label: 'Scale', path: ['values', 'scale'], control: { kind: 'segment', options: opts(['linear', 'Even'], ['log', 'Powers of ten']) }, when: (s) => canLog(s.type), words: 'log logarithmic linear' },
   { part: 'values', label: 'Steps', path: ['values', 'ticks'], control: slider(2, 12), when: (s) => s.type !== 'donut', words: 'ticks' },
 
   { part: 'labels', label: 'Show labels', path: ['labels', 'show'], control: { kind: 'switch' }, when: (s) => s.type !== 'donut', words: 'categories x y axis hide' },
+  { part: 'labels', label: 'Start at', path: ['labels', 'min'], control: { kind: 'text', placeholder: 'Auto' }, when: (s) => s.type === 'scatter', words: 'minimum range zero x' },
+  { part: 'labels', label: 'End at', path: ['labels', 'max'], control: { kind: 'text', placeholder: 'Auto' }, when: (s) => s.type === 'scatter', words: 'maximum range x' },
+  { part: 'labels', label: 'Scale', path: ['labels', 'scale'], control: { kind: 'segment', options: opts(['linear', 'Even'], ['log', 'Powers of ten']) }, when: (s) => s.type === 'scatter', words: 'log logarithmic linear x' },
   { part: 'labels', label: 'Baseline', path: ['labels', 'line'], control: { kind: 'switch' }, when: (s) => isBar(s.type) || (linear(s) && s.type !== 'slope'), words: 'zero line' },
   { part: 'labels', label: 'Dates', path: ['labels', 'spacing'], control: { kind: 'segment', options: opts(['auto', 'To scale'], ['even', 'Evenly spaced']) }, when: (s) => linear(s) && s.type !== 'slope' && isTime(dataOf(s).cats), words: 'time scale spacing gaps' },
-  { part: 'labels', label: 'Write dates as', path: ['labels', 'dates'], control: { kind: 'select', options: opts(['typed', 'As typed'], ['year', '2025'], ['month', 'Mar 2025'], ['day', '9 Mar'], ['full', '9 Mar 2025']) }, when: (s) => isTime(dataOf(s).cats), words: 'date format month year' },
+  { part: 'labels', label: 'Write dates as', path: ['labels', 'dates'], control: { kind: 'select', options: opts(['typed', 'Auto'], ['year', '2025'], ['month', 'Mar 2025'], ['day', '9 Mar'], ['full', '9 Mar 2025']) }, when: (s) => isTime(dataOf(s).cats), words: 'date format month year' },
   { part: 'labels', label: 'Axis title', path: ['labels', 'title'], control: { kind: 'text', placeholder: 'None' }, when: (s) => s.type !== 'donut' },
 
   { part: 'format', label: 'Style', path: ['format', 'locale'], control: { kind: 'select', options: opts(['en-US', '1,234.5'], ['es-ES', '1.234,5'], ['fr-FR', '1 234,5'], ['de-CH', '1’234.5']) }, words: 'locale thousands separator comma' },
@@ -92,6 +97,8 @@ export const SETTINGS: Setting[] = [
 ]
 
 export const settingId = (x: Setting) => x.part + '.' + x.path.join('.')
+/** What search knows a setting by: related words and the names of its choices. */
+export const wordsOf = (x: Setting) => [...(x.words?.split(' ') ?? []), ...('options' in x.control ? x.control.options.map((o) => o.label) : [])]
 export const activeSettings = (s: Spec) => SETTINGS.filter((x) => !x.when || x.when(s))
 
 export const getAt = (o: unknown, path: string[]): unknown =>

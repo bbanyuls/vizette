@@ -70,9 +70,18 @@ kbd + kbd { margin-left: -4px; }
 .tile > span { display: grid; place-items: center; width: 112px; height: 72px; border-radius: 6px; overflow: hidden; box-shadow: 0 0 0 1px var(--line); transition: box-shadow .14s var(--ease); }
 .tile > span > svg:not(.lucide) { display: block; width: 100%; height: 100%; }
 .tile em { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 12px; line-height: 16px; }
-.tile:hover, .strip [data-on] .tile { color: var(--t1); }
-.strip [data-on] .tile > span { box-shadow: 0 0 0 2px var(--accent); }
+.tile:hover, li[data-on] > .tile { color: var(--t1); }
+li[data-on] > .tile > span { box-shadow: 0 0 0 2px var(--accent); }
 .tile.new { flex: none; }
+.dialog.all { width: 1160px; height: calc(100vh - 96px); grid-template-rows: auto 1fr; gap: 20px; }
+.dialog.all header { display: flex; align-items: center; gap: 12px; }
+.dialog.all h2 { flex: 1; }
+.dialog.all .field { width: 240px; }
+.dialog.all ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); align-content: start; gap: 24px 20px; overflow-y: auto; margin: -4px; padding: 4px; }
+.dialog.all li { position: relative; min-width: 0; }
+.dialog.all .tile, .dialog.all .tile > span { width: 100%; }
+.dialog.all .tile > span { height: auto; aspect-ratio: 3 / 2; }
+.dialog.all .tile em { font-size: 13px; line-height: 20px; }
 .tile.new > span { background: var(--raised); }
 .more { position: absolute; top: 4px; right: 4px; width: 24px; height: 24px; display: grid; place-items: center; border-radius: 6px; background: var(--float); color: var(--t1); box-shadow: 0 0 0 1px var(--line); opacity: 0; }
 li:hover .more, .more:focus-visible, .more[data-popup-open] { opacity: 1; }
@@ -85,6 +94,8 @@ li:hover .more, .more:focus-visible, .more[data-popup-open] { opacity: 1; }
 .paper-svg { position: absolute; inset: 0; }
 .paper-svg svg { display: block; width: 100%; height: 100%; }
 .paper-svg [data-part]:not([data-part=chart]) { cursor: pointer; }
+.paper-svg [data-prompt] { opacity: .75; }
+.paper-svg [data-prompt]:hover { opacity: 1; }
 .paper-svg [data-part^='note:'] { cursor: move; }
 .crop { position: absolute; width: 16px; height: 16px; pointer-events: none; }
 .crop::before, .crop::after { content: ''; position: absolute; background: var(--t3); }
@@ -218,6 +229,7 @@ textarea.field { resize: vertical; display: block; }
 .series li > div:first-child { display: flex; align-items: center; height: 36px; }
 .series li:hover { background: var(--hover); }
 .series li[data-on] { background: var(--raised); }
+.series li[data-quiet] > div > :first-child { opacity: .35; }
 .series li[data-off] .name { color: var(--t3); }
 .series .swatch { margin-right: 12px; }
 .series .name { flex: 1; min-width: 0; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; height: 100%; }
@@ -261,8 +273,8 @@ textarea.field { resize: vertical; display: block; }
 [cmdk-item][data-selected=true] { background: var(--raised); color: var(--t1); }
 [cmdk-item] small { margin-left: auto; color: var(--t3); font-size: 12px; }
 [cmdk-empty] { padding: 24px 12px; color: var(--t3); text-align: center; }
-.toast { position: fixed; z-index: 40; bottom: 136px; left: 50%; transform: translate(-50%, 8px); padding: 8px 16px; border-radius: 8px; background: var(--solid); color: var(--on-solid); opacity: 0; pointer-events: none; transition: opacity .16s var(--ease), transform .16s var(--ease); }
-.toast[data-on] { opacity: 1; transform: translate(-50%, 0); }
+.toast { position: fixed; z-index: 40; bottom: 136px; left: 16px; transform: translateY(8px); padding: 8px 16px; border-radius: 8px; background: var(--solid); color: var(--on-solid); opacity: 0; pointer-events: none; transition: opacity .16s var(--ease), transform .16s var(--ease); }
+.toast[data-on] { opacity: 1; transform: none; }
 .app[data-drop]::after { content: 'Drop a CSV to make a chart'; position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; background: color-mix(in srgb, var(--desk) 90%, transparent); font-size: 24px; pointer-events: none; }
 @media (prefers-reduced-motion: reduce) { *, ::after { transition: none !important; animation-duration: .01ms !important; } }
 
@@ -285,7 +297,7 @@ textarea.field { resize: vertical; display: block; }
 .dialog-foot > div { display: flex; gap: 8px; align-items: center; }
 
 .error { color: var(--bad); font-size: 12px; line-height: 16px; padding-left: 92px; }
-.sight { position: absolute; top: 0; left: 50%; translate: -50% 0; max-width: calc(100% - 48px); font-weight: 400; }
+.sight { position: absolute; bottom: 8px; translate: -50% 0; max-width: calc(100% - 48px); font-weight: 400; }
 .sight svg { color: var(--bad); }
 .paper-svg:focus-visible { outline-offset: 6px; }
 .paper-svg[data-sight=blind] { filter: url(#see-blind); }
@@ -307,3 +319,6 @@ textarea.field { resize: vertical; display: block; }
 .sizes i { border: 1px solid currentColor; border-radius: 2px; }
 .sizes [aria-pressed=true] { background: var(--raised); color: var(--t1); }
 .menu-note { padding: 8px; font-size: 12px; line-height: 16px; color: var(--t3); }
+
+/* In a short window the table takes the place of the strip, so the sheet stays readable. */
+@media (max-height: 800px) { .work:not([data-tall]):has(.dock) ~ .strip { display: none; } }

@@ -32,7 +32,7 @@ export function NewChart({ data, onData }: { data: Incoming | null; onData: (v: 
     <Dialog.Root open={text !== null} onOpenChange={(v) => v || close()}>
       <Dialog.Portal>
         <Dialog.Backdrop className="scrim" />
-        <Dialog.Popup className="popup dialog">
+        <Dialog.Popup className="popup dialog" finalFocus={() => document.querySelector<HTMLElement>('.paper-svg')}>
           <Dialog.Title>New chart</Dialog.Title>
           <Dialog.Description>Names go in the first row, labels in the first column</Dialog.Description>
           <div className="make">

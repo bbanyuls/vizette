@@ -22,7 +22,7 @@ export class Editor {
   async tool(name: string) { await this.page.locator('.tools').getByRole('button', { name, exact: true }).click() }
   async overview() {
     await this.page.locator('.desk').click({ position: { x: 5, y: 5 } })
-    await this.tool('Settings')
+    if (!(await this.panel.isVisible())) await this.tool('Settings')
   }
   async openPart(name: string) { await this.overview(); await this.panel.locator('.row', { hasText: name }).click() }
   async exportAs(name: string) {

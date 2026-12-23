@@ -38,6 +38,16 @@ test('a workbook opens on its data and offers the other sheets', async ({ editor
   await editor.expectChart({ table: [['City', 'Homes'], ['Madrid', '10'], ['Paris', '20']] })
 })
 
+test('percentages and currencies survive an Excel file', async ({ editor, page }, info) => {
+  const file = info.outputPath('percent.xlsx')
+  const text = (value: string) => ({ value, type: String }), number = (value: number, format: string) => ({ value, type: Number, format })
+  await writeXlsx([[text('City'), text('Growth'), text('Rent')], [text('Madrid'), number(0.123, '0.00%'), number(900, '[$€-407]#,##0')], [text('Paris'), number(0.07, '0%'), number(1200, '#,##0 "€"')]] as never).toFile(file)
+  await page.getByRole('button', { name: 'New chart' }).click()
+  await page.getByLabel('Data file').setInputFiles(file)
+  await page.getByRole('button', { name: 'Create chart' }).click()
+  await editor.expectChart({ table: [['City', 'Growth', 'Rent'], ['Madrid', '12.3%', '€900'], ['Paris', '7%', '€1200']] })
+})
+
 test('a CSV in an older encoding keeps its accents', async ({ page }) => {
   await page.getByRole('button', { name: 'New chart' }).click()
   await page.getByLabel('Data file').setInputFiles({ name: 'old.csv', mimeType: 'text/csv', buffer: Buffer.from('Ciudad;Casas\nMálaga;12\nLogroño;9', 'latin1') })
