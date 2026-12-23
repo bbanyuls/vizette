@@ -136,6 +136,13 @@ li:hover .more, .more:focus-visible, .more[data-popup-open] { opacity: 1; }
 .paper-svg [data-prompt] { opacity: .75; }
 .paper-svg [data-prompt]:hover { opacity: 1; }
 .paper-svg [data-part^='note:'] { cursor: move; }
+.paper-svg [data-hold=y] { cursor: ns-resize; } .paper-svg [data-hold=x] { cursor: ew-resize; }
+.desk[data-grab], .desk[data-grab] * { cursor: grab !important; } .desk[data-moving], .desk[data-moving] * { cursor: grabbing !important; }
+/* A target on its way to another value. The chart stays still until it is dropped. */
+.pull { position: absolute; z-index: 5; pointer-events: none; }
+.pull[data-side=y] { left: 0; right: 0; border-top: 1.5px dashed #2f7bf6; } .pull[data-side=x] { top: 0; bottom: 0; border-left: 1.5px dashed #2f7bf6; }
+.pull > b { position: absolute; padding: 2px 8px; border-radius: 6px; background: #1f66db; color: #fff; font-size: 12px; line-height: 16px; font-weight: 500; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.pull[data-side=y] > b { right: 8px; top: 0; translate: 0 -50%; } .pull[data-side=x] > b { top: 8px; left: 0; translate: -50% 0; }
 .crop { position: absolute; width: 16px; height: 16px; pointer-events: none; }
 .crop::before, .crop::after { content: ''; position: absolute; background: var(--t3); }
 .crop::before { width: 1px; height: 12px; }
@@ -240,7 +247,7 @@ th:hover .del, tr:hover td .del, .del:focus-visible { opacity: 1; }
 .grid > .hint { padding: 8px 16px; }
 
 /* Settings */
-.inspector { position: absolute; z-index: 6; width: 296px; max-height: calc(100% - 32px); display: flex; flex-direction: column; border-radius: 16px; background: var(--panel); box-shadow: 0 0 0 1px var(--line), var(--shadow); overflow: hidden; transition: top .24s var(--ease), left .24s var(--ease); animation: enter .2s var(--ease); }
+.inspector { position: absolute; z-index: 6; top: 16px; width: 296px; max-height: calc(100% - 32px); display: flex; flex-direction: column; border-radius: 16px; background: var(--panel); box-shadow: 0 0 0 1px var(--line), var(--shadow); overflow: hidden; transition: left .24s var(--ease); animation: enter .2s var(--ease); }
 .inspector > header { display: flex; align-items: center; gap: 4px; height: 48px; padding: 0 8px; flex: none; }
 .inspector h2 { flex: 1; }
 .inspector h2:first-child { padding-left: 8px; }
@@ -442,6 +449,8 @@ textarea.field { resize: vertical; display: block; }
 .sight { position: absolute; top: 8px; translate: -50% 0; max-width: calc(100% - 48px); font-weight: 400; }
 .sight svg { color: var(--bad); }
 .paper-svg:focus-visible { outline-offset: 6px; }
+/* After typing a title the sheet has the keyboard, but the ring is for people who find their way with it. */
+:root:not([data-by=keys]) .paper-svg:focus-visible { outline-color: transparent; }
 .paper-svg[data-sight=blind] { filter: url(#see-blind); }
 .paper-svg[data-sight=grey] { filter: grayscale(1); }
 .unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }

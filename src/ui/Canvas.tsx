@@ -2,7 +2,7 @@ import { Minus, Plus, Warning } from '@phosphor-icons/react'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useMaps } from './Chart'
 import { runChecks } from '../chart/checks'
-import { entities, isMuted, plotData, render, settled, type Spots } from '../chart/render'
+import { entities, isMuted, formatter, plotData, render, settled, typedNumber, type Hold, type Spots } from '../chart/render'
 import { together } from '../chart/tip'
 import { sparkline } from '../chart/told'
 import { runs } from '../chart/words'
@@ -44,6 +44,9 @@ function writeText(id: string, value: string) {
   edit((s) => ({ ...s, notes: s.notes.map((n) => ('note:' + n.id === id ? { ...n, text: value } : n)) }), id)
 }
 
+/** The smallest of 1, 2, 5, 10, 20 and so on that is not less. */
+function roundest(n: number) { const ten = 10 ** Math.floor(Math.log10(n || 1)); return [1, 2, 5, 10].map((k) => k * ten).find((k) => k >= n * 0.999)! }
+
 /** The value drawn closest to a place on the sheet. */
 function nearest(spots: Spots, x: number, y: number, most: number) {
   let best: { row: string; col: string; at: [number, number] } | null = null, least = most
@@ -78,11 +81,13 @@ export function Canvas({ onData, onSearch }: { onSearch: () => void; onData: () 
   /** One value of the picked series, and the lines a dragged note is held by. */
   const [spot, setSpot] = useState<Spot | null>(null)
   const [guides, setGuides] = useState<{ x?: number; y?: number }>({})
+  /** A target on its way to another value. */
+  const [pull, setPull] = useState<{ side: 'x' | 'y'; at: number; text: string } | null>(null)
   const undoText = useRef<ReturnType<typeof mark>>(null)
   const maps = useMaps(), warning = useMemo(() => runChecks(own).find((c) => c.serious), [own, maps])
   /** A title that is about to be written has its room already, so nothing moves with the first letter. */
   const blank = (editing === 'title' || editing === 'description') && !spec[editing] ? editing : ''
-  const [html, spots] = useMemo(() => { const spots: Spots = new Map(); return [{ __html: render(blank ? { ...spec, [blank]: '\u00a0' } : spec, { edit: true, spots }) }, spots] }, [spec, maps, blank])
+  const [html, spots, holds] = useMemo(() => { const spots: Spots = new Map(), holds = new Map<string, Hold>(); return [{ __html: render(blank ? { ...spec, [blank]: '\u00a0' } : spec, { edit: true, spots, holds }) }, spots, holds] as const }, [spec, maps, blank])
   const carded = useStore((s) => s.part !== null)
   // The zoom always leaves room for the card, so the chart keeps its size when the card opens.
   const fit = Math.min(1.6, (room.w - CARD - GAP - 48) / spec.width, (room.h - 104) / spec.height)
@@ -96,11 +101,35 @@ export function Canvas({ onData, onSearch }: { onSearch: () => void; onData: () 
   const rest = (room.w - spec.width * (near ? fit : scale)) / 2, aside = carded ? Math.max(0, CARD + GAP + 16 - rest) : 0
   const shift = held ? side - held.x : aside
   const card = held?.card ?? room.w - rest - aside + GAP
+  const farthest = (k: number) => ({ x: (spec.width * k + room.w) / 2 - 120, y: (spec.height * k + room.h) / 2 - 80 })
   /** Comes closer to a place on the desk, which stays under the pointer. Some of the sheet is always in view. */
   const zoom = (to: number, at = { x: room.w / 2 - aside, y: room.h / 2 }, by = { x: 0, y: 0 }) => {
     const k = clamp(to, Math.min(fit, 0.25), 6), mid = { x: room.w / 2 - aside, y: room.h / 2 }, x = at.x - mid.x - ((at.x - mid.x - pan.x) * k) / scale - by.x, y = at.y - mid.y - ((at.y - mid.y - pan.y) * k) / scale - by.y
-    const far = { x: (spec.width * k + room.w) / 2 - 120, y: (spec.height * k + room.h) / 2 - 80 }
+    const far = farthest(k)
     setNear({ scale: k, x: clamp(x, -far.x, far.x), y: clamp(y, -far.y, far.y) })
+  }
+  /** The desk is held while the space bar is down, and moves with the pointer. */
+  const [grab, setGrab] = useState(false)
+  useEffect(() => {
+    const on = (e: KeyboardEvent) => {
+      if (e.key !== ' ' || (e.target as Element).closest?.('input, textarea, select, button, a, [role=dialog], [contenteditable]') || document.querySelector('[role=dialog]')) return
+      e.preventDefault()
+      setGrab(e.type === 'keydown')
+    }
+    const off = () => setGrab(false)
+    // Let go anywhere, also when a button has the keyboard by then.
+    const up = (e: KeyboardEvent) => e.key === ' ' && off()
+    window.addEventListener('keydown', on); window.addEventListener('keyup', up); window.addEventListener('blur', off)
+    return () => { window.removeEventListener('keydown', on); window.removeEventListener('keyup', up); window.removeEventListener('blur', off) }
+  }, [])
+  const haul = (e: React.PointerEvent) => {
+    if (!(grab && e.button === 0) && e.button !== 1) return
+    e.preventDefault(); e.stopPropagation()
+    const el = area.current!, from = { x: e.clientX, y: e.clientY }, start = pan
+    el.dataset.moving = ''
+    const on = (m: PointerEvent) => { const far = farthest(scale); setNear({ scale, x: clamp(start.x + m.clientX - from.x, -far.x, far.x), y: clamp(start.y + m.clientY - from.y, -far.y, far.y) }) }
+    const off = () => { delete el.dataset.moving; window.removeEventListener('pointermove', on); window.removeEventListener('pointerup', off); window.removeEventListener('pointercancel', off) }
+    window.addEventListener('pointermove', on); window.addEventListener('pointerup', off); window.addEventListener('pointercancel', off)
   }
   const wheel = useRef<(e: WheelEvent) => void>(() => {})
   wheel.current = (e) => {
@@ -139,14 +168,31 @@ export function Canvas({ onData, onSearch }: { onSearch: () => void; onData: () 
 
   const partAt = (t: EventTarget) => (t as Element).closest?.('[data-part]')?.getAttribute('data-part') ?? null
 
+  /** When the field of an empty text was opened. The second press of a double click lands beside it, because the chart makes room. */
+  const opened = useRef(0), justOpened = () => editing !== null && performance.now() - opened.current < 500
+
   function down(e: React.PointerEvent) {
-    if (e.button !== 0) return
+    if (e.button !== 0 || justOpened()) return
     let id = partAt(e.target)
     // Where lines run close together, the point nearest to the pointer decides, and the picked line keeps its own.
     if (id?.startsWith('series:') && isLine(spec.type) && !spec.panels) {
       const p = paper.current!.getBoundingClientRect(), x = (e.clientX - p.x) / scale, y = (e.clientY - p.y) / scale, own = kind === 'series' && nearest(new Map([...spots].filter(([k]) => k.split('\0')[1] === name)), x, y, 8 / scale)
       const near = own || nearest(spots, x, y, 8 / scale)
       if (near) id = 'series:' + near.col
+    }
+    const hold = id?.startsWith('ref:') ? holds.get(id.slice(4)) : undefined
+    if (hold) {
+      const values = plotData(spec).series.flatMap((x) => x.values).filter((n) => n !== null), whole = values.every(Number.isInteger) && Math.max(...values) - Math.min(...values) > 10
+      const step = Math.max(whole ? 1 : 0, roundest(4 * Math.abs(hold.value(hold.at + 1 / scale) - hold.value(hold.at))))
+      let to: string | null = null
+      pick(id)
+      return drag(e, (dx, dy, free) => {
+        const at = hold.at + (hold.side === 'y' ? dy : dx), exact = hold.value(at), value = free ? +exact.toPrecision(6) : +(Math.round(exact / step) * step).toPrecision(12)
+        if (to === null && Math.hypot(dx, dy) * scale < 3) return
+        // 1.234 is read as a thousand, so a third decimal never stands at the end.
+        to = typedNumber(String(value)) === value ? String(value) : value.toFixed(4)
+        setPull({ side: hold.side, at, text: formatter(spec, [value])(value) })
+      }, () => { setPull(null); if (to !== null) edit((s) => ({ ...s, lines: s.lines.map((x) => ('ref:' + x.id === id ? { ...x, value: to! } : x)) })) })
     }
     if (!id?.startsWith('note:')) {
       // The first click picks a series, the next one a value of it.
@@ -255,20 +301,21 @@ export function Canvas({ onData, onSearch }: { onSearch: () => void; onData: () 
   // Nor over the arrow of a note, when that goes up.
   const upward = edge && !at && above + pan.y + edge.t > 60 && !(aimed?.to && aimed.to.y < aimed.y - 0.02)
   /** Texts at the top stand close to each other, so their tools are at the end of their own line. */
-  const inline = edge && (kind === 'description' || (kind === 'title' && !upward))
+  const inline = edge && (kind === 'description' || kind === 'source' || (kind === 'title' && !upward))
   const beside: React.CSSProperties = edge ? inline ? { left: Math.min(edge.r + 12, spec.width * scale - 12), top: (edge.t + edge.b) / 2, translate: edge.r + 180 > spec.width * scale ? '-100% -50%' : '0 -50%' } : { left: clamp((edge.l + edge.r) / 2, 120, Math.max(120, spec.width * scale - 120)), top: upward ? edge.t - 12 : edge.b + 12, translate: upward ? '-50% -100%' : '-50% 0' } : {}
 
   return (
-    <div className="desk" ref={area} style={near ? { backgroundPosition: `calc(50% + ${pan.x}px) calc(50% + ${pan.y}px)` } : undefined} onPointerDown={(e) => e.target === e.currentTarget && pick(null)}>
+    <div className="desk" ref={area} data-grab={grab || undefined} onPointerDownCapture={haul} style={near ? { backgroundPosition: `calc(50% + ${pan.x}px) calc(50% + ${pan.y}px)` } : undefined} onPointerDown={(e) => e.target === e.currentTarget && pick(null)}>
       {room.w > 0 && <div className="paper" style={{ width: spec.width * scale, height: spec.height * scale, translate: `${-shift + (held ? 0 : pan.x)}px ${held ? held.y - above : pan.y}px`, transition: held || near ? 'none' : undefined }}>
-        <div ref={paper} className="paper-svg" data-sight={sight} tabIndex={0} role="group" aria-roledescription="chart editor" aria-label="Chart. Arrow keys pick a part, Enter changes it" onKeyDown={key} onPointerDown={down} onPointerMove={over} onPointerLeave={() => { setHover([]); setTip(null) }}
-          onClick={(e) => { const id = partAt(e.target); if (id && (e.target as Element).closest('[data-prompt]')) setEditing(id) }}
+        <div ref={paper} className="paper-svg" data-sight={sight} tabIndex={0} role="group" aria-roledescription="chart editor" aria-label="Chart. Arrow keys pick a part, Enter changes it" onKeyDown={key} onPointerDown={down} onMouseDown={(e) => justOpened() && e.preventDefault()} onPointerMove={over} onPointerLeave={() => { setHover([]); setTip(null) }}
+          onClick={(e) => { const id = partAt(e.target); if (id && (e.target as Element).closest('[data-prompt]')) { opened.current = performance.now(); setEditing(id) } }}
           onDoubleClick={(e) => (EDITABLE.includes(kind) ? setEditing(picked) : hasPoints(spec.type) && !spec.panels && label(e))} dangerouslySetInnerHTML={html} />
         {hover.map((b, i) => <Mark key={i} box={b} />)}
         {guides.x !== undefined && <i className="guide x" style={{ left: guides.x * scale }} />}
+        {pull && <div className="pull" data-side={pull.side} style={{ [pull.side === 'y' ? 'top' : 'left']: pull.at * scale }}><b>{pull.text}</b></div>}
         {guides.y !== undefined && <i className="guide y" style={{ top: guides.y * scale }} />}
         {!editing && !trial && at && <div className="vertex" data-picked style={{ left: at[0] * scale, top: at[1] * scale }} />}
-        {!editing && !trial && picked && edge && guides.x === undefined && guides.y === undefined && <Toolbar spec={spec} picked={picked} spot={spot} onSpot={setSpot} style={beside} />}
+        {!editing && !trial && picked && edge && guides.x === undefined && guides.y === undefined && !pull && !(CAPTIONS.includes(kind) && !textOf(spec, picked)) && <Toolbar spec={spec} picked={picked} spot={spot} onSpot={setSpot} style={beside} />}
         {!editing && !trial && !at && boxes.map((b, i) => <Mark key={i} box={b} picked />)}
 
         {edBox && <>
@@ -313,7 +360,7 @@ export function Canvas({ onData, onSearch }: { onSearch: () => void; onData: () 
       {sight !== 'normal' && <button className="btn sight" style={{ left: side - shift + (spec.width * scale) / 2 }} onClick={() => useStore.setState({ sight: 'normal' })}>{sight === 'blind' ? 'Seen as color blind' : 'Seen as grey print'}, back to normal</button>}
       {trial && trial === asOpened(own) && <span className="btn sight" style={{ left: side - shift + (spec.width * scale) / 2 }}>As you opened it</span>}
       {warning && !trial && sight === 'normal' && <button className="btn sight" style={{ left: side - shift + (spec.width * scale) / 2 }} onClick={() => openPart('checks')}><Warning />{warning.text}</button>}
-      {room.w > 0 && <Inspector onSearch={onSearch} left={card} level={first && picked && !near ? above + first.y : 16} onData={onData} />}
+      {room.w > 0 && <Inspector onSearch={onSearch} left={card} onData={onData} />}
       <div className="zoom" role="group" aria-label="Zoom">
         <button className="icon" aria-label="Zoom out" onClick={() => zoom(scale / 1.25)}><Minus /></button>
         <button aria-label={`${Math.round(scale * 100)}%, show the whole chart`} title="Show the whole chart" onClick={() => setNear(null)}>{Math.round(scale * 100)}%</button>

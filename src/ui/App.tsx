@@ -92,12 +92,15 @@ export function App() {
       add({ ...draft(ready, undefined, undefined, turned ? seen.table.length - 1 : total), source, title, description: aboutOf(seen, { title, about }) })
       toast(tally(table) ? `Counted answers for ${ready[0][0]}` : choice ? `New chart of ${choice.value}, one of ${choice.options.length} in your data. Use New chart to choose another` : latest ? `New chart of ${latest}, the latest in your data` : by ? `New chart, with a column for each ${by}` : turned ? 'New chart, with the dates across the top turned to run down' : total > MAX_ROWS ? `New chart from the first ${MAX_ROWS.toLocaleString('en-US')} of ${total.toLocaleString('en-US')} rows` : 'New chart from your clipboard')
     }
+    const by = (e: Event) => { if (e.type === 'pointerdown') delete document.documentElement.dataset.by; else if (/^(Tab|Arrow)/.test((e as KeyboardEvent).key) && !typing(e.target)) document.documentElement.dataset.by = 'keys' }
+    window.addEventListener('pointerdown', by, true)
+    window.addEventListener('keydown', by, true)
     window.addEventListener('keydown', keys)
     window.addEventListener('paste', paste)
     window.addEventListener('keydown', compare)
     window.addEventListener('keyup', compare)
     window.addEventListener('blur', release)
-    return () => { window.removeEventListener('keydown', compare); window.removeEventListener('keyup', compare); window.removeEventListener('blur', release); window.removeEventListener('keydown', keys); window.removeEventListener('paste', paste) }
+    return () => { window.removeEventListener('pointerdown', by, true); window.removeEventListener('keydown', by, true); window.removeEventListener('keydown', compare); window.removeEventListener('keyup', compare); window.removeEventListener('blur', release); window.removeEventListener('keydown', keys); window.removeEventListener('paste', paste) }
   }, [])
 
   // Search can open from anywhere, so remember where the keyboard was and go back there.

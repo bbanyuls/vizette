@@ -1,5 +1,5 @@
 import { ArrowLeft, Check, ClipboardText, Copy, Eye, EyeSlash, Highlighter, Layout, MagnifyingGlass, Plus, Trash, X } from '@phosphor-icons/react'
-import { Fragment, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, useEffect, useId, useMemo, useRef } from 'react'
 import { runChecks } from '../chart/checks'
 import { findings } from '../chart/findings'
 import { baseOf, mutedMarker, markerOf, siteOf, siteState } from '../chart/maps'
@@ -29,24 +29,11 @@ export const pasteStyle = () => {
 
 export const TOOLS: Record<Tool, string> = { type: 'Type', theme: 'Theme', size: 'Size' }
 
-/** The settings card. It sits beside the sheet, level with what was picked. */
-export function Inspector({ left, level, onData, onSearch }: { onSearch: () => void; left: number; level: number; onData: () => void }) {
+/** The settings card. It stays in one place beside the sheet, so its buttons are where they were. */
+export function Inspector({ left, onData, onSearch }: { onSearch: () => void; left: number; onData: () => void }) {
   const spec = useChart()
   const { part, flash } = useStore()
-  const card = useRef<HTMLElement>(null)
   const body = useRef<HTMLDivElement>(null)
-  const [top, setTop] = useState(16)
-
-  useLayoutEffect(() => {
-    const el = card.current, desk = el?.parentElement
-    if (!el || !desk) return
-    const place = () => setTop(Math.max(16, Math.min(level, desk.clientHeight - el.offsetHeight - 16)))
-    place()
-    const ro = new ResizeObserver(place)
-    ro.observe(el)
-    ro.observe(desk)
-    return () => ro.disconnect()
-  }, [level, part])
 
   const before = useRef(part)
   useEffect(() => {
@@ -67,7 +54,7 @@ export function Inspector({ left, level, onData, onSearch }: { onSearch: () => v
 
   if (part === null) return null
   return (
-    <aside className="inspector" ref={card} aria-label="Chart settings" style={{ left, top }}>
+    <aside className="inspector" aria-label="Chart settings" style={{ left }}>
       <header>
         {part !== 'all' && <button className="icon" aria-label="Back to all settings" onClick={() => openPart('all')}><ArrowLeft /></button>}
         <h2>{part === 'all' ? 'Settings' : part === 'checks' ? 'Suggestions' : isTool(part) ? TOOLS[part] : partName(spec, part)}</h2>
