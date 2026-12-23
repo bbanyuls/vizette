@@ -27,9 +27,10 @@ const later = new Map<Element, () => void>()
 const now = (el: Element) => { near.unobserve(el); later.get(el)?.(); later.delete(el) }
 const near = new IntersectionObserver((all) => { for (const e of all) if (e.isIntersecting) now(e.target) }, { rootMargin: '800px' })
 const when = (el: HTMLElement, into: HTMLElement, node: ReactNode) => { later.set(el, () => void loadAtlas().then(() => createRoot(into).render(node))); near.observe(el) }
-when(at('paste'), at('paste'), <Paste />)
-const looks = at('looks')
-when(looks, looks.appendChild(document.createElement('div')), <Looks band={looks} />)
+/** These sections have words of their own, and what is drawn goes below them. */
+const below = (id: string) => at(id).appendChild(document.createElement('div'))
+when(at('paste'), below('paste'), <Paste />)
+when(at('looks'), below('looks'), <Looks band={at('looks')} />)
 // This box has no size of its own, so its section is watched.
 when(at('checks').parentElement!, at('checks'), <Checks />)
 when(at('sizes'), at('sizes'), <Sizes />)

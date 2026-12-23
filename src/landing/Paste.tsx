@@ -25,6 +25,9 @@ const TABLES = [
 const SEEN = 40
 type Tag = { row: number; columns?: number[]; /** Only this one is meant, not its whole row. */ cell?: string; kind: 'said' | 'read' | 'out'; label: string }
 
+/** Price, units and VAT: only a heading that is one plain word is written small. */
+const listed = (all: string[]) => all.map((x, i) => (i && /^\p{Lu}\p{Ll}+$/u.test(x) ? x.toLowerCase() : x)).reduce((a, b, i) => `${a}${i < all.length - 1 ? ',' : ' and'} ${b}`)
+
 /** The chart of a pasted table, and what was understood of its lines. */
 function read(text: string, rows: string[][]): { spec: Spec; tags: Tag[] } | null {
   const p = readPaste(text)
@@ -33,7 +36,7 @@ function read(text: string, rows: string[][]): { spec: Spec; tags: Tag[] } | nul
   const base = sampleSize(seen.table), sum = totalColumn(readTable(seen.table)), plain = draft(seen.table), drawn = sum ? { ...plain, series: { ...plain.series, [sum]: { hidden: true } } } : plain
   // A table without a name gets what stands out in it.
   const said = p.title || findings(drawn)[0]?.text, [by, ...heads] = seen.table[0], what = heads.filter((x) => x !== sum && x !== base)
-  const spec: Spec = { ...drawn, title: said || (drawn.type === 'histogram' ? `How ${/^values?$/i.test(what[0]) ? 'the values' : what[0].toLowerCase()} spread out` : (what.length > 3 ? `${what[0]} to ${what[what.length - 1]}` : what.join(', ')) + (by && ` by ${by.toLowerCase()}`)), description: said ? aboutOf(seen, p) : '', source: credited(p.source, p.foot) }
+  const spec: Spec = { ...drawn, title: said || (drawn.type === 'histogram' ? `How ${/^values?$/i.test(what[0]) ? 'the values' : what[0].toLowerCase()} spread out` : (what.length > 3 ? `${what[0]} to ${what[what.length - 1]}` : listed(what)) + (by && ` by ${by.toLowerCase()}`)), description: said ? aboutOf(seen, p) : '', source: credited(p.source, p.foot) }
   const head = rows.findIndex((r) => p.table[0].filter(Boolean).every((c) => r.includes(c)))
   // A table with its years across is turned to be drawn, and then a sum is one of its lines.
   const at = (what?: string | null | false) => (what ? rows.findIndex((r) => r.join(' ').toLowerCase().includes(what.toLowerCase())) : -1), column = (name: string | null): Partial<Tag> => { const j = name ? (rows[head]?.indexOf(name) ?? -1) : -1; return j < 0 ? { row: name ? rows.findIndex((r) => r[0].trim() === name) : -1 } : { row: head, columns: [j] } }
@@ -72,10 +75,8 @@ export function Paste() {
   return (
     <>
       <div className="bar">
-      <div className="picks" role="group" aria-label="Example table">{TABLES.map(([name], i) => <button key={name} aria-pressed={i === shown} onClick={() => take(i)}>{name}</button>)}<button className="press small" aria-pressed={shown === TABLES.length} onClick={() => take(TABLES.length)}><ClipboardText />Paste your own</button></div>
-      {made && <button className="press small editor" onClick={() => openWith(made.spec)}>Open this chart in the editor</button>}
+        <div className="picks" role="group" aria-label="Example table">{TABLES.map(([name], i) => <button key={name} aria-pressed={i === shown} onClick={() => take(i)}>{name}</button>)}<button className="press small" aria-pressed={shown === TABLES.length} onClick={() => take(TABLES.length)}><ClipboardText />Paste your own</button></div>
       </div>
-      <div className="desk">
       <div className="table" data-typing={typing || !text || undefined} style={{ '--rows': Math.max(1, Math.min(SEEN, rows.length)), '--stop': stop } as React.CSSProperties}>
         <textarea ref={field} aria-label="Your table" spellCheck={false} wrap="off" placeholder="Paste cells from a spreadsheet" value={text} onChange={(e) => setText(e.target.value)} onFocus={() => setTyping(true)} onBlur={() => setTyping(false)} onKeyDown={() => setTyping(true)} onPaste={() => requestAnimationFrame(() => setTyping(false))} />
         {/* What was read lies over the field until it is clicked. */}
@@ -91,7 +92,7 @@ export function Paste() {
       <div className="made tile">
         {lines && <Art lines={lines} colors={colors} seed={8.4} />}
         {made ? <Made spec={made.spec} /> : <p className="empty">{text.trim() ? 'No column of numbers yet. Keep names in the first row and labels in the first column.' : 'Your chart appears here.'}</p>}
-      </div>
+        {made && <button className="press small editor" onClick={() => openWith(made.spec)}>Open this chart in the editor</button>}
       </div>
     </>
   )

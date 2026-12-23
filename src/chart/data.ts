@@ -209,6 +209,12 @@ export function skipped(s: { table: string[][]; mark: Mark | 'auto' }): { name: 
   return null
 }
 
+/** Whether most lines have the same number of semicolons. A title above them has none, and the commas are then for decimals. */
+function bySemicolon(lines: string[]) {
+  const full = lines.filter(Boolean), counts = full.map((l) => l.replace(/"[^"]*"/g, '').split(';').length - 1), same = Math.max(0, ...counts.filter(Boolean).map((n) => counts.filter((c) => c === n).length))
+  return same > 1 && same * 2 > full.length
+}
+
 export function parseText(text: string): string[][] {
   // A table from a Markdown file, with a line of dashes under its headings. What stands around it is not data.
   const lines = text.split(/\r?\n/).map((l) => l.trim()), under = lines.findIndex((l, i) => i > 0 && l.includes('|') && /^\|?(\s*:?-+:?\s*\|?)+$/.test(l) && lines[i - 1].includes('|'))
@@ -217,7 +223,7 @@ export function parseText(text: string): string[][] {
     return square([row(lines[under - 1]), ...lines.slice(under + 1, end < 0 ? undefined : end).map(row)])
   }
   const { data } = Papa.parse<string[]>(text.replace(/^\ufeff?[^\S\t]*/, '').trimEnd(), {
-    delimiter: text.includes('\t') ? '\t' : '', skipEmptyLines: 'greedy',
+    delimiter: text.includes('\t') ? '\t' : bySemicolon(lines) ? ';' : '', skipEmptyLines: 'greedy',
   })
   return square(unsplit(data, lines.filter((l) => l.replace(/[,;]/g, '').trim())))
 }

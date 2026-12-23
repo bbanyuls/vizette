@@ -40,6 +40,31 @@ test('another chart on the desk comes to the middle and changes on its own', asy
   await expect(page.locator('#sizes')).toContainText('Lisbon climbed')
 })
 
+test('starting over removes the discarded title from the export', async ({ page }) => {
+  await page.locator('#hero li[data-on] [data-part=title]').click()
+  await page.keyboard.press('ControlOrMeta+A')
+  await page.keyboard.type('Discard this headline')
+  await page.keyboard.press('Escape')
+  const sizes = page.locator('#sizes')
+  await sizes.scrollIntoViewIfNeeded()
+  await expect(sizes).toContainText('Discard this headline')
+  await page.reload()
+  await sizes.scrollIntoViewIfNeeded()
+  await expect(sizes).toContainText('Discard this headline')
+  await page.getByRole('button', { name: 'Start over' }).click()
+  await expect(sizes).toContainText('Cycling took off')
+  await expect(sizes).not.toContainText('Discard this headline')
+})
+
+test('shortening a window keeps the chart and its export controls apart', async ({ page }) => {
+  const stage = page.locator('#sizes .stage')
+  await stage.scrollIntoViewIfNeeded()
+  await stage.locator('.sheet svg').first().waitFor()
+  await page.setViewportSize({ width: 1440, height: 720 })
+  await expect.poll(() => stage.evaluate((el) => el.querySelector('.pulled')!.getBoundingClientRect().bottom <= el.querySelector('.dock')!.getBoundingClientRect().top)).toBe(true)
+  await expect(page.locator('#hero [data-on] .sheet')).toHaveCSS('height', '320px')
+})
+
 test('the parts of the chart are reached and changed from the keyboard', async ({ page }) => {
   const middle = page.locator('#hero li[data-on]')
   await page.getByRole('link', { name: 'Open the editor' }).first().focus()
@@ -152,10 +177,11 @@ test('the page keeps its place while the first chart loads', async ({ page }) =>
 })
 
 test('every sheet stays inside its picture', async ({ page }) => {
-  for (const width of [360, 390, 412, 820, 1280]) {
+  for (const width of [360, 390, 412, 820, 1080, 1280]) {
     await page.setViewportSize({ width, height: 900 })
     for (const id of ['paste', 'looks', 'checks', 'sizes']) { await page.locator('#' + id).scrollIntoViewIfNeeded(); await page.locator(`#${id} svg`).first().waitFor() }
-    await expect.poll(() => page.evaluate(() => [...document.querySelectorAll('#paste .sheet, #looks .sheet, #checks .sheet, #sizes .sheet')].filter((s) => { const a = s.getBoundingClientRect(), b = s.closest('.tile, .cases')!.getBoundingClientRect(); return a.width > 0 && (a.left < b.left || a.right > b.right + 0.5) }).length), `${width}`).toBe(0)
+    await expect.poll(() => page.locator('.advice').evaluateAll((rows) => rows.every((r) => r.scrollWidth <= r.clientWidth + 1)), `${width} controls`).toBe(true)
+    await expect.poll(() => page.evaluate(() => [...document.querySelectorAll('#paste .sheet, #looks .sheet, #checks .sheet, #sizes .sheet')].filter((s) => { const a = s.getBoundingClientRect(), b = (s.closest('.tile, .stage') ?? s.parentElement!).getBoundingClientRect(); return a.width > 0 && (a.left < b.left || a.right > b.right + 0.5) }).length), `${width}`).toBe(0)
   }
 })
 
@@ -304,7 +330,9 @@ test('one look goes on every chart, and a fix can be taken back', async ({ page 
   await page.locator('#looks').scrollIntoViewIfNeeded()
   await page.locator('#looks').getByRole('button', { name: 'Journal' }).click()
   await expect(page.locator('#looks')).toHaveCSS('background-color', 'rgb(196, 226, 255)')
-  await expect(page.locator('#looks .sheet svg')).toHaveCount(5)
+  const charts = page.locator('#looks .sheet svg')
+  await expect(charts).toHaveCount(3)
+  for (const chart of await charts.all()) await expect(chart).toHaveAttribute('font-family', /Source Serif/)
   await page.locator('#checks').scrollIntoViewIfNeeded()
   await page.getByRole('button', { name: 'Start at zero' }).click()
   await expect(page.locator('#checks')).toContainText('six points')

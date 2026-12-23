@@ -34,8 +34,11 @@ export function Sizes() {
     const step = (t: number) => { const k = Math.min(1, Math.max(0, t - start) / 420), e = 1 - (1 - k) ** 4, mid = (a: number, b: number) => a + (b - a) * e; put({ w: mid(from.w, to.w), h: mid(from.h, to.h), clear: mid(from.clear, to.clear), k: mid(from.k, to.k) }); if (k < 1) moving.current = requestAnimationFrame(step) }
     moving.current = requestAnimationFrame(step)
   }
-  const wide = useRef(0)
-  useLayoutEffect(() => { const seen = new ResizeObserver(() => { if (stage.current!.clientWidth !== wide.current) { wide.current = stage.current!.clientWidth; go(last.current, true) } }); seen.observe(stage.current!); return () => seen.disconnect() }, [])
+  useLayoutEffect(() => {
+    const observer = new ResizeObserver(() => go(last.current, true))
+    observer.observe(stage.current!)
+    return () => observer.disconnect()
+  }, [])
   const last = useRef(place); if (place >= 0) last.current = place
   useEffect(() => () => cancelAnimationFrame(moving.current), [])
   /** A place is shown smaller than it is. The smallest sheet has its real size, so that its words can be read. */
@@ -56,12 +59,7 @@ export function Sizes() {
   }
   useEffect(() => { const look = new IntersectionObserver(([e]) => { if (e.isIntersecting) { setSeen(true); look.disconnect() } }, { threshold: 0.9 }); look.observe(stage.current!.querySelector('.corner')!); return () => look.disconnect() }, [])
   return (
-    <>
-      <div className="bar">
-        <div className="picks" role="group" aria-label="Place">{SHOWN.map((x, i) => <button key={x.name} aria-pressed={i === place} onClick={() => go(i)}>{x.name}</button>)}<button aria-pressed={web} onClick={() => go(WEB)}>Web page</button></div>
-        <div className="take"><output data-words={web || undefined}>{said}</output><button className="press small" disabled={busy} onClick={() => void save()}><DownloadSimple />{web ? 'Save page' : 'Save PNG'}</button></div>
-      </div>
-      <div className="stage tile" ref={stage}>
+      <div className="stage" ref={stage}>
         <div className="pulled" style={{ width: size.w, height: size.h, background: spec.style.background, color: onColor(spec.style.background) }}>
           {/* What the app itself puts over a story. */}
           {size.clear > 0 && <div className="story" aria-hidden="true" style={{ opacity: size.clear }}><i /><b /><span /><Heart /><PaperPlaneTilt /></div>}
@@ -74,7 +72,10 @@ export function Sizes() {
             onPointerMove={(e) => { const o = pulled.current; if (o) free(o.from.w + 2 * (e.clientX - o.x), o.from.h + 2 * (e.clientY - o.y)) }}
             onPointerUp={() => { pulled.current = null }} onPointerCancel={() => { pulled.current = null }}><ArrowsOutSimple weight="bold" /></button>
         </div>
+        <div className="dock">
+          <div className="picks" role="group" aria-label="Place">{SHOWN.map((x, i) => <button key={x.name} aria-pressed={i === place} onClick={() => go(i)}>{x.name}</button>)}<button aria-pressed={web} onClick={() => go(WEB)}>Web page</button></div>
+          <div className="take"><output data-words={web || undefined}>{said}</output><button className="press small" disabled={busy} onClick={() => void save()}><DownloadSimple />{web ? 'Save page' : 'Save PNG'}</button></div>
+        </div>
       </div>
-    </>
   )
 }
