@@ -100,7 +100,7 @@ function tools(spec: Spec, part: string, edit: (change: (s: Spec) => Spec) => vo
     const shown = ([
       ['Gridlines', spec[part].grid, [part, 'grid'], !spec[part].grid],
       ['Smooth lines', spec.marks.curve === 'smooth', ['marks', 'curve'], spec.marks.curve === 'smooth' ? 'straight' : 'smooth'],
-      ['Axis title', spec[part].title !== '', [part, 'title'], spec[part].title ? '' : part === 'values' ? spec.description : spec.table[0][0]],
+      ...(part === 'labels' ? [['Axis title', spec.labels.title !== '', ['labels', 'title'], spec.labels.title ? '' : spec.table[0][0]]] : []),
     ] as [string, boolean, string[], unknown][]).filter(([label, , path, to]) => acts(spec, part + label, setAt(spec, path, to)))
     return <>{words}{shown.map(([label, on, path, to]) => <button key={label} aria-pressed={on} onClick={() => put(path, to)}>{label}</button>)}</>
   }

@@ -1,3 +1,5 @@
+/* Arial at the width of the page's own font, so that no line breaks elsewhere once that arrives. */
+@font-face { font-family: 'Until Schibsted'; src: local('Arial'), local('Liberation Sans'); size-adjust: 105.5%; ascent-override: 93%; descent-override: 25%; }
 /* A plain page. The color is in the pictures, which are painted from the charts on them, see paint.ts. */
 :root {
   --desk: light-dark(#ffffff, #000000); --t1: light-dark(#0d0d0d, #f5f5f5); --t2: light-dark(#55555a, #a6a6ab); --t3: light-dark(#6a6a70, #8f8f95);
@@ -6,7 +8,7 @@
   --pick: #2f7bf6; --ease: cubic-bezier(.22, 1, .36, 1); --side: clamp(16px, 2.2vw, 40px); --gap: clamp(104px, 11vw, 184px); --full: min(100vw, 1840px) - 2 * var(--side);
 
   color-scheme: light dark; background: var(--desk); color: var(--t1);
-  font: 400 18px/28px 'Schibsted Grotesk Variable', sans-serif; -webkit-font-smoothing: antialiased; -webkit-text-size-adjust: 100%;
+  font: 400 18px/28px 'Schibsted Grotesk Variable', 'Until Schibsted', sans-serif; -webkit-font-smoothing: antialiased; -webkit-text-size-adjust: 100%;
 }
 * { box-sizing: border-box; }
 body, h1, h2, p, ul, figure { margin: 0; padding: 0; }
@@ -26,7 +28,7 @@ h2 { font-size: clamp(34px, 4.1vw, 72px); line-height: 1.02; }
 .tile { position: relative; isolation: isolate; border-radius: 12px; overflow: clip; }
 .art { position: absolute; inset: 0; z-index: -1; width: 100%; height: 100%; }
 
-.press { display: inline-flex; align-items: center; justify-content: center; height: 36px; padding: 0 14px; border: 1px solid transparent; border-radius: 10px; background: linear-gradient(var(--key), var(--key-low)) padding-box, linear-gradient(var(--rim) 40%, var(--rim-low)) border-box; box-shadow: inset 0 1px 0 var(--lit), 0 1px 1px rgb(0 0 0 / .04), 0 2px 5px -2px rgb(0 0 0 / .08); color: var(--t1); font: 500 14px/20px 'Geist Variable', 'Schibsted Grotesk Variable', sans-serif; text-decoration: none; white-space: nowrap; transition: transform .14s var(--ease), filter .14s var(--ease), opacity .14s var(--ease); }
+.press { display: inline-flex; align-items: center; justify-content: center; height: 36px; padding: 0 14px; border: 1px solid transparent; border-radius: 10px; background: linear-gradient(var(--key), var(--key-low)) padding-box, linear-gradient(var(--rim) 40%, var(--rim-low)) border-box; box-shadow: inset 0 1px 0 var(--lit), 0 1px 1px rgb(0 0 0 / .04), 0 2px 5px -2px rgb(0 0 0 / .08); color: var(--t1); font: 500 14px/20px 'Geist Variable', 'Schibsted Grotesk Variable', 'Until Schibsted', sans-serif; text-decoration: none; white-space: nowrap; transition: transform .14s var(--ease), filter .14s var(--ease), opacity .14s var(--ease); }
 .press:active { transform: scale(.98); }
 .press.main { height: 44px; padding: 0 20px; border: 0; border-radius: 99px; background: var(--solid); box-shadow: none; color: var(--on-solid); font-size: 16px; }
 .press.small { height: 32px; padding: 0 12px; border-radius: 8px; }
@@ -52,10 +54,13 @@ h2 { font-size: clamp(34px, 4.1vw, 72px); line-height: 1.02; }
 /* The chart draws the words, the field over them only has the caret and the selection. */
 .typed { position: absolute; padding: 0; border: 0; border-radius: 0; resize: none; overflow: hidden; background: none; color: transparent; caret-color: var(--pick); outline: 0; white-space: pre; }
 .typed[data-lines] { white-space: pre-wrap; overflow-wrap: anywhere; text-wrap-style: pretty; }
+.echo { pointer-events: none; }
 .typed::selection { background: color-mix(in srgb, var(--pick) 28%, transparent); }
 .sheet:focus-visible { outline-offset: 4px; }
 .said { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-/* First screen */
+/* First screen. Until the first chart is drawn, a sheet stands in its place. */
+#hero:empty { background: linear-gradient(160deg, #fd9a76, #ffc3c6 48%, #d8452a 52%, #f0703a); }
+#hero:empty::before { content: ''; width: min(84%, 900px); height: 72%; margin-inline: auto; background: #fff; box-shadow: 0 24px 48px -24px rgb(0 0 0 / .28); }
 .touch { display: none; }
 @media (hover: none) { .mouse { display: none; } .touch { display: inline; } }
 .hero { display: flex; flex-direction: column; min-height: 100svh; padding-bottom: var(--side); }
@@ -67,7 +72,7 @@ h1 { font-size: clamp(44px, 5.05vw, 96px); line-height: .98; }
 .row > li { position: relative; flex: none; width: var(--w); scroll-snap-align: center; }
 .row .sheet { box-shadow: 0 24px 48px -24px rgb(0 0 0 / .28); }
 .reach { position: absolute; inset: 0; width: 100%; }
-.near, .dock { display: flex; align-items: center; background: var(--float); color: var(--t1); box-shadow: 0 0 0 1px light-dark(rgb(23 23 23 / .08), rgb(237 237 237 / .1)), 0 1px 2px rgb(0 0 0 / .06), 0 10px 24px -10px rgb(0 0 0 / .22); font: 400 14px/20px 'Geist Variable', 'Schibsted Grotesk Variable', sans-serif; white-space: nowrap; }
+.near, .dock { display: flex; align-items: center; background: var(--float); color: var(--t1); box-shadow: 0 0 0 1px light-dark(rgb(23 23 23 / .08), rgb(237 237 237 / .1)), 0 1px 2px rgb(0 0 0 / .06), 0 10px 24px -10px rgb(0 0 0 / .22); font: 400 14px/20px 'Geist Variable', 'Schibsted Grotesk Variable', 'Until Schibsted', sans-serif; white-space: nowrap; }
 .near { position: absolute; z-index: 2; gap: 2px; padding: 3px; border-radius: 11px; color: var(--t1); cursor: default; animation: enter .16s var(--ease); }
 @keyframes enter { from { opacity: 0; transform: translateY(4px) scale(.98); } }
 .near b { padding: 0 8px 0 9px; font-weight: 500; }
@@ -90,7 +95,7 @@ h1 { font-size: clamp(44px, 5.05vw, 96px); line-height: .98; }
 .kind { width: 66px; margin-right: -2px; padding-left: 4px; font-weight: 500; }
 .icon svg { width: 18px; height: 18px; }
 .icon[aria-disabled=true] { opacity: .3; cursor: default; }
-.near .stand[aria-pressed=true] { background: none; }
+.near .stand[aria-pressed=true] { background: var(--well); color: var(--t1); }
 .stand[aria-pressed=true] svg { color: var(--pick); }
 .dock .icon[aria-pressed=true] { background: var(--well); color: var(--t1); }
 .near .swatch { display: grid; place-items: center; width: 28px; height: 32px; }
@@ -101,40 +106,42 @@ h1 { font-size: clamp(44px, 5.05vw, 96px); line-height: .98; }
 @media (hover: hover) { .near button:not(.swatch):hover, .dock .icon:hover:not([aria-disabled=true]) { background: var(--well); color: var(--t1); } }
 
 /* The room that sections take before they are drawn, so that the page does not grow under a visitor. */
-@media (min-width: 1080px) { #paste { min-height: calc(10vw + 487px); } #sizes { min-height: calc(clamp(676px, 82svh, 860px) + 92px); } .checks { min-height: min(876px, 55.5vw + 20px); } }
-@media (min-width: 760px) and (max-width: 1079px) { #sizes { min-height: calc(clamp(676px, 82svh, 860px) + 52px); } }
+@media (min-width: 1080px) { #hero { min-height: calc(clamp(320px, 100svh - 444px, 760px) + 140px); } #paste { min-height: 660px; } #checks { min-height: min(853px, 34vw + 200px); } #sizes { min-height: calc(clamp(676px, 82svh, 860px) + 92px); } }
+@media (min-width: 760px) and (max-width: 1079px) { #hero { min-height: calc(clamp(320px, 100svh - 444px, 500px) + 200px); } #paste { min-height: 980px; } #looks { min-height: calc(20vw + 1185px); } #checks { min-height: 601px; } #sizes { min-height: calc(clamp(676px, 82svh, 860px) + 52px); } }
+@media (max-width: 759px) { #hero { min-height: 576px; } #paste { min-height: 868px; } #looks { min-height: 2083px; } #checks { min-height: 601px; } #sizes { min-height: 614px; } }
 
 /* Pasting */
 .paste, .band, .checks, .sizes, .yours { padding-top: var(--gap); }
 .bar { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 36px; margin-block: clamp(24px, 2.4vw, 40px) 16px; }
 .bar output { color: var(--t2); font-size: 16px; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.spread { padding: clamp(40px, 5vw, 96px); }
-.paste .desk { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); max-width: 1280px; min-height: 420px; margin-inline: auto; background: var(--float); box-shadow: 0 24px 48px -24px rgb(0 0 0 / .28); }
+.paste .desk { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: clamp(24px, 3vw, 56px); }
 .picks { display: flex; gap: 24px; font-size: 18px; line-height: 28px; }
 .picks button { height: 36px; color: var(--t3); transition: color .14s var(--ease); }
 .picks button[aria-pressed=true] { color: var(--t1); }
 @media (hover: hover) { .picks button:hover { color: var(--t1); } }
-.table { position: relative; align-self: stretch; min-width: 0; min-height: 340px; background: var(--float); font: 400 15px/22px 'Geist Variable', 'Schibsted Grotesk Variable', sans-serif; font-variant-numeric: tabular-nums; }
-.table { container-type: size; --tall: clamp(28px, (100cqh - 16px) / var(--rows), 56px); }
-.table textarea { position: absolute; inset: 0; width: 100%; height: 100%; padding: 8px 20px; border: 0; border-radius: 0; resize: none; background: none; font: inherit; line-height: var(--tall); tab-size: calc(var(--stop) * .56em); outline: 0; scrollbar-width: thin; }
+.table { position: relative; align-self: stretch; min-width: 0; min-height: 340px; font: 400 16px/22px 'Geist Variable', 'Schibsted Grotesk Variable', 'Until Schibsted', sans-serif; font-variant-numeric: tabular-nums; }
+.table { container-type: size; --tall: clamp(28px, 100cqh / var(--rows), 72px); }
+.table textarea { position: absolute; inset: 0; width: 100%; height: 100%; padding: 0 12px; border: 0; border-radius: 0; resize: none; background: none; font: inherit; line-height: var(--tall); tab-size: calc(var(--stop) * .56em); outline: 0; scrollbar-width: thin; }
 .table:not([data-typing]) textarea { opacity: 0; }
-.table:focus-within { outline: 2px solid var(--pick); }
-.seen { position: absolute; inset: 0; overflow: auto; padding-block: 8px; cursor: text; scrollbar-width: thin; }
+.table:focus-within { outline: 2px solid var(--pick); outline-offset: 4px; border-radius: 4px; }
+.seen { position: absolute; inset: 0; overflow: auto; cursor: text; scrollbar-width: thin; }
 .seen table { width: 100%; border-collapse: collapse; }
 .seen tr { height: var(--tall); }
-.seen td { padding: 4px 8px; border-block: 1px solid var(--float); white-space: nowrap; }
-.seen td:first-child { padding-left: 20px; }
+.seen td { padding: 4px 8px; border-block: 1px solid var(--desk); white-space: nowrap; }
+.seen td:first-child { padding-left: 12px; }
+.seen .rest { color: var(--t3); }
 .seen [data-kind] { background: var(--wash); }
 /* What was read stays in view when the table is wider than its box. */
 .seen .tag { position: sticky; right: 0; width: 100%; min-width: 84px; padding-right: 16px; color: var(--ink); font-size: 13px; line-height: 15px; text-align: right; white-space: normal; text-wrap: balance; }
 .seen [data-kind=said] { --wash: light-dark(#e3edfe, #16294a); --ink: light-dark(#1b4fae, #9dc1ff); }
 .seen [data-kind=read] { --wash: light-dark(#d9f3e7, #11342a); --ink: light-dark(#0d5f43, #82dbb8); }
 .seen [data-kind=out] { --wash: light-dark(#fdebcf, #3a2b10); --ink: light-dark(#7a4a00, #f5c677); }
-.made { align-self: stretch; min-width: 0; }
+.made { display: grid; align-items: center; min-width: 0; padding: clamp(40px, 4.4vw, 88px); }
+.made .sheet { box-shadow: 0 24px 48px -24px rgb(0 0 0 / .28); }
 .empty { display: grid; place-items: center; aspect-ratio: 1 / .68; min-height: 340px; width: 100%; padding: 24px; background: var(--float); color: var(--t3); text-align: center; }
 
 /* Looks: everything here wears the one that is chosen. Its names are the list on the left. */
-.looks { --ground: #2f3d70; --ink: #ffffff; --soft: #cdd0dd; padding: clamp(20px, 5vw, 80px); min-height: calc(54vw + 606px); overflow: visible; background: var(--ground); color: var(--ink); transition: background-color .3s var(--ease), color .3s var(--ease); }
+.looks { --ground: #fed2ca; --ink: #171717; --soft: #4c4543; padding: clamp(20px, 5vw, 80px); min-height: calc(54vw + 606px); overflow: visible; background: var(--ground); color: var(--ink); transition: background-color .3s var(--ease), color .3s var(--ease); }
 .looks h2 { font-family: var(--face, inherit), sans-serif; }
 .looks .say p { color: var(--soft); }
 .worn { display: grid; grid-template-columns: minmax(200px, 3fr) minmax(0, 9fr); gap: 32px clamp(32px, 4vw, 72px); margin-top: clamp(40px, 5vw, 80px); }
@@ -146,20 +153,14 @@ h1 { font-size: clamp(44px, 5.05vw, 96px); line-height: .98; }
 .wall { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: clamp(12px, 1.4vw, 24px); }
 .wall > div { grid-column: span var(--wide); }
 
-/* Checks */
-.checks { display: grid; grid-template: auto 1fr / minmax(0, 8fr) minmax(0, 4fr); gap: 32px clamp(32px, 4vw, 72px); }
-.checks .say { align-content: start; }
-.checks .slot { display: contents; }
-.claims { align-self: end; display: grid; gap: 2px; margin-left: -12px; }
-.claims button { display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 8px 12px; border-radius: 10px; color: var(--t2); font-size: 18px; line-height: 26px; text-align: left; transition: background-color .14s var(--ease), color .14s var(--ease); }
-.claims button[aria-pressed=true] { background: var(--well); color: var(--t1); font-weight: 500; }
-@media (hover: hover) { .claims button:hover { color: var(--t1); } }
-.claims svg, .advice > svg { flex: none; width: 20px; height: 20px; color: light-dark(#d98500, #f2b04a); }
-.claims [data-fixed] svg, .advice[data-fixed] > svg { color: light-dark(#17875f, #4cc99a); }
-.case { grid-area: 1 / 1 / 3 / 2; }
-.checks .say, .claims { grid-column: 2; }
-.advice { position: relative; display: flex; align-items: center; gap: 12px; width: fit-content; max-width: calc(100% - 32px); min-height: 48px; margin: 12px 0 0 auto; padding: 8px 8px 8px 16px; border-radius: 16px; background: var(--float); box-shadow: 0 0 0 1px light-dark(rgb(23 23 23 / .08), rgb(237 237 237 / .1)), 0 1px 2px rgb(0 0 0 / .06), 0 10px 24px -10px rgb(0 0 0 / .22); color: var(--t1); font: 400 15px/20px 'Geist Variable', 'Schibsted Grotesk Variable', sans-serif; }
-.advice .press { flex: none; gap: 6px; margin-left: 8px; }
+/* Checks: three charts on one picture, from one side of the page to the other */
+.strip { margin-top: clamp(32px, 3.4vw, 56px); overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; }
+.cases { position: relative; isolation: isolate; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: clamp(24px, 4vw, 88px); min-width: 1000px; padding: clamp(56px, 6vw, 112px) max(var(--side), (100vw - 1840px) / 2 + var(--side)); }
+.cases article { display: flex; flex-direction: column; gap: 12px; }
+.advice { flex: 1; display: grid; grid-template-columns: 20px 1fr; align-content: space-between; gap: 12px; min-height: 124px; padding: 16px; background: var(--float); box-shadow: 0 24px 48px -24px rgb(0 0 0 / .28); font: 400 15px/21px 'Geist Variable', 'Schibsted Grotesk Variable', 'Until Schibsted', sans-serif; }
+.advice > svg { width: 20px; height: 20px; color: light-dark(#d98500, #f2b04a); }
+.advice[data-fixed] > svg { color: light-dark(#17875f, #4cc99a); }
+.advice .press { grid-column: 2; justify-self: start; gap: 6px; }
 
 /* Sizes: a sheet whose corner can be pulled */
 .stage { display: grid; place-items: center; height: clamp(676px, 82svh, 860px); padding: 56px clamp(16px, 5vw, 96px); }
@@ -192,37 +193,32 @@ h1 { font-size: clamp(44px, 5.05vw, 96px); line-height: .98; }
   .hero { min-height: 0; }
   .split { grid-template-columns: minmax(0, 1fr); }
   .row { --w: 84vw; }
-  .looks { min-height: 1000px; }
   .worn { grid-template-columns: minmax(0, 1fr); }
   .names { position: static; display: flex; flex-wrap: wrap; gap: 4px 28px; }
   .names button { font-size: 24px; }
-  .checks .say, .claims { grid-column: auto; }
-  .checks .say { order: -2; } .claims { order: -1; }
   .turn button { top: 8px; width: 40px; height: 40px; }
   .turn button:first-child { left: auto; right: 60px; } .turn button:last-child { right: 12px; }
   .turn [aria-disabled=true] { opacity: .4; }
   .paste .desk { grid-template-columns: minmax(0, 1fr); }
-  .table { --tall: 32px; min-height: calc(var(--rows) * 32px + 16px); max-height: 520px; }
+  .table { --tall: 32px; min-height: calc(var(--rows) * 32px + 64px); max-height: 520px; }
   /* A bar as wide as the sheet hides nothing when it stands below it. */
   .row { padding-bottom: 72px; }
   .near { left: 50% !important; top: calc(100% + 12px) !important; translate: -50% 0; max-width: 100%; }
-  .checks { grid-template: none / minmax(0, 1fr); }
-  .case { grid-area: auto; }
 }
 @media (max-width: 759px) {
   :root { font-size: 17px; line-height: 26px; }
   .yours ul { grid-template-columns: minmax(0, 1fr); }
   .yours footer { display: grid; }
   .more { display: none; }
-  .spread { padding: 32px 12px; }
+  .made { padding: 32px 12px; }
   .seen { font-size: 13px; }
   .seen .tag { min-width: 0; padding-right: 12px; font-size: 12px; white-space: nowrap; }
   .long { display: none; }
   .tag :not(.long) { display: inline-block; }
   .tag span:last-child::first-letter { text-transform: uppercase; }
   .seen td { padding-inline: 6px; }
-  .seen td:first-child { padding-left: 12px; }
-  .looks { min-height: 0; }
+  .seen td:first-child { padding-left: 8px; }
+  .seen td[colspan] { white-space: normal; }
   .bar { flex-wrap: wrap; justify-content: flex-start; }
   .sizes .picks { font-size: 15px; letter-spacing: -.01em; }
   .end { flex-direction: column; justify-content: flex-start; }
@@ -244,8 +240,6 @@ h1 { font-size: clamp(44px, 5.05vw, 96px); line-height: .98; }
   .wall > div { grid-column: auto; }
   .names { gap: 0 22px; }
   .names button { min-height: 40px; font-size: 21px; }
-  .advice { display: grid; grid-template-columns: 20px 1fr; width: auto; max-width: none; margin: 12px 0 0; padding: 12px; }
-  .advice .press { grid-column: 1 / -1; height: 40px; margin: 0; }
   .stage { height: 516px; padding-block: 32px 68px; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }

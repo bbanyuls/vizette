@@ -59,10 +59,12 @@ test('the parts of the chart are reached and changed from the keyboard', async (
 
 test('typing goes on when a title needs another line, on a phone too', async ({ page }) => {
   const long = 'Bikes are back in town and nobody saw it coming, not even the people who ride them every day of the week'
-  for (const width of [1600, 390]) {
+  for (const width of [390, 1600]) {
     await page.setViewportSize({ width, height: 900 })
     await page.keyboard.press('Escape')
     await page.locator('#hero li[data-on] [data-part=title]').click()
+    // The colored word keeps its color while the title is on two lines.
+    if (width === 390) await expect(page.locator('.echo span')).toHaveText('Harbour')
     await page.keyboard.press('ControlOrMeta+A')
     await page.keyboard.type(long)
     await expect(page.getByLabel('Title', { exact: true })).toBeFocused()
@@ -137,11 +139,25 @@ test('a changed chart is still there after a look at the editor', async ({ page 
   await expect(page.locator('#hero li[data-on] [data-part="series:Harbour"] path').first()).toHaveAttribute('stroke', '#f0703a')
 })
 
+test('the page keeps its place while the first chart loads', async ({ page }) => {
+  for (const [width, height] of [[390, 844], [820, 1100], [1440, 900]]) {
+    await page.setViewportSize({ width, height })
+    const top = () => page.locator('.paste').evaluate((el) => el.getBoundingClientRect().top + scrollY)
+    await page.route('**/main.tsx*', (r) => r.abort())
+    await page.reload()
+    const before = await top()
+    await page.unroute('**/main.tsx*')
+    await page.reload()
+    await page.locator('#hero li[data-on] svg').first().waitFor()
+    expect(Math.abs((await top()) - before), `${width}`).toBeLessThan(4)
+  }
+})
+
 test('every sheet stays inside its picture', async ({ page }) => {
   for (const width of [360, 390, 412, 820, 1280]) {
     await page.setViewportSize({ width, height: 900 })
     for (const id of ['paste', 'looks', 'checks', 'sizes']) { await page.locator('#' + id).scrollIntoViewIfNeeded(); await page.locator(`#${id} svg`).first().waitFor() }
-    await expect.poll(() => page.evaluate(() => [...document.querySelectorAll('#paste .sheet, #looks .sheet, #checks .sheet, #sizes .sheet')].filter((s) => { const a = s.getBoundingClientRect(), b = s.closest('.tile')!.getBoundingClientRect(); return a.left < b.left || a.right > b.right + 0.5 }).length), `${width}`).toBe(0)
+    await expect.poll(() => page.evaluate(() => [...document.querySelectorAll('#paste .sheet, #looks .sheet, #checks .sheet, #sizes .sheet')].filter((s) => { const a = s.getBoundingClientRect(), b = s.closest('.tile, .cases')!.getBoundingClientRect(); return a.left < b.left || a.right > b.right + 0.5 }).length), `${width}`).toBe(0)
   }
 })
 
@@ -264,7 +280,7 @@ test('each example table says what was read, and routes become a map', async ({ 
 test('one look goes on every chart, and a fix can be taken back', async ({ page }) => {
   await page.locator('#looks').scrollIntoViewIfNeeded()
   await page.locator('#looks').getByRole('button', { name: 'Journal' }).click()
-  await expect(page.locator('#looks')).toHaveCSS('background-color', 'rgb(200, 216, 225)')
+  await expect(page.locator('#looks')).toHaveCSS('background-color', 'rgb(196, 226, 255)')
   await expect(page.locator('#looks .sheet svg')).toHaveCount(5)
   await page.locator('#checks').scrollIntoViewIfNeeded()
   await page.getByRole('button', { name: 'Start at zero' }).click()

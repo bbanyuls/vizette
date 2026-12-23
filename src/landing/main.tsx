@@ -16,6 +16,9 @@ import { Looks } from './Looks'
 import { Paste } from './Paste'
 import { Sizes } from './Sizes'
 
+// An iPhone zooms in on small text that is typed in, unless the page says how far. Pinching still works there.
+if (/iP(hone|ad|od)/.test(navigator.userAgent)) (document.querySelector('meta[name=viewport]') as HTMLMetaElement).content += ', maximum-scale=1'
+
 const at = (id: string) => document.getElementById(id)!
 createRoot(at('hero')).render(<Hero />)
 

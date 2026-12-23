@@ -29,3 +29,5 @@ export function shades(color: string): Lab[] {
   const warm = h > 25 && h < 115
   return [shade(l, c, h), warm ? shade(l - 0.07, c, h - (h - 25) * 0.4) : shade(l - 0.13, c, h - t * 0.28), shade(l + 0.07, c, h - t * 0.3), shade(Math.min(0.86, l + 0.15), c * 0.86, h + t * 0.62), shade(0.92, 0.09, h + t)]
 }
+/** A light ground in the hue of a color. */
+export const pale = (color: string): Lab => shade(0.9, 0.055, lch(color)[2])

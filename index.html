@@ -7,6 +7,7 @@
     <meta name="theme-color" media="(prefers-color-scheme: light)" content="#ffffff" />
     <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#000000" />
     <link rel="icon" href="/icon.svg" />
+    <link rel="preload" as="font" type="font/woff2" crossorigin href="/node_modules/@fontsource-variable/schibsted-grotesk/files/schibsted-grotesk-latin-wght-normal.woff2" />
     <link rel="stylesheet" href="/src/landing/landing.css" />
     <title>DataHandle, a chart editor you work on by hand</title>
   </head>
@@ -42,12 +43,12 @@
         </div>
       </div></section>
 
-      <section class="checks wrap">
-        <div class="say side">
+      <section class="checks">
+        <div class="say split wrap">
           <h2>It tells you when a chart misleads</h2>
-          <p>Most suggestions come with a fix that you can take, or take back.</p>
+          <p>Three charts that say more than their numbers do. Take the fix for each, or put it back.</p>
         </div>
-        <div id="checks" class="slot"></div>
+        <div id="checks"></div>
       </section>
 
       <section class="sizes wrap">

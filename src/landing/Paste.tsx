@@ -19,6 +19,8 @@ const TABLES = [
   ['Flights', 'Where people fly from Madrid\nFrom\tTo\tPassengers\nMadrid\tNew York\t1,204,000\nMadrid\tBogotá\t980,000\nMadrid\tSão Paulo\t760,000\nMadrid\tDubai\t410,000\nMadrid\tTokyo\t240,000\nSource: Sample data, not real figures'],
 ] as const
 
+/** How many rows are shown, and read aloud, as they were understood. */
+const SEEN = 40
 type Tag = { row: number; column?: number; kind: 'said' | 'read' | 'out'; label: string }
 
 /** The chart of a pasted table, and what was understood of its lines. */
@@ -28,7 +30,7 @@ function read(text: string, rows: string[][]): { spec: Spec; tags: Tag[] } | nul
   const seen = facing(p.full), cells = p.table.slice(1).flatMap((r) => r.slice(1)), swapped = decimalMark(cells) === ',' ? cells.find((c) => /\d,\d/.test(c)) : undefined
   const base = sampleSize(seen.table), sum = totalColumn(readTable(seen.table)), drawn = draft(seen.table)
   // A table without a name gets what stands out in it.
-  const spec: Spec = { ...drawn, title: p.title || (findings(drawn)[0]?.text ?? ''), description: aboutOf(seen, p), source: p.source, series: sum ? { ...drawn.series, [sum]: { hidden: true } } : drawn.series }
+  const spec: Spec = { ...drawn, title: p.title || (findings(drawn)[0]?.text ?? seen.table[0].slice(1).join(', ')), description: aboutOf(seen, p), source: p.source, series: sum ? { ...drawn.series, [sum]: { hidden: true } } : drawn.series }
   const head = rows.findIndex((r) => p.table[0].filter(Boolean).every((c) => r.includes(c)))
   // A table with its years across is turned to be drawn, and then a sum is one of its lines.
   const at = (what?: string | null | false) => (what ? rows.findIndex((r) => r.join(' ').toLowerCase().includes(what.toLowerCase())) : -1), column = (name: string | null): Partial<Tag> => { const j = name ? (rows[head]?.indexOf(name) ?? -1) : -1; return j < 0 ? { row: name ? rows.findIndex((r) => r[0].trim() === name) : -1 } : { row: head, column: j } }
@@ -62,23 +64,22 @@ export function Paste() {
       <div className="picks" role="group" aria-label="Example table">{[...TABLES.map(([name]) => name), 'Your own'].map((name, i) => <button key={name} aria-pressed={i === shown} onClick={() => take(i)}>{name}</button>)}</div>
       {made && <button className="press small editor" onClick={() => openWith(made.spec)}>Open this chart in the editor</button>}
       </div>
-      <div className="tile spread">
-      {lines && <Art lines={lines} colors={colors} seed={8.4} />}
       <div className="desk">
-      <div className="table" data-typing={typing || !text || undefined} style={{ '--rows': Math.max(1, Math.min(40, rows.length)), '--stop': stop } as React.CSSProperties}>
+      <div className="table" data-typing={typing || !text || undefined} style={{ '--rows': Math.max(1, Math.min(SEEN, rows.length)), '--stop': stop } as React.CSSProperties}>
         <textarea ref={field} aria-label="Your table" spellCheck={false} wrap="off" placeholder="Paste cells from a spreadsheet" value={text} onChange={(e) => setText(e.target.value)} onFocus={() => setTyping(true)} onBlur={() => setTyping(false)} onKeyDown={() => setTyping(true)} onPaste={() => requestAnimationFrame(() => setTyping(false))} />
         {/* What was read lies over the field until it is clicked. */}
         {!typing && text && <div className="seen" tabIndex={0} role="region" aria-label="What was read, scrolls" onClick={() => field.current!.focus()}><table aria-label="What was read"><tbody>
-          {rows.slice(0, 40).map((r, i) => { const tag = made?.tags.find((t) => t.row === i), lone = r.slice(1).every((c) => !c.trim()); return (
+          {rows.slice(0, SEEN).map((r, i) => { const tag = made?.tags.find((t) => t.row === i), lone = r.slice(1).every((c) => !c.trim()); return (
             <tr key={i} data-kind={tag && tag.column === undefined ? tag.kind : undefined}>
               {lone ? <td colSpan={wide}>{r[0]}</td> : r.map((c, j) => <td key={j} data-kind={out && j === out.column && !made!.tags.some((t) => t.row === i && t.column === undefined) ? out.kind : undefined}>{c}</td>)}
               <td className="tag" data-kind={tag?.kind}>{tag?.label.split(/(?=left out)/).map((x, k, all) => <span key={k} className={k < all.length - 1 ? 'long' : undefined}>{x}</span>)}</td>
             </tr>) })}
+          {rows.length > SEEN && <tr className="rest"><td colSpan={wide + 1}>{`And ${rows.length - SEEN} more rows`}</td></tr>}
         </tbody></table></div>}
       </div>
-      <div className="made">
+      <div className="made tile">
+        {lines && <Art lines={lines} colors={colors} seed={8.4} />}
         {made ? <Sheet spec={made.spec} height={(w) => Math.max(340, Math.min(440, w * 0.68))} /> : <p className="empty">{text.trim() ? 'No column of numbers yet. Keep names in the first row and labels in the first column.' : 'Your chart appears here.'}</p>}
-      </div>
       </div>
       </div>
     </>
