@@ -73,14 +73,21 @@ export function Paste() {
   const wide = Math.max(1, ...rows.map((r) => r.length)), cells = rows.filter((r) => r.slice(1).some((c) => c.trim())), counted = Array.from({ length: wide }, (_, j) => j > 0 && cells.filter((r) => /\d/.test(r[j] ?? '') && !/\p{L}{4}/u.test(r[j])).length * 2 > cells.length), out = made?.tags.find((t) => t.columns)
   // The picture keeps the last chart while there is none.
   const last = useRef(made?.spec); if (made) last.current = made.spec
-  const chart = last.current, lines = useMemo(() => chart && linesOf(chart), [chart]), colors = useMemo(() => shades(chart ? colorIn(chart) : '#0b84a5'), [chart])
+  const chart = last.current, colors = useMemo(() => shades(chart ? colorIn(chart) : '#0b84a5'), [chart])
+  const lines = useMemo(() => {
+    if (!chart) return
+    const picture = linesOf(chart)
+    // Keep the bright edge behind the sheet, clear of the button below it.
+    picture[0] = picture[0].map((y) => 0.3 + y * 0.7)
+    return picture
+  }, [chart])
   return (
     <>
       <div className="bar">
         <div className="picks" role="group" aria-label="Example table">{TABLES.map(([name], i) => <button key={name} aria-pressed={i === shown} onClick={() => take(i)}>{name}</button>)}<button className="press small" aria-pressed={shown === TABLES.length} onClick={() => take(TABLES.length)}><ClipboardText />Paste your own</button></div>
       </div>
       <div className="table" data-typing={typing || !text || undefined} style={{ '--rows': Math.max(1, Math.min(SEEN, rows.length)), '--stop': stop } as React.CSSProperties}>
-        <textarea ref={field} aria-label="Your table" spellCheck={false} wrap="off" placeholder="Paste cells from a spreadsheet" value={text} onChange={(e) => setText(e.target.value)} onFocus={() => setTyping(true)} onBlur={() => setTyping(false)} onKeyDown={() => setTyping(true)} onPaste={() => requestAnimationFrame(() => setTyping(false))} />
+        <textarea ref={field} aria-label="Your table" aria-describedby="paste-storage" spellCheck={false} wrap="off" placeholder="Paste cells from a spreadsheet" value={text} onChange={(e) => setText(e.target.value)} onFocus={() => setTyping(true)} onBlur={() => setTyping(false)} onKeyDown={() => setTyping(true)} onPaste={() => requestAnimationFrame(() => setTyping(false))} />
         {/* What was read lies over the field until it is clicked. */}
         {!typing && text && <div className="seen" tabIndex={0} role="region" aria-label="What was read, scrolls" onClick={() => field.current!.focus()}><table aria-label="What was read"><tbody>
           {rows.slice(0, SEEN).map((r, i) => { const tag = made?.tags.find((t) => t.row === i), lone = r.slice(1).every((c) => !c.trim()); return (
@@ -92,7 +99,7 @@ export function Paste() {
         </tbody></table></div>}
       </div>
       <div className="made tile">
-        {lines && <Art lines={lines} colors={colors} seed={8.4} />}
+        {lines && <Art lines={lines} colors={colors} seed={6.6} />}
         {made ? <Made spec={made.spec} /> : <p className="empty">{text.trim() ? 'No column of numbers yet. Keep names in the first row and labels in the first column.' : 'Your chart appears here.'}</p>}
         {made && <button className="press small editor" onClick={() => openWith(made.spec)}>Open this chart in the editor</button>}
       </div>

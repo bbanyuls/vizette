@@ -22,12 +22,19 @@ function shade(l: number, c: number, h: number) {
 const LEANS: [hue: number, lean: number][] = [[0, 28], [40, -44], [75, -38], [100, -40], [145, -28], [175, -40], [215, -42], [262, -50], [292, 34], [330, -34], [360, 28]]
 function lean(h: number) { const i = LEANS.findIndex(([at]) => at > h), [a, x] = LEANS[i - 1], [b, y] = LEANS[i]; return x + ((y - x) * (h - a)) / (b - a) }
 
-/** What a picture is painted with: the color, its depth, the hue beside it, its light and the glow at the edge. */
+/** What a picture is painted with: the color, its depth, the hue beside it, its light, the glow at the edge and the far side of the fold. */
 export function shades(color: string): Lab[] {
   const [l0, c0, h] = lch(color), l = Math.min(0.72, Math.max(0.56, l0)), c = Math.max(0.15, c0 * 1.12), t = lean(h)
   // A dark orange or yellow is a brown, so those stay lighter and go to red.
-  const warm = h > 25 && h < 115
-  return [shade(l, c, h), warm ? shade(l - 0.07, c, h - (h - 25) * 0.4) : shade(l - 0.13, c, h - t * 0.28), shade(l + 0.07, c, h - t * 0.3), shade(Math.min(0.86, l + 0.15), c * 0.86, h + t * 0.62), shade(0.92, 0.09, h + t)]
+  const warm = h > 25 && h < 115, cool = h >= 115 && h < 232
+  return [
+    shade(l, c, h),
+    warm ? shade(l - 0.07, c, h - (h - 25) * 0.4) : shade(l - 0.13, c, h - t * 0.28),
+    shade(l + 0.1, c, h + t * (cool ? 0.88 : -0.78)),
+    shade(Math.min(0.86, l + 0.16), c * 0.88, h + t * 0.72),
+    shade(0.95, 0.08, h - t * 0.25),
+    shade(l - 0.055, c * 1.26, h + t * (cool ? -1.08 : 1.04)),
+  ]
 }
 /** A light ground in the hue of a color. */
 export const pale = (color: string): Lab => shade(0.9, 0.055, lch(color)[2])
