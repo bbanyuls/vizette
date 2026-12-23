@@ -25,6 +25,9 @@ const TABLES = [
 const SEEN = 40
 type Tag = { row: number; columns?: number[]; /** Only this one is meant, not its whole row. */ cell?: string; kind: 'said' | 'read' | 'out'; label: string }
 
+/** Price, units and VAT: only a heading that is one plain word is written small. */
+const listed = (all: string[]) => all.map((x, i) => (i && /^\p{Lu}\p{Ll}+$/u.test(x) ? x.toLowerCase() : x)).reduce((a, b, i) => `${a}${i < all.length - 1 ? ',' : ' and'} ${b}`)
+
 /** The chart of a pasted table, and what was understood of its lines. */
 function read(text: string, rows: string[][]): { spec: Spec; tags: Tag[] } | null {
   const p = readPaste(text)
@@ -33,7 +36,7 @@ function read(text: string, rows: string[][]): { spec: Spec; tags: Tag[] } | nul
   const base = sampleSize(seen.table), sum = totalColumn(readTable(seen.table)), plain = draft(seen.table), drawn = sum ? { ...plain, series: { ...plain.series, [sum]: { hidden: true } } } : plain
   // A table without a name gets what stands out in it.
   const said = p.title || findings(drawn)[0]?.text, [by, ...heads] = seen.table[0], what = heads.filter((x) => x !== sum && x !== base)
-  const spec: Spec = { ...drawn, title: said || (drawn.type === 'histogram' ? `How ${/^values?$/i.test(what[0]) ? 'the values' : what[0].toLowerCase()} spread out` : (what.length > 3 ? `${what[0]} to ${what[what.length - 1]}` : what.join(', ')) + (by && ` by ${by.toLowerCase()}`)), description: said ? aboutOf(seen, p) : '', source: p.source }
+  const spec: Spec = { ...drawn, title: said || (drawn.type === 'histogram' ? `How ${/^values?$/i.test(what[0]) ? 'the values' : what[0].toLowerCase()} spread out` : (what.length > 3 ? `${what[0]} to ${what[what.length - 1]}` : listed(what)) + (by && ` by ${by.toLowerCase()}`)), description: said ? aboutOf(seen, p) : '', source: p.source }
   const head = rows.findIndex((r) => p.table[0].filter(Boolean).every((c) => r.includes(c)))
   // A table with its years across is turned to be drawn, and then a sum is one of its lines.
   const at = (what?: string | null | false) => (what ? rows.findIndex((r) => r.join(' ').toLowerCase().includes(what.toLowerCase())) : -1), column = (name: string | null): Partial<Tag> => { const j = name ? (rows[head]?.indexOf(name) ?? -1) : -1; return j < 0 ? { row: name ? rows.findIndex((r) => r[0].trim() === name) : -1 } : { row: head, columns: [j] } }

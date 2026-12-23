@@ -192,8 +192,8 @@ export function totalColumn({ series }: Data): string | null {
   const last = series.at(-1), before = series.slice(0, -1)
   if (!last || before.length < 2 || !SUM.test(last.name)) return null
   const near = rounding(series.flatMap((x) => x.values), before.length), adds = last.values.map((v, i) => { const sum = before.reduce((a, x) => a + (x.values[i] ?? 0), 0); return Math.abs(sum - (v ?? 0)) <= Math.max(Math.min(near, Math.abs(sum) * 0.05), Math.abs(sum) * 1e-3) })
-  // Where a part is missing or cannot be read, the total is larger than the rest, and the other rows decide.
-  return adds.every((ok, i) => ok || before.some((x) => x.values[i] === null)) && adds.filter((ok, i) => ok && before.every((x) => x.values[i] !== null)).length >= Math.min(2, adds.filter(Boolean).length) && adds.some(Boolean) ? last.name : null
+  // Where a part is missing or cannot be read, the total is larger than the rest, and the other rows decide. A row with a gap that adds up without it is as good as a full one.
+  return adds.every((ok, i) => ok || before.some((x) => x.values[i] === null)) && adds.filter((ok, i) => ok && before.filter((x) => x.values[i] !== null).length > 1).length >= Math.min(2, adds.filter(Boolean).length) && adds.some(Boolean) ? last.name : null
 }
 /** The row that is called a total and is the sum of all others. */
 export function totalRow({ cats, series: [first] }: Data): number | null {
