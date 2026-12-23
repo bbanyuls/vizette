@@ -1,4 +1,4 @@
-import { geoAlbersUsa, geoArea, geoAzimuthalEqualArea, geoCentroid, geoConicConformal, geoContains, geoDistance, geoEqualEarth, geoIdentity, geoOrthographic, geoPath, type GeoPermissibleObjects, type GeoProjection } from 'd3-geo'
+import { geoAlbersUsa, geoArea, geoAzimuthalEqualArea, geoBounds, geoCentroid, geoConicConformal, geoContains, geoDistance, geoEqualEarth, geoIdentity, geoOrthographic, geoPath, type GeoPermissibleObjects, type GeoProjection } from 'd3-geo'
 import type { Feature, Geometry } from 'geojson'
 import { feature } from 'topojson-client'
 import type { GeometryCollection, Topology } from 'topojson-specification'
@@ -192,7 +192,7 @@ function mainland(f: Features[number]): GeoPermissibleObjects {
 }
 const landOf = (f: Features[number]): Geometry => { const g = mainland(f); return ('geometry' in g ? g.geometry : g) as Geometry }
 /** What a map is zoomed to: places by their position in the file, or points on the globe. */
-export interface Focus { places: number[]; points?: Point[]; named?: boolean; /** Places outside the zoom that have data. */ also?: number[] }
+export interface Focus { places: number[]; points?: Point[]; named?: boolean; /** A continent moves closer to these, and stays a continent. */ part?: true; /** Places outside the zoom that have data. */ also?: number[] }
 
 /** Less than this apart, two points of an outline are one point to the eye. A sheet is about as wide as a view. */
 const FINE = 0.6
@@ -243,6 +243,13 @@ export function short(d: string): string {
     }).join('')
   })
 }
+/** The middle of where points lie, however many of them stand together. */
+const centerOf = (points: Point[]): Point => { const [[w, s], [e, n]] = geoBounds({ type: 'MultiPoint', coordinates: points }); return [e < w ? ((w + e + 360) / 2 + 540) % 360 - 180 : (w + e) / 2, (s + n) / 2] }
+/** The outlines of these places, as far as they lie on the map of their continent. Russia does not pull Europe to the Pacific. */
+const reachOf = (places: Features, least: ReturnType<typeof box>): Point[] => {
+  const xs = least.coordinates.map((c) => c[0]), ys = least.coordinates.map((c) => c[1]), [w, e, s, n] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)]
+  return places.flatMap(({ geometry: g }) => (g.type === 'MultiPolygon' ? g.coordinates : g.type === 'Polygon' ? [g.coordinates] : []) as Point[][][]).flatMap((p) => p[0]).filter(([x, y]) => x >= w && x <= e && y >= s && y <= n)
+}
 const lay = cache((id: string): View => {
   const [base, shape, zoom] = JSON.parse(id) as [Known, number, Focus | null], file = fileOf(base), all = features(file), whole = { type: 'FeatureCollection' as const, features: all }
   const look: Look | undefined = LOOK[base], spanish = file === 'spain' || file === 'spain-regions' || file === 'municipalities', flat = all.length > 0 && file.startsWith('own:') && all.some((f) => f.properties.far === 2)
@@ -250,7 +257,9 @@ const lay = cache((id: string): View => {
   let chosen = (zoom?.places ?? []).map((i) => all[i]).filter(Boolean)
   // Islands drawn in their own frame cannot share a zoom with the mainland.
   if (chosen.some(apart) && !chosen.every(apart)) chosen = []
-  const aim = chosen.length || zoom?.points?.length, height0 = WIDE / shape, pad = 28
+  const seen = look && zoom?.part ? zoom.points ?? reachOf(chosen, look.least) : []
+  if (zoom?.part) chosen = []
+  const aim = !zoom?.part && (chosen.length || zoom?.points?.length), height0 = WIDE / shape, pad = 28
   let project: GeoProjection | null, frame = '', height: number, path: ReturnType<typeof geoPath>
   const own = new Map<Features[number], ReturnType<typeof geoPath>>()
   let inset: GeoProjection | null = null
@@ -266,14 +275,20 @@ const lay = cache((id: string): View => {
   } else if (look && !aim) {
     // A continent fills the sheet to its edges, so its neighbours show as well.
     height = height0
-    project = geoAzimuthalEqualArea().rotate(look.from).fitExtent([[8, 8], [WIDE - 8, height - 8]], look.least).clipExtent([[0, 0], [WIDE, height]])
+    const fit = (what: GeoPermissibleObjects) => geoAzimuthalEqualArea().rotate(look.from).fitExtent([[pad, pad], [WIDE - pad, height0 - pad]], what), all = fit(look.least)
+    project = seen.length > 1 ? fit({ type: 'MultiPoint', coordinates: seen }) : all
+    // A few small countries still need their continent around them to be recognized.
+    const most = all.scale() * 1.7
+    if (project.scale() > most) { const [x, y] = centerOf(seen), p = all.scale(most), at = p([x, y])!, [dx, dy] = p.translate(); project = p.translate([dx + WIDE / 2 - at[0], dy + height0 / 2 - at[1]]) }
+    project.clipExtent([[0, 0], [WIDE, height]])
     path = geoPath(project)
   } else if (aim) {
     height = height0
     const points = zoom?.points ?? [], least: GeoPermissibleObjects = chosen.length ? { type: 'GeometryCollection', geometries: chosen.map(landOf) }
       : { type: 'MultiPoint', coordinates: points.flatMap(([x, y]) => (points.length > 1 ? [[x, y]] : [[x - 1, y - 1], [x + 1, y + 1]])) }
-    const [x, y] = geoCentroid(least)
-    project = geoAzimuthalEqualArea().rotate([-x, -y]).fitExtent([[pad, pad], [WIDE - pad, height - pad]], least).clipExtent([[0, 0], [WIDE, height]])
+    // Names stand beside points, and routes bend around them, so they get more room.
+    const [x, y] = chosen.length ? geoCentroid(least) : centerOf(points), room = chosen.length ? pad : Math.min(WIDE, height) * 0.13
+    project = geoAzimuthalEqualArea().rotate([-x, -y]).fitExtent([[room, room], [WIDE - room, height - room]], least).clipExtent([[0, 0], [WIDE, height]])
     path = geoPath(project)
   } else if (file === 'world') {
     project = geoEqualEarth().fitWidth(WIDE, whole)
@@ -394,7 +409,7 @@ export const globeAt = cache((id: string) => {
 /** The countries a map is about, and the middle of it. */
 export function aboutOf(base: Known, focus: Focus | null, points: Point[]): { at: Point; codes: string[] } | null {
   const world = features('world'), file = fileOf(base), one = file in LANDS ? file.slice(0, 2).toUpperCase() : file.startsWith('spain') || file === 'municipalities' ? 'ES' : file === 'states' ? 'US' : ''
-  const some = one ? world.filter((f) => f.properties.code === one) : file !== 'world' ? [] : focus?.places.length ? focus.places.map((i) => world[i]) : LOOK[base] ? world.filter((f) => f.properties.part === LOOK[base].part) : []
+  const some = one ? world.filter((f) => f.properties.code === one) : file !== 'world' ? [] : focus?.places.length && !focus.part ? focus.places.map((i) => world[i]) : LOOK[base] ? world.filter((f) => f.properties.part === LOOK[base].part) : []
   if (some.length) return { at: geoCentroid({ type: 'GeometryCollection', geometries: some.map(landOf) }) as Point, codes: some.map((f) => f.properties.code ?? '') }
   return points.length && focus ? { at: geoCentroid({ type: 'MultiPoint', coordinates: points }) as Point, codes: [] } : null
 }
@@ -422,6 +437,9 @@ export function focusOf(want: string, base: Known, rows: number[], points: Point
   const at = want ? names(fileOf(base)).get(key(want)) : undefined
   // Positions in one country need no continent around them.
   if (!want && points.length > 1 && fileOf(base) === 'world') { const home = homeOf(JSON.stringify(points.slice(0, 40))); if (home !== undefined) return { places: [home], named: true, points } }
+  // Places that lie within an ocean's width of each other do not need the whole world.
+  if (!want && points.length > 1 && base === 'world') { const mid = centerOf(points); if (Math.abs(mid[1]) < 60 && points.every((p) => geoDistance(p, mid) < 0.65)) return { places: [], points } }
+  if (!want && base in LOOK && (points.length > 1 || rows.length > 2)) return { places: rows, ...(points.length && { points }), part: true }
   return at === undefined ? null : { places: [at], named: true }
 }
 

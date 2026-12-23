@@ -212,6 +212,9 @@ export function geographic(k: Kit) {
   else one(k, {})
 }
 
+/** How far the land takes to fade out at the edge of a map, less than the margin that places with data have. */
+const FADE = 26
+
 function one(k: Kit, look: Look) {
   const { s, cats, cols, thumb } = k, st = s.style, fs = st.textSize, [L, , R, B] = k.box, site = siteOf(s, k.all, !thumb), state = site.coming ? 'coming' : mapState(site.base)
   let T = k.box[1]
@@ -264,7 +267,10 @@ function one(k: Kit, look: Look) {
     land += i !== undefined && !bubbles ? k.part('series:' + cats[i], body) : body
     if (lit(i) && !bubbles) over += `<path d="${q.path}" fill="none" stroke="${esc(st.text)}" stroke-width="${(1.8 / z).toFixed(2)}" pointer-events="none"/>`
   })
-  const id = `land-${++clips}`, edge = view.cut ? `<clipPath id="${id}"><rect width="960" height="${view.height.toFixed(1)}"/></clipPath>` : ''
+  const id = `land-${++clips}`, high = view.height.toFixed(1), soft = view.cut && !thumb
+  // Land that goes on beyond the map fades out, so its end is not taken for a border.
+  const fade = (way: 'x' | 'y', f: number) => `<linearGradient id="${id}-${way}g"${way === 'y' ? ' x2="0" y2="1"' : ''}>${[[0, 0], [f, 1], [1 - f, 1], [1, 0]].map(([at, on]) => `<stop offset="${at.toFixed(3)}" stop-color="#fff" stop-opacity="${on}"/>`).join('')}</linearGradient><mask id="${id}-${way}" maskUnits="userSpaceOnUse" x="0" y="0" width="960" height="${high}"><rect width="960" height="${high}" fill="url(#${id}-${way}g)"/></mask>`
+  const edge = view.cut ? `<clipPath id="${id}"><rect width="960" height="${high}"/></clipPath>${soft ? fade('x', FADE / 960) + fade('y', FADE / view.height) : ''}` : ''
   // ---- a globe that shows where the map is
   const about = !thumb && s.map.globe !== 'off' ? aboutOf(base, zoom, points) : null, wide = Math.min(140, Math.min(R - L, B - T) * 0.3), gx = s.map.globe === 'left' ? L + 2 : R - wide - 2, gy = B - wide - 2
   const globe = () => {
@@ -274,12 +280,12 @@ function one(k: Kit, look: Look) {
   }
   const zoomed = k.web && s.map.zoom, done = () => { if (zoomed) k.put('</g></g>'); globe() }
   if (zoomed) k.put(`<clipPath id="${id}-in"><rect x="${L}" y="${T}" width="${R - L}" height="${B - T}"/></clipPath><g clip-path="url(#${id}-in)"><g class="zoom" data-box="${[L, T, R, B].map((n) => n.toFixed(1)).join(' ')}"${about && s.map.globe === 'right' ? ` data-lift="${(wide + 6).toFixed(0)}"` : ''}><rect x="${L}" y="${T}" width="${R - L}" height="${B - T}" fill="transparent"/>`)
-  k.put(k.part('marks', `${edge}<g transform="translate(${x0.toFixed(2)} ${y0.toFixed(2)}) scale(${z.toFixed(4)})"${edge && ` clip-path="url(#${id})"`} stroke="${esc(st.background)}" stroke-width="${((thumb ? 0.25 : view.regions.length > 1000 ? 0.25 : 0.7) / z).toFixed(2)}" stroke-linejoin="round">${land}${over}${view.frame && `<path d="${view.frame}" fill="none" stroke="${esc(st.muted)}" stroke-opacity=".5"/>`}</g>`))
+  k.put(k.part('marks', `${edge}<g transform="translate(${x0.toFixed(2)} ${y0.toFixed(2)}) scale(${z.toFixed(4)})"${edge && ` clip-path="url(#${id})"`} stroke="${esc(st.background)}" stroke-width="${((thumb ? 0.25 : view.regions.length > 1000 ? 0.25 : 0.7) / z).toFixed(2)}" stroke-linejoin="round">${soft ? `<g mask="url(#${id}-x)"><g mask="url(#${id}-y)">` : ''}${land}${over}${soft ? '</g></g>' : ''}${view.frame && `<path d="${view.frame}" fill="none" stroke="${esc(st.muted)}" stroke-opacity=".5"/>`}</g>`))
   if (!thumb && (route ? !links.length : none && !(pins && spots?.length))) { k.put(saying(k, B - fs, route ? 'No two known places to join. Use a column for the start and one for the end' : site.spots ? 'No positions to show' : 'No places on this map match the table', { fill: st.text, halo: true })); return done() }
 
   // ---- routes
   const place = (q: { lon: number; lat: number }) => { const p = view.at(q.lon, q.lat); return p && on(p) }
-  const nodes = new Map<string, { x: number; y: number; lit: boolean; v: number }>(), taken: number[][] = about ? [[gx, gy, gx + wide, gy + wide]] : [], middles: { i: number; at: readonly [number, number] }[] = []
+  const nodes = new Map<string, { x: number; y: number; lit: boolean; v: number }>(), wires: [number, number][] = [], taken: number[][] = about ? [[gx, gy, gx + wide, gy + wide]] : [], middles: { i: number; at: readonly [number, number] }[] = []
   if (route) {
     const some = links.some((q) => lit(q.i)), quiet = mutedMarker(s), drawn = new Set<string>()
     /** The short way over the Pacific leaves the world at one side and comes back at the other. */
@@ -299,6 +305,7 @@ function one(k: Kit, look: Look) {
       drawn.add(`${q.a.name}|${q.b.name}`)
       // The control point of a curve lies twice as far out as the curve itself.
       const c = [(p[0] + e[0]) / 2 + ((e[1] - p[1]) / len) * bow * 2, (p[1] + e[1]) / 2 - ((e[0] - p[0]) / len) * bow * 2], turn = Math.atan2(e[1] - c[1], e[0] - c[0]), head = s.marks.arrow && !thumb ? Math.max(fs * 0.55, w * 1.8) : 0, stop = [e[0] - Math.cos(turn) * (head + fs * 0.3), e[1] - Math.sin(turn) * (head + fs * 0.3)], end = head ? stop : e
+      for (let t = 0; t <= 1; t += 1 / 32) wires.push([(1 - t) ** 2 * p[0] + 2 * t * (1 - t) * c[0] + t * t * e[0], (1 - t) ** 2 * p[1] + 2 * t * (1 - t) * c[1] + t * t * e[1]])
       const color = some && !lit(q.i) ? quiet : own(q.i) ?? main, mid = [(p[0] + 2 * c[0] + e[0]) / 4, (p[1] + 2 * c[1] + e[1]) / 4] as const, d = `M${p[0].toFixed(1)},${p[1].toFixed(1)}Q${c[0].toFixed(1)},${c[1].toFixed(1)} ${end[0].toFixed(1)},${end[1].toFixed(1)}`
       const wing = (a: number) => `${(stop[0] + Math.cos(turn + a) * head * 0.55).toFixed(1)},${(stop[1] + Math.sin(turn + a) * head * 0.55).toFixed(1)}`, solid = ((s.marks.solid / 100) * 0.85).toFixed(2)
       const tip = k.tip([q.say, words && k.wordOf(cats[q.i]), !plain && `${cols[0].name}: ${value(q.i) === null ? s.map.missing || 'No data' : k.num(value(q.i)!)}`].filter(Boolean).join('\n'), cats[q.i])
@@ -337,11 +344,19 @@ function one(k: Kit, look: Look) {
   const write = (x: number, y: number, body: string[], look: { fill: string; halo?: boolean; anchor: string }, bold: boolean) => `<g pointer-events="none">${body.map((t, j) => k.text(x, y + small * 0.35 + (j - (body.length - 1) / 2) * small * 1.15, t, { ...look, size: small, weight: bold || (body.length > 1 && j === 0) ? 700 : 500 })).join('')}</g>`
   const put = (i: number, x: number, y: number, body: string[], look: { fill: string; halo?: boolean; anchor: string }) => k.put(k.part('series:' + cats[i], write(x, y, body, look, lit(i))))
   const away2 = (b: number[], [x, y]: readonly [number, number]) => Math.max(b[0] - x, 0, x - b[2]) ** 2 + Math.max(b[1] - y, 0, y - b[3]) ** 2
+  /** How much of a route runs under these words. Its own end does not count. */
+  const crossed = (b: number[], x: number, y: number) => wires.filter((w) => w[0] > b[0] - 2 && w[0] < b[2] + 2 && w[1] > b[1] && w[1] < b[3] && Math.hypot(w[0] - x, w[1] - y) > fs * 0.8).length * 0.5
   /** Puts words beside a mark, on the side with room. What is emphasized is always named. */
   const beside = ([x, y]: readonly [number, number], r: number, body: string[], must: boolean, draw: (x: number, y: number, anchor: string) => void, others: readonly (readonly [number, number])[] = []) => {
     const ww = wideOf(body), hh = tallOf(body), away = r + 4, slant = r * 0.7 + 3
     const all = [[x + away, y, 0], [x - away - ww, y, 0], [x - ww / 2, y - r - 3 - hh / 2, 1], [x - ww / 2, y + r + 3 + hh / 2, 1], [x + slant, y - slant - hh / 3, 0], [x + slant, y + slant + hh / 3, 0], [x - slant - ww, y - slant - hh / 3, 0], [x - slant - ww, y + slant + hh / 3, 0]].map(([a, m, c]) => ({ a, m, c, box: [a, m - hh / 2, a + ww, m + hh / 2] }))
-    const spot = all.find((z) => z.box[0] >= L && z.box[2] <= R && z.box[1] >= T && z.box[3] <= B && free(z.box) && others.every((o) => away2(z.box, o) > away2(z.box, [x, y]) + 9)) ?? (must ? all[0] : null)
+    const open = all.filter((z) => z.box[0] >= L && z.box[2] <= R && z.box[1] >= T && z.box[3] <= B && free(z.box) && others.every((o) => away2(z.box, o) > away2(z.box, [x, y]) + 9))
+    // A name goes to the side where nothing else is: off the lines, and turned away from the places near it.
+    const cost = (z: (typeof all)[number], i: number) => {
+      const cx = (z.box[0] + z.box[2]) / 2 - x, cy = z.m - y, far = Math.hypot(cx, cy) || 1
+      return i * 0.12 + crossed(z.box, x, y) + others.reduce((sum, o) => { const dx = o[0] - x, dy = o[1] - y, d = Math.hypot(dx, dy) || 1; return d < fs * 7 ? sum + ((dx * cx + dy * cy) / d / far) * (1 - d / (fs * 7)) * 1.5 : sum }, 0)
+    }
+    const spot = (wires.length ? open.map((z) => ({ z, cost: cost(z, all.indexOf(z)) })).sort((a, b) => a.cost - b.cost)[0]?.z : open[0]) ?? (must ? all[0] : null)
     if (!spot) return false
     taken.push(spot.box)
     draw(spot.c ? spot.a + ww / 2 : spot.a, spot.m, spot.c ? 'middle' : 'start')
@@ -350,9 +365,9 @@ function one(k: Kit, look: Look) {
   /** A name with no room beside its dot stands further off, with a line that leads to it. */
   const led = ([x, y]: readonly [number, number], name: string, bold: boolean) => {
     const ww = wideOf([name]), hh = tallOf([name])
-    for (const far of [1.8, 2.8, 4, 5.5]) for (const turn of [-60, -120, 60, 120, -90, 90, -20, 20, 160, 200]) {
+    for (const under of [0, Infinity]) for (const far of [1.8, 2.8, 4, 5.5]) for (const turn of [-60, -120, 60, 120, -90, 90, -20, 20, 160, 200]) {
       const a = (turn * Math.PI) / 180, ex = x + Math.cos(a) * fs * far, ey = y + Math.sin(a) * fs * far, sx = ex + (Math.cos(a) >= 0 ? 3 : -3 - ww), box = [sx, ey - hh / 2, sx + ww, ey + hh / 2]
-      if (box[0] < L || box[2] > R || box[1] < T || box[3] > B || !free(box)) continue
+      if (box[0] < L || box[2] > R || box[1] < T || box[3] > B || !free(box) || crossed(box, x, y) > under) continue
       taken.push(box)
       return k.put(k.part('marks', `<path d="M${(x + Math.cos(a) * fs * 0.35).toFixed(1)},${(y + Math.sin(a) * fs * 0.35).toFixed(1)}L${ex.toFixed(1)},${ey.toFixed(1)}" stroke="${esc(st.text)}" stroke-width="1" pointer-events="none"/>` + write(sx, ey, [name], { fill: st.text, halo: true, anchor: 'start' }, bold)))
     }
@@ -392,7 +407,7 @@ function one(k: Kit, look: Look) {
     const name = k.title(q), tiny = small * 0.88, at = q.path && q.room((k.w(name, tiny, 500) + 8) / z, (tiny * 1.4) / z)
     if (!at) continue
     const [x, y] = on(at), ww = k.w(name, tiny, 500) / 2, b = [x - ww, y - tiny * 0.7, x + ww, y + tiny * 0.7]
-    if (b[0] < L || b[2] > R || b[1] < T || b[3] > B || !free(b)) continue
+    if (b[0] < L || b[2] > R || b[1] < T || b[3] > B || !free(b) || crossed(b, Infinity, 0)) continue
     taken.push(b)
     k.put(`<g pointer-events="none" opacity=".75">${k.text(x, y + tiny * 0.35, name, { size: tiny, anchor: 'middle' })}</g>`)
   }
