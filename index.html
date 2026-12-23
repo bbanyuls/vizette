@@ -4,8 +4,8 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="description" content="Paste a table, click any part of the chart to change it, and export a picture or an interactive page. No account, and your data stays in your browser." />
-    <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f0703a" />
-    <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#a03d00" />
+    <meta name="theme-color" media="(prefers-color-scheme: light)" content="#ffffff" />
+    <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#000000" />
     <link rel="icon" href="/icon.svg" />
     <link rel="stylesheet" href="/src/landing/landing.css" />
     <title>DataHandle, a chart editor you work on by hand</title>
@@ -14,36 +14,33 @@
 
     <main>
       <section class="hero">
-        <div class="sky" aria-hidden="true"></div>
         <header class="top wrap">
           <a class="logo" href="/"><svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="8" /><path d="M16 2v28M2 16h28" /></svg>DataHandle</a>
+          <a class="press main editor" href="/app/">Open the editor</a>
         </header>
         <div class="intro wrap">
-        <h1><span class="mouse">Click</span><span class="touch">Tap</span> any part of the chart to change it</h1>
-        <div class="lead">
-          <p>A chart editor for people who make a lot of charts. <span class="more">Paste a table, finish it by hand, export a picture or an interactive page.</span></p>
-          <p class="editor"><a class="press main" href="/app/">Open the editor</a> <span>No account needed</span></p>
+          <h1><span class="mouse">Click</span><span class="touch">Tap</span> any part of the chart to change it</h1>
+          <p class="lead">A chart editor for people who make a lot of charts. <span class="more">Paste a table, finish it by hand, export a picture or an interactive page.</span></p>
           <p class="phone"><button class="press main" data-share>Send the link to your computer</button> <span>The editor needs a larger screen, but the charts here work</span></p>
           <p class="said" data-shared role="status"></p>
         </div>
-        </div>
-        <div id="hero" class="slot"></div>
+        <div id="hero" class="tile"></div>
       </section>
 
       <section class="paste wrap">
-        <div class="say">
+        <div class="say split">
           <h2>Paste the table as you found it</h2>
           <p>Titles, units, footnotes and totals can stay in. Try it with a table of your own.</p>
         </div>
         <div id="paste" class="slot"></div>
       </section>
 
-      <section id="looks" class="looks slot">
-        <div class="wrap say">
+      <section class="wrap band"><div id="looks" class="looks tile">
+        <div class="say split">
           <h2>One look for every chart</h2>
           <p>Choose one of eight looks, or build your own with a logo and colors.</p>
         </div>
-      </section>
+      </div></section>
 
       <section class="checks wrap">
         <div class="say side">
@@ -53,25 +50,28 @@
         <div id="checks" class="slot"></div>
       </section>
 
-      <section class="sizes">
-        <div class="say wrap">
+      <section class="sizes wrap">
+        <div class="say split">
           <h2>One chart, fitted to every place it goes</h2>
           <p>Pull the corner: text and marks are fitted again for every size. In the editor, all sizes are saved in one go.</p>
         </div>
         <div id="sizes" class="slot"></div>
       </section>
 
-      <section class="yours"><div class="wrap">
-        <h2>Your data stays with you</h2>
-        <p class="editor"><a class="press main" href="/app/">Open the editor</a></p>
-        <p class="phone"><button class="press main" data-share>Send the link to your computer</button></p>
+      <section class="yours wrap">
+        <div class="end tile">
+          <div id="end"></div>
+          <h2>Your data stays with you</h2>
+          <p class="editor"><a class="press main" href="/app/">Open the editor</a></p>
+          <p class="phone"><button class="press main" data-share>Send the link to your computer</button></p>
+        </div>
         <ul>
           <li><h3>Kept on your computer</h3><p>Charts are saved in this browser. There is no account, and nothing you paste is uploaded.</p></li>
           <li><h3>Easy to take along</h3><p>A backup puts every chart, theme and earlier version in one file, for another browser or computer.</p></li>
           <li><h3>Online only when you ask</h3><p>The editor fetches one thing: a table you linked yourself, when you press refresh.</p></li>
         </ul>
         <footer><a class="logo" href="/"><svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="8" /><path d="M16 2v28M2 16h28" /></svg>DataHandle</a><p>All charts on this page use sample data, not real figures.</p></footer>
-      </div></section>
+      </section>
     </main>
 
     <script type="module" src="/src/landing/main.tsx"></script>

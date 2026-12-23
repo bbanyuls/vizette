@@ -8,6 +8,8 @@ import { totalColumn } from '../chart/render'
 import type { Spec } from '../chart/types'
 import { openWith } from '../start'
 import { useMaps } from '../ui/Chart'
+import { Art, colorIn, linesOf } from './Art'
+import { shades } from './shades'
 import { Sheet } from './Sheet'
 
 const TABLES = [
@@ -50,9 +52,18 @@ export function Paste() {
   // The stops of the field stand as far apart as its longest cell needs.
   const stop = Math.max(6, ...rows.slice(0, 200).filter((r) => r.slice(1).some((c) => c.trim())).flatMap((r) => r.map((c) => Math.min(24, c.length)))) + 2
   const wide = Math.max(1, ...rows.map((r) => r.length)), out = made?.tags.find((t) => t.column !== undefined)
+  // The picture keeps the last chart while there is none.
+  const last = useRef(made?.spec); if (made) last.current = made.spec
+  const chart = last.current, lines = useMemo(() => chart && linesOf(chart), [chart]), colors = useMemo(() => shades(chart ? colorIn(chart) : '#0b84a5'), [chart])
   return (
-    <div className="desk">
+    <>
+      <div className="bar">
       <div className="picks" role="group" aria-label="Example table">{[...TABLES.map(([name]) => name), 'Your own'].map((name, i) => <button key={name} aria-pressed={i === shown} onClick={() => take(i)}>{name}</button>)}</div>
+      {made && <button className="press small editor" onClick={() => openWith(made.spec)}>Open this chart in the editor</button>}
+      </div>
+      <div className="tile spread">
+      {lines && <Art lines={lines} colors={colors} seed={8.4} />}
+      <div className="desk">
       <div className="table" data-typing={typing || !text || undefined} style={{ '--rows': Math.max(1, Math.min(40, rows.length)), '--stop': stop } as React.CSSProperties}>
         <textarea ref={field} aria-label="Your table" spellCheck={false} wrap="off" placeholder="Paste cells from a spreadsheet" value={text} onChange={(e) => setText(e.target.value)} onFocus={() => setTyping(true)} onBlur={() => setTyping(false)} onKeyDown={() => setTyping(true)} onPaste={() => requestAnimationFrame(() => setTyping(false))} />
         {/* What was read lies over the field until it is clicked. */}
@@ -67,7 +78,8 @@ export function Paste() {
       <div className="made">
         {made ? <Sheet spec={made.spec} height={(w) => Math.max(340, Math.min(440, w * 0.68))} /> : <p className="empty">{text.trim() ? 'No column of numbers yet. Keep names in the first row and labels in the first column.' : 'Your chart appears here.'}</p>}
       </div>
-      {made && <button className="press small editor" onClick={() => openWith(made.spec)}>Open this chart in the editor</button>}
-    </div>
+      </div>
+      </div>
+    </>
   )
 }

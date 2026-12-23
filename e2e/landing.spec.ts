@@ -1,5 +1,5 @@
 import AxeBuilder from '@axe-core/playwright'
-import { expect, test } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
 
 // A toolbar that still moves makes Playwright scroll it to an edge, which takes the row to another chart.
 test.use({ contextOptions: { reducedMotion: 'reduce' } })
@@ -28,9 +28,7 @@ test('a chart changed on the landing page goes on in the editor', async ({ page 
 
 test('another chart on the desk comes to the middle and changes on its own', async ({ page }) => {
   const middle = page.locator('#hero li[data-on]')
-  // Its edge is on the screen. A click by name would first scroll it to the middle.
-  const next = (await page.getByRole('button', { name: 'Lisbon climbed from last to second' }).boundingBox())!
-  await page.mouse.click(next.x + 40, next.y + next.height / 2)
+  await page.getByRole('button', { name: 'Chart after' }).click()
   await expect(middle).toContainText('Lisbon climbed')
   await page.getByRole('button', { name: 'Heatmap' }).click()
   await page.locator('.dock').getByRole('button', { name: 'Paper' }).click()
@@ -108,13 +106,12 @@ test('the tools beside a part hide no data and no words', async ({ page }) => {
   }
 })
 
-test('the end of the row keeps the focus, and an old sky is taken away', async ({ page }) => {
+test('the end of the row keeps the focus', async ({ page }) => {
   const after = page.getByRole('button', { name: 'Chart after' })
   await after.focus()
   for (let i = 0; i < 4; i++) { await page.keyboard.press('Enter'); await page.waitForTimeout(100) }
   await expect(after).toBeFocused()
   await expect(after).toHaveAttribute('aria-disabled', 'true')
-  await expect(page.locator('.sky i')).toHaveCount(1)
 })
 
 test('only tools that change the picture are offered', async ({ page }) => {
@@ -130,18 +127,25 @@ test('only tools that change the picture are offered', async ({ page }) => {
   expect(await middle.locator('.sheet svg').first().innerHTML()).not.toBe(before)
 })
 
-test('the page takes the color of the line that is painted', async ({ page }) => {
-  const ground = () => page.evaluate(() => document.documentElement.style.getPropertyValue('--ground'))
-  const before = await ground()
+/** The middle of the lower part of a picture, where it has the depth of its color. */
+const painted = (page: Page, of: string) => page.locator(`${of} .art`).evaluate((c: HTMLCanvasElement) => [...c.getContext('2d')!.getImageData(c.width * 0.06, c.height * 0.94, 1, 1).data])
+
+test('the picture is painted in the color of the line, at the end of the page too', async ({ page }) => {
+  const ground = async () => { const [r, g, b] = await painted(page, '#hero'); return r > b + 60 && g < r - 60 ? 'orange' : r > b + 60 ? 'yellow' : b > r ? 'blue' : 'other' }
+  await expect.poll(ground).toBe('orange')
   await page.locator('#hero li[data-on] [data-part="series:Centre"] text').first().click()
-  expect(await ground()).toBe(before)
+  await expect.poll(ground).toBe('orange')
   await page.getByRole('button', { name: 'Color 4' }).click()
-  await expect.poll(ground).toBe('#e0a100')
+  await expect.poll(ground).toBe('yellow')
+  await page.getByRole('button', { name: 'Color 1' }).click()
+  await expect.poll(ground).toBe('blue')
+  await page.locator('.end').scrollIntoViewIfNeeded()
+  await expect.poll(async () => { const [r, , b] = await painted(page, '.end'); return b > r }).toBe(true)
   await page.getByRole('button', { name: 'Start over' }).click()
-  await expect.poll(ground).toBe(before)
+  await expect.poll(ground).toBe('orange')
 })
 
-test('every word on the page can be read on the sky of light and dark colors', async ({ page }) => {
+test('the tools can be read on light and dark colors', async ({ page }) => {
   for (const color of ['Color 1', 'Color 4', 'Color 5']) {
     await page.getByRole('button', { name: color }).click()
     const found = await new AxeBuilder({ page }).include('.dock').include('.near').withRules(['color-contrast']).analyze()

@@ -1,14 +1,16 @@
 import { ArrowCounterClockwise, CaretLeft, CaretRight, ChartBar, ChartLine, GridNine, Highlighter, LineSegment, Shuffle, StackSimple, Table, type Icon } from '@phosphor-icons/react'
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { setAt } from '../chart/settings'
+import { mix } from '../chart/color'
 import { colorOf, drawn, render } from '../chart/render'
 import { THEMES, wear } from '../chart/themes'
 import type { ChartType, Spec } from '../chart/types'
 import { examples } from '../examples'
 import { samples } from '../samples'
 import { openWith } from '../start'
-import { changed } from './changed'
-import { ground } from './ground'
+import { Art, useLines } from './Art'
+import { changed, front } from './changed'
+import { shades } from './shades'
 import { Sheet } from './Sheet'
 
 const KINDS: [ChartType, string, Icon][] = [['line', 'Lines', ChartLine], ['column', 'Columns', ChartBar], ['column-stacked', 'Stacked', StackSimple], ['bump', 'Ranking', Shuffle], ['slope', 'Slope', LineSegment], ['heatmap', 'Heatmap', GridNine], ['table', 'Table', Table]]
@@ -34,7 +36,7 @@ const known = new Map<string, boolean>()
 const acts = (spec: Spec, what: string, a: Spec, b = spec) => { const key = `${spec.id} ${spec.type} ${what}`; if (!known.has(key)) known.set(key, differ(a, b)); return known.get(key)! }
 
 /** The tools below the sheet are on the first screen too. */
-const room = Math.min(innerWidth < 1080 ? 500 : 760, Math.max(360, innerHeight - 404))
+const room = Math.min(innerWidth < 1080 ? 500 : 760, Math.max(320, innerHeight - 444))
 
 /** The editor in small: a desk of charts, where every part can be clicked. */
 export function Hero() {
@@ -47,19 +49,21 @@ export function Hero() {
   useEffect(() => { if (spec !== first[on]) changed.set(spec) }, [spec])
   const settle = () => { const r = row.current!, mid = r.scrollLeft + r.clientWidth / 2, near = [...r.children].findIndex((c) => { const el = c as HTMLElement; return mid < el.offsetLeft + el.offsetWidth + 20 }); if (near >= 0 && near !== on) { setOn(near); setPicked('') } }
 
-  // The page stands on the color of the line that was picked last, or of the one that stands out.
+  // The picture behind the sheet is painted from the line that was picked last, in the color of the one that stands out.
   const last = useRef(''), all = drawn(spec), colored = (n: string) => all.series.some((x) => x.name === n) && (!spec.highlight.length || spec.highlight.includes(n)), now = picked.replace('series:', '')
   if (colored(now)) last.current = now
   const plain = spec.type === 'heatmap' || spec.type === 'table', lead = plain ? undefined : [last.current, spec.highlight[0], all.series[0]?.name].find((n) => n && colored(n)), color = lead ? colorOf({ ...spec, highlight: [] }, all, lead) : spec.style.palette[0]
-  useLayoutEffect(() => ground(color), [color])
+  const shape = all.series.some((x) => x.name === now) ? now : lead, { lines, onDrawn, ready } = useLines(spec, shape), colors = useMemo(() => shades(color), [color])
+  useEffect(() => front.set({ lines, color }), [lines, color])
 
   return (
     <>
+      {ready && <Art lines={lines} colors={colors} rise />}
       <ul className="row" ref={row} onScroll={settle}>
         {specs.map((s, i) => (
           <li key={s.id} data-on={i === on || undefined}>
-            <Sheet spec={s} height={(w) => (w < 640 ? 330 : room)} {...(i === on && { picked, onPick: setPicked, can: (part: string) => part !== 'chart', bar: tools(s, picked, edit, put), written: text && { label: NAMES[text], value: spec[text], set: (v: string) => put([text], v) } })} />
-            {i === on ? ['tl', 'tr', 'bl', 'br'].map((c) => <i key={c} className={`crop ${c}`} />) : <button className="reach" tabIndex={-1} aria-label={s.title} onClick={() => go(i)} />}
+            <Sheet spec={s} height={(w) => (w < 640 ? 330 : room)} {...(i === on && { onDrawn, picked, onPick: setPicked, can: (part: string) => part !== 'chart', bar: tools(s, picked, edit, put), written: text && { label: NAMES[text], value: spec[text], set: (v: string) => put([text], v) } })} />
+            {i !== on && <button className="reach" tabIndex={-1} aria-label={s.title} onClick={() => go(i)} />}
           </li>
         ))}
       </ul>
@@ -67,7 +71,7 @@ export function Hero() {
         <button className="icon" aria-label="Chart before" aria-disabled={!on} onClick={() => on && go(on - 1)}><CaretLeft /></button>
         <b className="kind" aria-hidden="true">{KINDS.find(([id]) => id === spec.type)?.[1]}</b>
         <div role="group" aria-label="Type">{KINDS.map(([id, label, Sign]) => <button key={id} className="icon" title={label} aria-label={label} aria-pressed={spec.type === id} onClick={() => { put(['type'], id); setPicked('') }}><Sign /></button>)}</div>
-        <div role="group" aria-label="Look">{LOOKS.map((t) => <button key={t.id} className="look" title={t.name} aria-label={t.name} aria-pressed={spec.style.font === t.style.font && spec.style.background === t.style.background} style={{ background: t.style.background, color: t.style.palette[0], fontFamily: `'${t.style.font}'` }}
+        <div role="group" aria-label="Look">{LOOKS.map((t) => <button key={t.id} className="look" title={t.name} aria-label={t.name} aria-pressed={spec.style.font === t.style.font && spec.style.background === t.style.background} style={{ background: t.style.background, color: mix(t.style.palette[0], t.style.text, 0.15), fontFamily: `'${t.style.font}'` }}
           onClick={() => edit((s) => ({ ...s, style: wear(s, t.style), series: {}, words: s.words.map((x) => ({ ...x, color: t.style.palette[0] })) }))}>Aa</button>)}</div>
         <button className="icon" aria-label="Start over" title="Start over" aria-disabled={spec === first[on]} onClick={() => { edit(() => first[on]); setPicked(on === FIRST ? START : '') }}><ArrowCounterClockwise /></button>
         <button className="press small editor" onClick={() => openWith(spec)}>Go on in the editor</button>

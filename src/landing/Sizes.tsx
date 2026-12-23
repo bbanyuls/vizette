@@ -1,9 +1,11 @@
 import { Heart, PaperPlaneTilt } from '@phosphor-icons/react'
-import { useDeferredValue, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { onColor } from '../chart/color'
 import { PLACES } from '../chart/sizes'
 import { samples } from '../samples'
 import { changed } from './changed'
+import { Art, colorIn, linesOf } from './Art'
+import { shades } from './shades'
 import { Sheet } from './Sheet'
 
 const SHOWN = ['Presentation', 'LinkedIn post', 'Instagram post', 'Instagram story'].map((name) => PLACES.find((p) => p.name === name)!)
@@ -16,6 +18,7 @@ export function Sizes() {
   // The chart that was changed at the top of the page comes along.
   const [first] = useState(() => samples().find((s) => s.type === 'column-stacked')!), spec = useDeferredValue(useSyncExternalStore(changed.hear, changed.get)) ?? first
   const stage = useRef<HTMLDivElement>(null), [place, setPlace] = useState(innerWidth < 760 ? 1 : 0), [size, setSize] = useState<Size>({ w: 0, h: 0, clear: 0 }), now = useRef(size), moving = useRef(0), pulled = useRef<{ x: number; y: number; from: Size } | null>(null)
+  const lines = useMemo(() => linesOf(spec), [spec]), colors = useMemo(() => shades(colorIn(spec)), [spec])
   const put = (s: Size) => { now.current = s; setSize(s) }
   const most = () => { const { paddingInlineStart: x, paddingBlockStart: y, paddingBlockEnd: z } = getComputedStyle(stage.current!); return { w: Math.min(1040, stage.current!.clientWidth - 2 * parseFloat(x)), h: stage.current!.clientHeight - parseFloat(y) - parseFloat(z) } }
   const go = (i: number, at_once = matchMedia('(prefers-reduced-motion: reduce)').matches) => {
@@ -36,11 +39,12 @@ export function Sizes() {
   const above = size.h * ABOVE * size.clear, below = size.h * BELOW * size.clear, said = p ? `${p.width * p.scale} × ${p.height * p.scale}` : `${Math.round(size.w * per.current)} × ${Math.round(size.h * per.current)}`
   return (
     <>
-      <div className="wrap bar">
+      <div className="bar">
         <div className="picks" role="group" aria-label="Place">{SHOWN.map((x, i) => <button key={x.name} aria-pressed={i === place} onClick={() => go(i)}>{x.name}</button>)}</div>
         <output>{said}</output>
       </div>
-      <div className="stage" ref={stage}>
+      <div className="stage tile" ref={stage}>
+        <Art lines={lines} colors={colors} seed={11.6} />
         <div className="pulled" style={{ width: size.w, height: size.h, background: spec.style.background, color: onColor(spec.style.background) }}>
           {/* What the app itself puts over a story. */}
           {size.clear > 0 && <div className="story" aria-hidden="true" style={{ opacity: size.clear }}><i /><b /><span /><Heart /><PaperPlaneTilt /></div>}

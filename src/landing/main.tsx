@@ -9,6 +9,7 @@ import '@fontsource-variable/ibm-plex-sans'
 import '@fontsource-variable/newsreader'
 import '@fontsource-variable/bricolage-grotesque'
 import { Checks } from './Checks'
+import { End } from './End'
 import { Hero } from './Hero'
 import { Looks } from './Looks'
 import { Paste } from './Paste'
@@ -27,6 +28,7 @@ when(looks, looks.appendChild(document.createElement('div')), <Looks band={looks
 // This box has no size of its own, so its section is watched.
 when(at('checks').parentElement!, at('checks'), <Checks />)
 when(at('sizes'), at('sizes'), <Sizes />)
+when(at('end').parentElement!, at('end'), <End />)
 
 for (const b of document.querySelectorAll('[data-share]')) b.addEventListener('click', async () => {
   const url = location.origin + '/', asked = 'Send the link to your computer', say = (t: string) => { document.querySelector('[data-shared]')!.textContent = t; b.textContent = t; setTimeout(() => { b.textContent = asked }, 4000) }

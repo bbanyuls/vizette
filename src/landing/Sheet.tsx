@@ -25,7 +25,7 @@ type Line = { left: number; top: number; width: number; height: number; lineHeig
 const ruler = document.createElement('canvas').getContext('2d')!
 
 /** A chart laid out for the width it has. With `onPick` the parts that `can` be changed are clicked, or walked through with the arrow keys. `bar` stands beside the one that is picked, and `written` is typed right on the sheet. */
-export function Sheet({ spec, height, picked = '', can = () => true, onPick, bar, written }: { spec: Spec; height: (width: number) => number; picked?: string; can?: (part: string) => boolean; onPick?: (part: string) => void; bar?: ReactNode; written?: Written }) {
+export function Sheet({ spec, height, picked = '', can = () => true, onPick, bar, written, onDrawn }: { spec: Spec; height: (width: number) => number; picked?: string; can?: (part: string) => boolean; onPick?: (part: string) => void; bar?: ReactNode; written?: Written; onDrawn?: (sheet: HTMLElement) => void }) {
   const box = useRef<HTMLDivElement>(null), near = useRef<HTMLDivElement>(null), [width, setWidth] = useState(0), [marks, setMarks] = useState<Mark[]>([]), [over, setOver] = useState<Mark[]>([]), [line, setLine] = useState<Line | null>(null)
   const maps = useMaps(), font = useFont(spec.style.font), tall = Math.round(height(width))
   useLayoutEffect(() => {
@@ -37,8 +37,8 @@ export function Sheet({ spec, height, picked = '', can = () => true, onPick, bar
     if (!width || !font) return { __html: '' }
     const s = sized(spec, width, tall)
     // Small sheets keep text that can be read.
-    return { __html: render({ ...s, style: { ...s.style, textSize: Math.max(12, s.style.textSize), titleSize: Math.max(18, s.style.titleSize), padding: Math.max(16, s.style.padding) } }, { edit: !!onPick }) }
-  }, [spec, width, tall, font, maps, !onPick])
+    return { __html: render({ ...s, style: { ...s.style, textSize: Math.max(12, s.style.textSize), titleSize: Math.max(18, s.style.titleSize), padding: Math.max(16, s.style.padding) } }, { edit: !!onPick || !!onDrawn }) }
+  }, [spec, width, tall, font, maps, !onPick, !onDrawn])
 
   /** A line is marked at its points, words and axes around their letters, anything else with a frame. */
   const find = (part: string): Mark[] => {
@@ -85,6 +85,7 @@ export function Sheet({ spec, height, picked = '', can = () => true, onPick, bar
     const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(t.getScreenCTM()!.inverse()), at = Array.from({ length: t.getNumberOfChars() }, (_, i) => t.getExtentOfChar(i)).filter((q) => p.x > q.x + q.width / 2).length
     return Math.max(0, texts.slice(0, line).reduce((n, x) => n + x.getNumberOfChars() + 1, at) - (part === 'source' ? 8 : 0))
   }
+  useLayoutEffect(() => { if (html.__html) onDrawn?.(box.current!) }, [html, !onDrawn])
   useLayoutEffect(type, [line, marks])
   const at = (t: EventTarget) => { const id = (t as Element).closest('[data-part]')?.getAttribute('data-part'); return id && id !== 'chart' && can(id) ? id : '' }
   const keys = (e: React.KeyboardEvent) => {

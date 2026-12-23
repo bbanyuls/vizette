@@ -15,9 +15,9 @@ export function Looks({ band }: { band: HTMLElement }) {
   const charts = useMemo(() => { const all = examples(); return SHOWN.flatMap(([title, wide, high]) => { const x = all.find((e) => e.spec.title === title); return x ? [{ spec: { ...x.spec, title: title.split(', and')[0], notes: [], width: 720, height: 460 }, wide, high }] : [] }) }, [])
   useEffect(() => { for (const [k, v] of Object.entries({ '--ground': theme.background, '--ink': theme.text, '--soft': theme.muted, '--rule': theme.grid, '--face': `'${theme.font}'` })) band.style.setProperty(k, v) }, [theme, band])
   return (
-    <div className="wrap">
+    <>
       <div className="names" role="group" aria-label="Look">{THEMES.map((t) => <button key={t.id} aria-pressed={t.id === on} style={{ fontFamily: `'${t.style.font}'` }} onClick={() => setOn(t.id)}>{t.name}</button>)}</div>
       <div className="wall">{charts.map(({ spec, wide, high }) => <div key={spec.id} style={{ '--wide': wide } as React.CSSProperties}><Sheet spec={{ ...spec, style: { ...wear(spec, theme), padding: 0 } }} height={(w) => Math.max(340, w * high)} /></div>)}</div>
-    </div>
+    </>
   )
 }
