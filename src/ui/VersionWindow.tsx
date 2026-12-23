@@ -1,5 +1,5 @@
 import { Dialog } from '@base-ui/react/dialog'
-import { Bookmark, Copy, Trash2, X } from 'lucide-react'
+import { BookmarkSimple, Copy, Trash, X } from '@phosphor-icons/react'
 import { useEffect, useState } from 'react'
 import { nameOf } from '../chart/data'
 import type { Spec } from '../chart/types'
@@ -37,7 +37,7 @@ export function Versions({ of, onClose }: { of: 'chart' | 'deleted'; onClose: ()
       <li key={v?.id ?? 'now'}>
         <button aria-pressed={v ? one?.id === v.id : !one} onClick={() => setPicked(v?.id ?? null)}>
           <Mini spec={s} />
-          <span><b>{v ? v.name || (gone ? nameOf(s) : time(v.at)) : 'Now'}{v?.kept && <Bookmark aria-label="Kept" />}</b><small>{v ? gone ? `Deleted ${ago(v.at)}` : [v.name && time(v.at), before ? changes(before, s) : 'The oldest'].filter(Boolean).join('. ') : before ? changes(before, s) || 'Same as the last version' : 'No versions yet'}</small></span>
+          <span><b>{v ? v.name || (gone ? nameOf(s) : time(v.at)) : 'Now'}{v?.kept && <BookmarkSimple aria-label="Kept" />}</b><small>{v ? gone ? `Deleted ${ago(v.at)}` : [v.name && time(v.at), before ? changes(before, s) : 'The oldest'].filter(Boolean).join('. ') : before ? changes(before, s) || 'Same as the last version' : 'No versions yet'}</small></span>
         </button>
       </li>
     )
@@ -64,7 +64,7 @@ export function Versions({ of, onClose }: { of: 'chart' | 'deleted'; onClose: ()
           <div className="dialog-foot">
             <div>{one && !gone && <>
               <input key={one.id} className="field" aria-label="Name of the version" placeholder="Give it a name" defaultValue={one.name} maxLength={80} onBlur={(e) => { if (e.target.value.trim() !== one.name) void nameVersion(one, e.target.value) }} onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur() }} />
-              <button className="icon" aria-label="Delete version" title="Delete version" onClick={() => void drop(one)}><Trash2 /></button>
+              <button className="icon" aria-label="Delete version" title="Delete version" onClick={() => void drop(one)}><Trash /></button>
             </>}</div>
             <div>{one && <>
               {!gone && <button className="btn" onClick={() => { add(fresh({ ...one.spec, shelf: spec.shelf })); onClose(); toast('Opened as a chart of its own') }}><Copy />Open as a copy</button>}

@@ -1,4 +1,4 @@
-import { Bold, Highlighter, Plus, RemoveFormatting, Trash2 } from 'lucide-react'
+import { Highlighter, Plus, TextB, TextTSlash, Trash } from '@phosphor-icons/react'
 import { useState } from 'react'
 import { bare } from '../chart/data'
 import { colorOf, drawn, entities } from '../chart/render'
@@ -25,7 +25,7 @@ const drop = (text: string) => edit((s) => ({ ...s, words: s.words.filter((w) =>
 
 function Look({ spec, word }: { spec: Spec; word: Word }) {
   return <>
-    <button className="icon" aria-label={`Bold ${word.text}`} title="Bold" aria-pressed={word.bold} onClick={() => style(word.text, { bold: !word.bold })}><Bold /></button>
+    <button className="icon" aria-label={`Bold ${word.text}`} title="Bold" aria-pressed={word.bold} onClick={() => style(word.text, { bold: !word.bold })}><TextB /></button>
     <button className="icon" aria-label={`Highlight ${word.text}`} title="Highlight" aria-pressed={word.mark} onClick={() => style(word.text, { mark: !word.mark, color: word.color || inkOf(spec, word.text) || spec.style.palette[0] })}><Highlighter /></button>
   </>
 }
@@ -38,7 +38,7 @@ export function WordBar({ spec, text, left, top, onDone }: { spec: Spec; text: s
       onBlur={(e) => { if (!e.relatedTarget?.closest('.word-bar, .inline-edit')) onDone() }}>
       {inks(spec, text).map((c) => <button key={c} className="swatch" style={{ '--c': c } as React.CSSProperties} aria-label={`Color ${text} ${c}`} aria-pressed={word.color === c} onClick={() => style(text, { color: c })} />)}
       <Look spec={spec} word={word} />
-      <button className="icon" aria-label={`Clear the style of ${text}`} title="Clear style" disabled={plain(word)} onClick={() => drop(text)}><RemoveFormatting /></button>
+      <button className="icon" aria-label={`Clear the style of ${text}`} title="Clear style" disabled={plain(word)} onClick={() => drop(text)}><TextTSlash /></button>
     </div>
   )
 }
@@ -56,7 +56,7 @@ export function Words({ spec }: { spec: Spec }) {
         <ColorButton label={`Color of ${w.text}`} value={w.color || spec.style.text} onChange={(color) => style(w.text, { color })} />
         <span title={w.text}>{w.text}{!isUsed(all, w) && <small>Not in the text</small>}</span>
         <Look spec={spec} word={w} />
-        <button className="icon" aria-label={`Remove the style of ${w.text}`} onClick={() => drop(w.text)}><Trash2 /></button>
+        <button className="icon" aria-label={`Remove the style of ${w.text}`} onClick={() => drop(w.text)}><Trash /></button>
       </div>
     ))}
     <form className="word" onSubmit={(e) => { e.preventDefault(); add() }}>

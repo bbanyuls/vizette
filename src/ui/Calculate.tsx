@@ -1,5 +1,5 @@
 import { Popover } from '@base-ui/react/popover'
-import { Calculator } from 'lucide-react'
+import { Calculator } from '@phosphor-icons/react'
 import { useState } from 'react'
 import { addCalc, canStandAlone, calcOf, CALCS, emptyIn } from '../chart/calc'
 import { bare, dataOf } from '../chart/data'

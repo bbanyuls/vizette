@@ -1,4 +1,4 @@
-import { ArrowLeftRight, Calculator, Plus, X } from 'lucide-react'
+import { ArrowsLeftRight, Calculator, Plus, X } from '@phosphor-icons/react'
 import { useMemo, useRef, useState } from 'react'
 import { isBlank, MAX_ROWS as LIMIT, parseText, readPaste, readTable, square, toNumber, transpose } from '../chart/data'
 import { calcOf } from '../chart/calc'
@@ -120,5 +120,5 @@ export function MarkPicker() {
 
 export const SwapButton = () => {
   const { table } = useChart()
-  return <button className="btn quiet" onClick={() => edit((s) => ({ ...s, table: transpose(table), calcs: [] }))}><ArrowLeftRight />Swap rows and columns</button>
+  return <button className="btn quiet" onClick={() => edit((s) => ({ ...s, table: transpose(table), calcs: [] }))}><ArrowsLeftRight />Swap rows and columns</button>
 }

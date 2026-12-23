@@ -1,6 +1,6 @@
 import { Dialog } from '@base-ui/react/dialog'
 import { Menu } from '@base-ui/react/menu'
-import { ArrowDown, ArrowUp, ChevronRight, Copy, Download, FolderInput, Layers, LayoutTemplate, MoreHorizontal, Plus, Trash2, X } from 'lucide-react'
+import { ArrowDown, ArrowUp, CaretRight, Copy, DotsThree, DownloadSimple, FolderSimple, Layout, Plus, Stack, Trash, X } from '@phosphor-icons/react'
 import { useEffect, useRef, useState, type DragEvent } from 'react'
 import { flushSync } from 'react-dom'
 import { nameOf } from '../chart/data'
@@ -156,12 +156,12 @@ function Row({ shelf: { name, charts }, current, wrap, naming, small, names, pla
         <div className="shelf-do">
           <button className="icon" aria-label={`New chart on ${label}`} title="New chart here" onClick={onNew}><Plus /></button>
           <Menu.Root>
-            <Menu.Trigger className="icon" aria-label={`Options for shelf ${label}`}><MoreHorizontal /></Menu.Trigger>
+            <Menu.Trigger className="icon" aria-label={`Options for shelf ${label}`}><DotsThree /></Menu.Trigger>
             <Menu.Portal><Menu.Positioner className="layer" sideOffset={4} align="start"><Menu.Popup className="popup menu">
               <Menu.Item className="menu-item" disabled={place < 1} onClick={() => shiftShelf(name, -1)}><ArrowUp />Move up</Menu.Item>
               <Menu.Item className="menu-item" disabled={place < 0 || place === last} onClick={() => shiftShelf(name, 1)}><ArrowDown />Move down</Menu.Item>
-              <Menu.Item className="menu-item" disabled={!charts.length} onClick={() => void images()}><Download />Download as images</Menu.Item>
-              {name && <Menu.Item className="menu-item" onClick={onRemove}><Trash2 />Remove shelf</Menu.Item>}
+              <Menu.Item className="menu-item" disabled={!charts.length} onClick={() => void images()}><DownloadSimple />Download as images</Menu.Item>
+              {name && <Menu.Item className="menu-item" onClick={onRemove}><Trash />Remove shelf</Menu.Item>}
             </Menu.Popup></Menu.Positioner></Menu.Portal>
           </Menu.Root>
           {(long || open) && !wrap && <button className="btn quiet" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? 'One row' : 'Show all'}</button>}
@@ -191,20 +191,20 @@ function Card({ spec: c, on, small, names, dragged, before, onDrag, onOpen, onMo
       <button aria-label={name} aria-current={on || undefined} title={name} style={{ width: `calc(var(--tall) * ${Math.min(2.4, Math.max(0.5, c.width / c.height))})` }}
         onClick={(e) => onOpen(c.id, e.currentTarget.firstElementChild)}><Mini spec={c} />{small && <em>{name}</em>}</button>
       <Menu.Root>
-        <Menu.Trigger className="more" aria-label={`Options for ${name}`}><MoreHorizontal /></Menu.Trigger>
+        <Menu.Trigger className="more" aria-label={`Options for ${name}`}><DotsThree /></Menu.Trigger>
         <Menu.Portal><Menu.Positioner className="layer" sideOffset={4} align="end"><Menu.Popup className="popup menu">
           <Menu.SubmenuRoot>
-            <Menu.SubmenuTrigger className="menu-item"><FolderInput />Move to<ChevronRight className="onward" /></Menu.SubmenuTrigger>
+            <Menu.SubmenuTrigger className="menu-item"><FolderSimple />Move to<CaretRight className="onward" /></Menu.SubmenuTrigger>
             <Menu.Portal><Menu.Positioner className="layer" sideOffset={4} alignOffset={-4}><Menu.Popup className="popup menu tall">
               {others.map((n) => <Menu.Item key={n} className="menu-item" onClick={() => onMove(c.id, n)}>{n}</Menu.Item>)}
               {c.shelf && <Menu.Item className="menu-item" onClick={() => onMove(c.id, '')}>{LOOSE}</Menu.Item>}
               <Menu.Separator className="menu-line" />
-              <Menu.Item className="menu-item" onClick={() => onNewShelf(c.id)}><Layers />New shelf</Menu.Item>
+              <Menu.Item className="menu-item" onClick={() => onNewShelf(c.id)}><Stack />New shelf</Menu.Item>
             </Menu.Popup></Menu.Positioner></Menu.Portal>
           </Menu.SubmenuRoot>
           <Menu.Item className="menu-item" onClick={() => duplicate(c.id)}><Copy />Duplicate</Menu.Item>
-          <Menu.Item className="menu-item" onClick={() => keepTemplate(c)}><LayoutTemplate />Save as template</Menu.Item>
-          <Menu.Item className="menu-item" disabled={only} onClick={() => { remove(c.id); toast('Chart deleted, ⌘Z to undo') }}><Trash2 />Delete</Menu.Item>
+          <Menu.Item className="menu-item" onClick={() => keepTemplate(c)}><Layout />Save as template</Menu.Item>
+          <Menu.Item className="menu-item" disabled={only} onClick={() => { remove(c.id); toast('Chart deleted, ⌘Z to undo') }}><Trash />Delete</Menu.Item>
         </Menu.Popup></Menu.Positioner></Menu.Portal>
       </Menu.Root>
     </li>

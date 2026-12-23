@@ -1,5 +1,5 @@
 import { Menu } from '@base-ui/react/menu'
-import { ChevronDown, LayoutGrid, Redo2, RefreshCw, Search, SquareSplitHorizontal, Undo2, X, History } from 'lucide-react'
+import { ArrowUUpLeft, ArrowUUpRight, ArrowsClockwise, CaretDown, ChartLine, ClockCounterClockwise, FrameCorners, MagnifyingGlass, PaintBrushBroad, SlidersHorizontal, SquareSplitHorizontal, SquaresFour, Table, X } from '@phosphor-icons/react'
 import { useEffect, useRef, useState } from 'react'
 import { canChart, isTable, readFile, typed, type Incoming } from '../import'
 import { MAX_ROWS, nameOf, readPaste } from '../chart/data'
@@ -139,6 +139,8 @@ export function App() {
 
 interface Actions { onPlaces: () => void; onVersions: (of: 'chart' | 'deleted') => void; onNew: () => void; onAll: () => void; onSearch: () => void; onWeb: () => void; data: boolean; onData: () => void }
 
+const SIGNS = { type: <ChartLine />, theme: <PaintBrushBroad />, size: <FrameCorners /> }
+
 function Bar({ onPlaces, onVersions, onNew, onAll, onSearch, onWeb, data, onData }: Actions) {
   const spec = useChart()
   const part = useStore((s) => s.part), past = useStore((s) => s.past.length > 0 || s.aside !== null), future = useStore((s) => s.future.length), failed = useStore((s) => s.saveFailed)
@@ -153,16 +155,16 @@ function Bar({ onPlaces, onVersions, onNew, onAll, onSearch, onWeb, data, onData
         {failed && <span className="bad" role="alert">Not saved, browser storage is full</span>}
       </div>
       <nav className="tools" aria-label="Chart tools">
-        {(['type', 'theme', 'size'] as const).map((t) => <button key={t} className="tool" aria-pressed={part === t} onClick={() => openPart(part === t ? null : t)}>{TOOLS[t]}</button>)}
-        <button className="tool" aria-pressed={data} onClick={onData}>Data</button>
-        <button className="tool" aria-pressed={part !== null && !isTool(part)} onClick={() => openPart(part === null || isTool(part) ? 'all' : null)}>Settings</button>
+        {(['type', 'theme', 'size'] as const).map((t) => <button key={t} className="tool" aria-pressed={part === t} onClick={() => openPart(part === t ? null : t)}>{SIGNS[t]}{TOOLS[t]}</button>)}
+        <button className="tool" aria-pressed={data} onClick={onData}><Table />Data</button>
+        <button className="tool" aria-pressed={part !== null && !isTool(part)} onClick={() => openPart(part === null || isTool(part) ? 'all' : null)}><SlidersHorizontal />Settings</button>
       </nav>
       <div>
-        <button className="icon" aria-label="Search" title="Search ⌘K" onClick={onSearch}><Search /></button>
-        <button className="icon" aria-label="Undo" title="Undo ⌘Z" disabled={!past} onClick={undo}><Undo2 /></button>
-        <button className="icon" aria-label="Redo" title="Redo ⇧⌘Z" disabled={!future} onClick={redo}><Redo2 /></button>
+        <button className="icon" aria-label="Search" title="Search ⌘K" onClick={onSearch}><MagnifyingGlass /></button>
+        <button className="icon" aria-label="Undo" title="Undo ⌘Z" disabled={!past} onClick={undo}><ArrowUUpLeft /></button>
+        <button className="icon" aria-label="Redo" title="Redo ⇧⌘Z" disabled={!future} onClick={redo}><ArrowUUpRight /></button>
         <Compare spec={spec} />
-        <button className="icon" aria-label="Versions" title="Versions, ⌘S keeps one" onClick={() => onVersions('chart')}><History /></button>
+        <button className="icon" aria-label="Versions" title="Versions, ⌘S keeps one" onClick={() => onVersions('chart')}><ClockCounterClockwise /></button>
         <Menu.Root>
           <Menu.Trigger className="btn primary">Export</Menu.Trigger>
           <Menu.Portal><Menu.Positioner className="layer" sideOffset={8} align="end"><Menu.Popup className="popup menu">
@@ -204,7 +206,7 @@ function Brand({ onNew, onAll, onDeleted }: { onDeleted: () => void; onNew: () =
   return <>
     <input ref={file} type="file" accept=".json" hidden aria-label="Backup file" onChange={(e) => { void read(e.target.files?.[0]); e.target.value = '' }} />
     <Menu.Root>
-      <Menu.Trigger className="brand" aria-label="DataHandle menu"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden><circle cx="8" cy="8" r="4.25" /><path d="M8 .5v15M.5 8h15" /></svg><ChevronDown /></Menu.Trigger>
+      <Menu.Trigger className="brand" aria-label="DataHandle menu"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden><circle cx="8" cy="8" r="4.25" /><path d="M8 .5v15M.5 8h15" /></svg><CaretDown /></Menu.Trigger>
       <Menu.Portal><Menu.Positioner className="layer" sideOffset={8} align="start"><Menu.Popup className="popup menu">
         <Menu.Item className="menu-item" onClick={onNew}>New chart</Menu.Item>
         <Menu.Item className="menu-item" onClick={onAll}>Your charts</Menu.Item>
@@ -238,7 +240,7 @@ function DataDrawer({ tall, onClose, onReuse }: { tall: boolean; onClose: () => 
       <div className="dock-bar">
         <h2>Data</h2>
         <span>{table.length - 1} {table.length === 2 ? 'row' : 'rows'}, {table[0].length - 1} {table[0].length === 2 ? 'column' : 'columns'}</span>
-        <button className="btn quiet" onClick={() => onReuse('replace')}><RefreshCw />Replace data</button><button className="btn quiet" onClick={() => onReuse('set')}><LayoutGrid />Make a set</button><CalcButton /><MarkPicker /><SwapButton />
+        <button className="btn quiet" onClick={() => onReuse('replace')}><ArrowsClockwise />Replace data</button><button className="btn quiet" onClick={() => onReuse('set')}><SquaresFour />Make a set</button><CalcButton /><MarkPicker /><SwapButton />
         <button className="icon" aria-label="Close data" onClick={onClose}><X /></button>
       </div>
       <DataGrid key={id} />

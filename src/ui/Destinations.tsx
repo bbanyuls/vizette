@@ -1,5 +1,5 @@
 import { Dialog } from '@base-ui/react/dialog'
-import { Check, X } from 'lucide-react'
+import { Check, X } from '@phosphor-icons/react'
 import { useState } from 'react'
 import { nameOf } from '../chart/data'
 import { PLACES } from '../chart/sizes'

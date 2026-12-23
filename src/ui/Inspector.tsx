@@ -1,4 +1,4 @@
-import { ArrowLeft, Check, ChevronRight, ClipboardPaste, Copy, Eye, EyeOff, Highlighter, LayoutTemplate, Plus, Search, Trash2, X } from 'lucide-react'
+import { ArrowLeft, Check, ClipboardText, Copy, Eye, EyeSlash, Highlighter, Layout, MagnifyingGlass, Plus, Trash, X } from '@phosphor-icons/react'
 import { Fragment, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { runChecks } from '../chart/checks'
 import { findings } from '../chart/findings'
@@ -71,7 +71,7 @@ export function Inspector({ left, level, onData, onSearch }: { onSearch: () => v
       <header>
         {part !== 'all' && <button className="icon" aria-label="Back to all settings" onClick={() => openPart('all')}><ArrowLeft /></button>}
         <h2>{part === 'all' ? 'Settings' : part === 'checks' ? 'Suggestions' : isTool(part) ? TOOLS[part] : partName(spec, part)}</h2>
-        {part === 'all' && <button className="icon" aria-label="Find a setting" title="Find a setting" onClick={onSearch}><Search /></button>}
+        {part === 'all' && <button className="icon" aria-label="Find a setting" title="Find a setting" onClick={onSearch}><MagnifyingGlass /></button>}
         <button className="icon" aria-label="Close settings" title="Close" onClick={() => openPart(null)}><X /></button>
       </header>
       <div className="panel" ref={body} key={part}>
@@ -115,6 +115,12 @@ function summary(s: Spec, part: Part): string {
   }
 }
 
+/** The colors that are on the chart, to see at a glance which part they are changed in. */
+function dots(s: Spec): string[] {
+  const d = plotData(s), by = tinted(s), all = by ? [...by.of.values()] : d.series.map((x) => colorOf(s, d, x.name))
+  return [...new Set(all)].slice(0, 5)
+}
+
 const GROUPS: [string, Part[]][] = [
   ['Data appearance', ['series', 'marks', 'legend']],
   ['Axes and numbers', ['values', 'labels', 'format']],
@@ -127,8 +133,8 @@ function Overview({ spec }: { spec: Spec }) {
   useMaps()
   const checks = runChecks(spec).length
   const has = (p: Part) => p === 'series' || p === 'notes' || p === 'logo' || (p === 'refs' && (hasLines(spec.type) || hasBands(spec.type))) || settings.some((x) => x.part === p)
-  const tool = (t: Tool, now: string) => <button data-part-row={t} className="row" onClick={() => openPart(t)}><span>{TOOLS[t]}</span><em>{now}</em><ChevronRight /></button>
-  const row = (p: Part) => <button key={p} data-part-row={p} className="row" onClick={() => openPart(p)}><span>{partName(spec, p)}</span><em>{summary(spec, p)}</em><ChevronRight /></button>
+  const tool = (t: Tool, now: string) => <button data-part-row={t} className="row" onClick={() => openPart(t)}><span>{TOOLS[t]}</span><em>{now}</em></button>
+  const row = (p: Part) => <button key={p} data-part-row={p} className="row" onClick={() => openPart(p)}><span>{partName(spec, p)}</span><em>{p === 'series' && dots(spec).map((c, i) => <i key={i} style={{ background: c }} />)}{summary(spec, p)}</em></button>
   return <>
     <section className="rows">
       <h3>Chart setup</h3>
@@ -142,7 +148,7 @@ function Overview({ spec }: { spec: Spec }) {
       const shown = parts.filter(has)
       return shown.length > 0 && <section key={name} className="rows" aria-label={name}><h3>{name}</h3>{shown.map(row)}</section>
     })}
-    <section className="rows"><button className="row" data-part-row="checks" onClick={() => openPart('checks')}><span>Suggestions</span><em>{checks || 'None'}</em><ChevronRight /></button></section>
+    <section className="rows"><button className="row" data-part-row="checks" onClick={() => openPart('checks')}><span>Suggestions</span><em>{checks || 'None'}</em></button></section>
   </>
 }
 
@@ -269,9 +275,9 @@ function Look({ spec }: { spec: Spec }) {
     <h3>Reuse this style</h3>
     <div className="pair">
       <button className="btn" onClick={() => copyStyle(spec)}><Copy />Copy style</button>
-      <button className="btn" disabled={!copied} onClick={pasteStyle}><ClipboardPaste />Paste style</button>
+      <button className="btn" disabled={!copied} onClick={pasteStyle}><ClipboardText />Paste style</button>
     </div>
-    <button className="btn" onClick={() => keepTemplate(spec)}><LayoutTemplate />Save chart as template</button>
+    <button className="btn" onClick={() => keepTemplate(spec)}><Layout />Save chart as template</button>
     <button className="btn" onClick={() => { styleAll(spec); toast('Style used on every chart, ⌘Z to undo') }}><Check />Use on all charts</button>
   </>
 }
@@ -326,7 +332,7 @@ function Series({ spec }: { spec: Spec }) {
               <ColorButton label={`Color for ${n}`} value={color(n)} shown={quiet(n) ? isMap(spec.type) ? mutedMarker(spec) : colorOf(spec, d, n) : undefined} onChange={(c) => colorSeries(n, c)} />
               <button className="name" onClick={() => pick('series:' + n)}>{n || 'Unnamed'}</button>
               <button className="icon" aria-pressed={spec.highlight.includes(n)} aria-label={`Emphasize ${n}`} title="Emphasize" onClick={() => toggleEmphasis(n)}><Highlighter /></button>
-              {!byRow && <button className="icon" aria-label={off ? `Show ${n}` : `Hide ${n}`} title={off ? 'Show' : 'Hide'} onClick={() => put(['series', n, 'hidden'], !off)}>{off ? <EyeOff /> : <Eye />}</button>}
+              {!byRow && <button className="icon" aria-label={off ? `Show ${n}` : `Hide ${n}`} title={off ? 'Show' : 'Hide'} onClick={() => put(['series', n, 'hidden'], !off)}>{off ? <EyeSlash /> : <Eye />}</button>}
             </div>
           </li>
         )
@@ -345,7 +351,7 @@ function Notes({ spec }: { spec: Spec }) {
       <div className="note" key={n.id}>
         <div>
           <textarea className="field" rows={2} aria-label={`Note ${i + 1}`} value={n.text} placeholder="New note" autoFocus={n.text === ''} onFocus={() => pick('note:' + n.id)} onBlur={() => settleNote(n.id)} onChange={(e) => set(n.id, { text: e.target.value })} />
-          <button className="icon" aria-label={`Delete note ${i + 1}`} onClick={() => removeNote(n.id)}><Trash2 /></button>
+          <button className="icon" aria-label={`Delete note ${i + 1}`} onClick={() => removeNote(n.id)}><Trash /></button>
         </div>
         {picked === 'note:' + n.id && <>
           <div className="setting"><span>Arrow</span><Field label="Arrow" control={{ kind: 'switch' }} value={!!n.to} onChange={(on) => set(n.id, { to: on ? { x: n.x < 0.5 ? n.x + 0.2 : n.x - 0.1, y: n.y < 0.6 ? n.y + 0.2 : n.y - 0.2, bend: true } : null, ...(!on && loose(spec, n)) })} /></div>
@@ -421,7 +427,7 @@ function Overlays({ spec }: { spec: Spec }) {
     {spec.overlays.map((x, i) => (
       <div className="extra" key={x.id}>
         <input className="field" aria-label={`Name of mark ${i + 1}`} value={x.label} placeholder={x.to ? `${x.column} to ${x.to}` : x.column} onChange={(e) => set(x.id, { label: e.target.value })} />
-        <button className="icon" aria-label={`Delete mark ${i + 1}`} onClick={() => dropFrom('overlays', x.id)}><Trash2 /></button>
+        <button className="icon" aria-label={`Delete mark ${i + 1}`} onClick={() => dropFrom('overlays', x.id)}><Trash /></button>
         <Pick label={`Column of mark ${i + 1}`} value={x.column} options={names} onChange={(column) => set(x.id, { column })} />
         <Pick label={`End of mark ${i + 1}`} value={x.to} options={[{ value: '', label: 'One value' }, ...names.filter((n) => n.value !== x.column).map((n) => ({ ...n, label: `to ${n.label}` }))]} onChange={(to) => set(x.id, { to })} />
         {x.to && <Segment label={`Look of mark ${i + 1}`} value={x.look} options={[{ value: 'shade', label: 'Shade' }, { value: 'error', label: 'Error bar' }]} onChange={(look) => set(x.id, { look })} />}
@@ -450,7 +456,7 @@ function Fills({ spec }: { spec: Spec }) {
       return (
         <div className="extra" key={x.id}>
           <input className="field" aria-label={`Name of area ${i + 1}`} value={x.label} placeholder="Name, shown in the key" onChange={(e) => set(x.id, { label: e.target.value })} />
-          <button className="icon" aria-label={`Delete area ${i + 1}`} onClick={() => dropFrom('fills', x.id)}><Trash2 /></button>
+          <button className="icon" aria-label={`Delete area ${i + 1}`} onClick={() => dropFrom('fills', x.id)}><Trash /></button>
           <Pick label={`First line of area ${i + 1}`} value={x.from} options={names} onChange={(from) => set(x.id, { from })} />
           <Pick label={`Second line of area ${i + 1}`} value={x.to} options={[...names.filter((n) => n.value !== x.from).map((n) => ({ ...n, label: `to ${n.label}` })), { value: '', label: 'to zero' }]} onChange={(to) => set(x.id, { to })} />
           <div className="setting"><span>Strength</span><Field label={`Strength of area ${i + 1}`} control={{ kind: 'slider', min: 5, max: 100, unit: '%' }} value={x.strength} onChange={(strength) => set(x.id, { strength })} /></div>
@@ -490,7 +496,7 @@ function Targets({ spec }: { spec: Spec }) {
         <input className="field" aria-label={`Name of line ${i + 1}`} value={x.label} placeholder={x.value === 'average' ? 'Average' : 'Target'} onChange={(e) => set(x.id, { label: e.target.value })} />
         {x.value === 'average' ? names.length > 1 ? <Pick label={`What line ${i + 1} is the average of`} value={names.includes(x.of ?? '') ? x.of! : ''} options={[{ value: '', label: 'All' }, ...names.map((n) => ({ value: n, label: n }))]} onChange={(of) => set(x.id, { of })} /> : <span className="hint">Auto</span>
           : <input className="field" inputMode="decimal" aria-label={`Value of line ${i + 1}`} aria-invalid={(x.value !== '' && typedNumber(x.value) === null) || undefined} value={x.value} placeholder="Value" autoFocus={x.value === ''} onChange={(e) => set(x.id, { value: e.target.value })} />}
-        <button className="icon" aria-label={`Delete line ${i + 1}`} onClick={() => removeLine(x.id)}><Trash2 /></button>
+        <button className="icon" aria-label={`Delete line ${i + 1}`} onClick={() => removeLine(x.id)}><Trash /></button>
       </div>
     ))}
     <div className="pair">
@@ -513,7 +519,7 @@ function Events({ spec, cats }: { spec: Spec; cats: string[] }) {
         <div className="ref event">
           <input className="field" aria-label={`Name of event ${i + 1}`} value={x.label} placeholder="What happened" autoFocus={x.label === ''} onChange={(e) => set(x.id, { label: e.target.value })} />
           <input className="field" list={list} aria-label={`${when ? 'Date' : 'Place'} of event ${i + 1}`} aria-invalid={!canPlace(cats, x.from) || undefined} value={x.from} onChange={(e) => set(x.id, { from: e.target.value })} />
-          <button className="icon" aria-label={`Delete event ${i + 1}`} onClick={() => removeBand(x.id)}><Trash2 /></button>
+          <button className="icon" aria-label={`Delete event ${i + 1}`} onClick={() => removeBand(x.id)}><Trash /></button>
         </div>
         {!canPlace(cats, x.from) && <p className="error" role="status">{when ? `Not shown. Type a date from ${cats[0]} to ${cats.at(-1)}` : 'Not shown. Choose one of the labels'}</p>}
       </Fragment>
@@ -535,7 +541,7 @@ function Points({ spec }: { spec: Spec }) {
       <div className="ref point" key={p.row + p.col}>
         <span title={`${p.col}, ${p.row}`}>{p.row}<small>{p.col}</small></span>
         <input className="field" aria-label={`Label of ${p.col}, ${p.row}`} value={p.text} placeholder="Its value" onChange={(e) => at(i, e.target.value)} />
-        <button className="icon" aria-label={`Remove the label of ${p.col}, ${p.row}`} onClick={() => edit((s) => ({ ...s, points: s.points.filter((_, k) => k !== i) }))}><Trash2 /></button>
+        <button className="icon" aria-label={`Remove the label of ${p.col}, ${p.row}`} onClick={() => edit((s) => ({ ...s, points: s.points.filter((_, k) => k !== i) }))}><Trash /></button>
       </div>
     ))}
   </>
@@ -552,7 +558,7 @@ function Bands({ spec }: { spec: Spec }) {
     {spans.map((x, i) => (
       <div className="band" key={x.id}>
         <input className="field" aria-label={`Name of range ${i + 1}`} value={x.label} placeholder="Name" autoFocus={x.label === ''} onChange={(e) => set(x.id, { label: e.target.value })} />
-        <button className="icon" aria-label={`Delete range ${i + 1}`} onClick={() => removeBand(x.id)}><Trash2 /></button>
+        <button className="icon" aria-label={`Delete range ${i + 1}`} onClick={() => removeBand(x.id)}><Trash /></button>
         <Pick label={`Start of range ${i + 1}`} value={x.from} options={options} onChange={(v) => set(x.id, { from: v })} />
         <Pick label={`End of range ${i + 1}`} value={x.to} options={options} onChange={(v) => set(x.id, { to: v })} />
       </div>

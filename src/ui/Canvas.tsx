@@ -1,4 +1,4 @@
-import { TriangleAlert } from 'lucide-react'
+import { Minus, Plus, Warning } from '@phosphor-icons/react'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useMaps } from './Chart'
 import { runChecks } from '../chart/checks'
@@ -88,10 +88,29 @@ export function Canvas({ onData, onSearch }: { onSearch: () => void; onData: () 
   const fit = Math.min(1.6, (room.w - CARD - GAP - 48) / spec.width, (room.h - 104) / spec.height)
   /** While an edge is dragged the sheet stays where it is, so the edge follows the pointer. */
   const [held, setHeld] = useState<{ scale: number; x: number; y: number; card: number } | null>(null)
-  const scale = held?.scale ?? fit
+  /** Closer than the whole sheet, and how far it is moved from the middle. */
+  const [near, setNear] = useState<{ scale: number; x: number; y: number } | null>(null)
+  useEffect(() => setNear(null), [spec.id])
+  const scale = held?.scale ?? near?.scale ?? fit, pan = near ?? { x: 0, y: 0 }
   const side = (room.w - spec.width * scale) / 2, above = (room.h - spec.height * scale) / 2
-  const shift = held ? side - held.x : carded ? Math.max(0, CARD + GAP + 16 - side) : 0
-  const card = held?.card ?? room.w - side - shift + GAP
+  const rest = (room.w - spec.width * (near ? fit : scale)) / 2, aside = carded ? Math.max(0, CARD + GAP + 16 - rest) : 0
+  const shift = held ? side - held.x : aside
+  const card = held?.card ?? room.w - rest - aside + GAP
+  /** Comes closer to a place on the desk, which stays under the pointer. Some of the sheet is always in view. */
+  const zoom = (to: number, at = { x: room.w / 2 - aside, y: room.h / 2 }, by = { x: 0, y: 0 }) => {
+    const k = clamp(to, Math.min(fit, 0.25), 6), mid = { x: room.w / 2 - aside, y: room.h / 2 }, x = at.x - mid.x - ((at.x - mid.x - pan.x) * k) / scale - by.x, y = at.y - mid.y - ((at.y - mid.y - pan.y) * k) / scale - by.y
+    const far = { x: (spec.width * k + room.w) / 2 - 120, y: (spec.height * k + room.h) / 2 - 80 }
+    setNear({ scale: k, x: clamp(x, -far.x, far.x), y: clamp(y, -far.y, far.y) })
+  }
+  const wheel = useRef<(e: WheelEvent) => void>(() => {})
+  wheel.current = (e) => {
+    if ((e.target as Element).closest('.inspector')) return
+    const a = area.current!.getBoundingClientRect()
+    if (e.ctrlKey || e.metaKey) { e.preventDefault(); zoom(scale * Math.exp(-e.deltaY * (Math.abs(e.deltaY) < 40 ? 0.01 : 0.002)), { x: e.clientX - a.x, y: e.clientY - a.y }) }
+    else if (near) { e.preventDefault(); zoom(scale, undefined, e.shiftKey ? { x: e.deltaY, y: 0 } : { x: e.deltaX, y: e.deltaY }) }
+  }
+  // React listens to the wheel without a way to stop the page from zooming itself.
+  useEffect(() => { const el = area.current!, on = (e: WheelEvent) => wheel.current(e); el.addEventListener('wheel', on, { passive: false }); return () => el.removeEventListener('wheel', on) }, [])
 
   // Measured before the first paint, so the sheet appears in its place instead of sliding there.
   useLayoutEffect(() => {
@@ -164,6 +183,7 @@ export function Canvas({ onData, onSearch }: { onSearch: () => void; onData: () 
       last.current = ids[from < 0 ? 0 : (from + step + ids.length) % ids.length]
       return pick(last.current)
     }
+    if (!e.metaKey && !e.ctrlKey && (e.key === '+' || e.key === '-' || e.key === '0')) return e.key === '0' ? setNear(null) : zoom(e.key === '+' ? scale * 1.25 : scale / 1.25)
     if (e.key === 'Enter' && picked) {
       e.preventDefault()
       if (EDITABLE.includes(kind)) setEditing(picked)
@@ -182,7 +202,7 @@ export function Canvas({ onData, onSearch }: { onSearch: () => void; onData: () 
   function resize(e: React.PointerEvent, ax: number, ay: number) {
     e.preventDefault()
     const { width, height } = spec
-    setHeld({ scale, x: side - shift, y: above, card })
+    setHeld({ scale, x: side - shift + pan.x, y: above + pan.y, card })
     drag(e, (dx, dy) => edit((s) => ({
       ...s, width: clamp(Math.round(width + dx * ax), ...SIZE.width), height: clamp(Math.round(height + dy * ay), ...SIZE.height),
     }), 'resize'), () => setHeld(null))
@@ -233,14 +253,14 @@ export function Canvas({ onData, onSearch }: { onSearch: () => void; onData: () 
   const edge = all.length ? { l: Math.min(...all.map((b) => b.x)), r: Math.max(...all.map((b) => b.x + b.w)), t: Math.min(...all.map((b) => b.y)), b: Math.max(...all.map((b) => b.y + b.h)) } : null
   // A single value has its tooltip above it.
   // Nor over the arrow of a note, when that goes up.
-  const upward = edge && !at && above + edge.t > 60 && !(aimed?.to && aimed.to.y < aimed.y - 0.02)
+  const upward = edge && !at && above + pan.y + edge.t > 60 && !(aimed?.to && aimed.to.y < aimed.y - 0.02)
   /** Texts at the top stand close to each other, so their tools are at the end of their own line. */
   const inline = edge && (kind === 'description' || (kind === 'title' && !upward))
   const beside: React.CSSProperties = edge ? inline ? { left: Math.min(edge.r + 12, spec.width * scale - 12), top: (edge.t + edge.b) / 2, translate: edge.r + 180 > spec.width * scale ? '-100% -50%' : '0 -50%' } : { left: clamp((edge.l + edge.r) / 2, 120, Math.max(120, spec.width * scale - 120)), top: upward ? edge.t - 12 : edge.b + 12, translate: upward ? '-50% -100%' : '-50% 0' } : {}
 
   return (
-    <div className="desk" ref={area} onPointerDown={(e) => e.target === e.currentTarget && pick(null)}>
-      {room.w > 0 && <div className="paper" style={{ width: spec.width * scale, height: spec.height * scale, translate: `${-shift}px ${held ? held.y - above : 0}px`, transition: held ? 'none' : undefined }}>
+    <div className="desk" ref={area} style={near ? { backgroundPosition: `calc(50% + ${pan.x}px) calc(50% + ${pan.y}px)` } : undefined} onPointerDown={(e) => e.target === e.currentTarget && pick(null)}>
+      {room.w > 0 && <div className="paper" style={{ width: spec.width * scale, height: spec.height * scale, translate: `${-shift + (held ? 0 : pan.x)}px ${held ? held.y - above : pan.y}px`, transition: held || near ? 'none' : undefined }}>
         <div ref={paper} className="paper-svg" data-sight={sight} tabIndex={0} role="group" aria-roledescription="chart editor" aria-label="Chart. Arrow keys pick a part, Enter changes it" onKeyDown={key} onPointerDown={down} onPointerMove={over} onPointerLeave={() => { setHover([]); setTip(null) }}
           onClick={(e) => { const id = partAt(e.target); if (id && (e.target as Element).closest('[data-prompt]')) setEditing(id) }}
           onDoubleClick={(e) => (EDITABLE.includes(kind) ? setEditing(picked) : hasPoints(spec.type) && !spec.panels && label(e))} dangerouslySetInnerHTML={html} />
@@ -292,9 +312,13 @@ export function Canvas({ onData, onSearch }: { onSearch: () => void; onData: () 
       <svg className="unseen" aria-hidden><filter id="see-blind"><feColorMatrix values="0.367 0.861 -0.228 0 0  0.280 0.673 0.047 0 0  -0.012 0.043 0.969 0 0  0 0 0 1 0" /></filter></svg>
       {sight !== 'normal' && <button className="btn sight" style={{ left: side - shift + (spec.width * scale) / 2 }} onClick={() => useStore.setState({ sight: 'normal' })}>{sight === 'blind' ? 'Seen as color blind' : 'Seen as grey print'}, back to normal</button>}
       {trial && trial === asOpened(own) && <span className="btn sight" style={{ left: side - shift + (spec.width * scale) / 2 }}>As you opened it</span>}
-      {warning && !trial && sight === 'normal' && <button className="btn sight" style={{ left: side - shift + (spec.width * scale) / 2 }} onClick={() => openPart('checks')}><TriangleAlert />{warning.text}</button>}
-      {room.w > 0 && <Inspector onSearch={onSearch} left={card} level={first && picked ? above + first.y : 16} onData={onData} />}
-      {Math.abs(scale - 1) > 0.005 && <span className="zoom">{Math.round(scale * 100)}%</span>}
+      {warning && !trial && sight === 'normal' && <button className="btn sight" style={{ left: side - shift + (spec.width * scale) / 2 }} onClick={() => openPart('checks')}><Warning />{warning.text}</button>}
+      {room.w > 0 && <Inspector onSearch={onSearch} left={card} level={first && picked && !near ? above + first.y : 16} onData={onData} />}
+      <div className="zoom" role="group" aria-label="Zoom">
+        <button className="icon" aria-label="Zoom out" onClick={() => zoom(scale / 1.25)}><Minus /></button>
+        <button aria-label={`${Math.round(scale * 100)}%, show the whole chart`} title="Show the whole chart" onClick={() => setNear(null)}>{Math.round(scale * 100)}%</button>
+        <button className="icon" aria-label="Zoom in" onClick={() => zoom(scale * 1.25)}><Plus /></button>
+      </div>
     </div>
   )
 }

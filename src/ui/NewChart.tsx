@@ -1,5 +1,5 @@
 import { Dialog } from '@base-ui/react/dialog'
-import { ClipboardPaste, Trash2 } from 'lucide-react'
+import { ClipboardText, Trash } from '@phosphor-icons/react'
 import { useDeferredValue, useMemo, useRef, useState } from 'react'
 import { decimalMark, MAX_ROWS, readPaste, readTable, skipped, suggestTypes, toNumber, unclear } from '../chart/data'
 import { aboutOf, facing, tally, type Facing } from '../chart/long'
@@ -111,10 +111,10 @@ export function NewChart({ data, onData, shelf, onMade, onExamples }: { onExampl
               {kept.map((o, i) => (
                 <div key={o.id} className="kept">
                   <button aria-label={`Template ${o.name}`} aria-pressed={o === chosen} onClick={() => setChoice(o.id)} onDoubleClick={() => make(o)}><span aria-hidden style={{ background: o.spec.style.background }} dangerouslySetInnerHTML={o.html} />{o.name}</button>
-                  <button className="icon" aria-label={`Delete template ${o.name}`} title="Delete template" onClick={() => { const t = templates[i]; if (removeTemplate(t.id)) { useStore.setState({ aside: () => returnTemplate(t, i) }); toast('Template deleted, ⌘Z to undo') } }}><Trash2 /></button>
+                  <button className="icon" aria-label={`Delete template ${o.name}`} title="Delete template" onClick={() => { const t = templates[i]; if (removeTemplate(t.id)) { useStore.setState({ aside: () => returnTemplate(t, i) }); toast('Template deleted, ⌘Z to undo') } }}><Trash /></button>
                 </div>
               ))}
-              {!options.length && <div className="waiting"><ClipboardPaste /><p>Your chart previews will appear here</p><button className="btn" onClick={onExamples}>Start from an example</button><button className="btn" onClick={() => onData(typed(EXAMPLE))}>Try sample data</button><button className="btn" onClick={() => { setChoice('region-map'); onData(typed(MAP)) }}>Try a map</button></div>}
+              {!options.length && <div className="waiting"><ClipboardText /><p>Your chart previews will appear here</p><button className="btn" onClick={onExamples}>Start from an example</button><button className="btn" onClick={() => onData(typed(EXAMPLE))}>Try sample data</button><button className="btn" onClick={() => { setChoice('region-map'); onData(typed(MAP)) }}>Try a map</button></div>}
             </div>
           </div>
           <input ref={file} type="file" accept=".csv,.tsv,.txt,.xlsx" hidden aria-label="Data file" onChange={async (e) => { const f = e.target.files?.[0]; e.target.value = ''; const t = await readFile(f); if (t) onData(t) }} />
