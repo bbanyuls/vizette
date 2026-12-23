@@ -5,6 +5,7 @@ import { parseText } from '../chart/data'
 import { newSpec } from '../chart/themes'
 import type { Spec } from '../chart/types'
 import { SAMPLE_SOURCE } from '../samples'
+import { useShown } from './dark'
 import { Sheet } from './Sheet'
 
 /** The place of this section's color in the palette. */
@@ -36,7 +37,7 @@ function Axis() {
   return (
     <article className="axis">
       <p className="looks-like"><span>2025 is drawn <b>{drawn} times</b> as tall as 2022.</span> <span>The number is <b>{real} times</b> as high.</span></p>
-      <Sheet spec={spec} height={(w) => Math.max(330, Math.min(680, w * 0.695))} />
+      <Sheet spec={useShown(spec)} height={(w) => Math.max(330, Math.min(680, w * 0.695))} />
       <div className="advice" data-fixed={!found || undefined}>
         {found ? <Warning weight="fill" /> : <CheckCircle weight="fill" />}
         <p role="status">{found ? found.text : 'The rise was six points, from 43% to 49%.'}</p>
@@ -51,7 +52,7 @@ function Case({ spec: first, after }: { spec: Spec; after: string }) {
   const [spec, setSpec] = useState(first), fixed = spec !== first, found = runChecks(first).find((c) => c.fix)!
   return (
     <article>
-      <Sheet spec={spec} height={(w) => Math.max(270, Math.min(330, w * 0.6))} />
+      <Sheet spec={useShown(spec)} height={(w) => Math.max(270, Math.min(330, w * 0.6))} />
       <div className="advice" data-fixed={fixed || undefined}>
         {fixed ? <CheckCircle weight="fill" /> : <Warning weight="fill" />}
         <p role="status">{fixed ? after : found.text}</p>

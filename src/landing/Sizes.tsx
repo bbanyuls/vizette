@@ -11,7 +11,7 @@ import { Sheet } from './Sheet'
 
 const SHOWN = ['Presentation', 'LinkedIn post', 'Instagram post', 'Instagram story'].map((name) => PLACES.find((p) => p.name === name)!)
 /** The last place is the exported page itself, which has a width but no set height. */
-const WEB = SHOWN.length, PAGE = 960
+const WEB = SHOWN.length, PAGE = 960, LEAST = 300
 /** `clear` is how much of the space that a story leaves free is there, from 0 to 1. `k` is how large it is shown, next to the picture that is saved. */
 type Size = { w: number; h: number; clear: number; k: number }
 const [ABOVE, BELOW] = SHOWN[3].clear!.map((n) => n / SHOWN[3].height)
@@ -20,7 +20,7 @@ const [ABOVE, BELOW] = SHOWN[3].clear!.map((n) => n / SHOWN[3].height)
 export function Sizes() {
   // The chart that was changed at the top of the page comes along.
   const [first] = useState(() => samples().find((s) => s.type === 'column-stacked')!), spec = useDeferredValue(useSyncExternalStore(changed.hear, changed.get)) ?? first
-  const stage = useRef<HTMLDivElement>(null), [place, setPlace] = useState(innerWidth < 1080 ? 1 : 0), [size, setSize] = useState<Size>({ w: 0, h: 0, clear: 0, k: 1 }), now = useRef(size), moving = useRef(0), pulled = useRef<{ x: number; y: number; from: Size } | null>(null)
+  const stage = useRef<HTMLDivElement>(null), [place, setPlace] = useState(innerWidth < 1080 ? 1 : 0), [size, setSize] = useState<Size>({ w: 0, h: 0, clear: 0, k: 1 }), now = useRef(size), moving = useRef(0), pulled = useRef<{ x: number; y: number; from: Size } | null>(null), placed = useRef({ w: 1, k: 1 })
   const web = place === WEB, [page, setPage] = useState<{ spec: Spec; html: string } | null>(null), [tall, setTall] = useState(0), [busy, setBusy] = useState(false), [seen, setSeen] = useState(false)
   const site = useMemo(() => tall ? sized(spec, PAGE, tall - 36) : null, [spec, tall])
   // The code for exports is loaded when one is asked for.
@@ -29,7 +29,7 @@ export function Sizes() {
   const most = () => { const { paddingInlineStart: x, paddingBlockStart: y, paddingBlockEnd: z } = getComputedStyle(stage.current!); return { w: Math.min(1040, stage.current!.clientWidth - 2 * parseFloat(x)), h: stage.current!.clientHeight - parseFloat(y) - parseFloat(z) } }
   const go = (i: number, at_once = matchMedia('(prefers-reduced-motion: reduce)').matches) => {
     const m = most(), p = SHOWN[i] ?? { width: PAGE, height: m.h, clear: undefined }, w = Math.min(m.w, i === WEB ? PAGE : (m.h * p.width) / p.height), to: Size = { w, h: i === WEB ? m.h : (w * p.height) / p.width, clear: p.clear ? 1 : 0, k: i === WEB ? 1 : w / p.width }, from = now.current, start = performance.now()
-    cancelAnimationFrame(moving.current); setPlace(i); setTall(Math.floor(m.h))
+    cancelAnimationFrame(moving.current); setPlace(i); setTall(Math.floor(m.h)); placed.current = to
     if (at_once) return put(to)
     const step = (t: number) => { const k = Math.min(1, Math.max(0, t - start) / 420), e = 1 - (1 - k) ** 4, mid = (a: number, b: number) => a + (b - a) * e; put({ w: mid(from.w, to.w), h: mid(from.h, to.h), clear: mid(from.clear, to.clear), k: mid(from.k, to.k) }); if (k < 1) moving.current = requestAnimationFrame(step) }
     moving.current = requestAnimationFrame(step)
@@ -38,8 +38,10 @@ export function Sizes() {
   useLayoutEffect(() => { const seen = new ResizeObserver(() => { if (stage.current!.clientWidth !== wide.current) { wide.current = stage.current!.clientWidth; go(last.current, true) } }); seen.observe(stage.current!); return () => seen.disconnect() }, [])
   const last = useRef(place); if (place >= 0) last.current = place
   useEffect(() => () => cancelAnimationFrame(moving.current), [])
+  /** A place is shown smaller than it is. The smallest sheet has its real size, so that its words can be read. */
+  const scale = (w: number) => { const { w: full, k } = placed.current; return k >= 1 || w >= full ? k : 1 - ((1 - k) * (w - LEAST)) / Math.max(1, full - LEAST) }
   /** Any size that fits here. It is no longer the one of a place. */
-  const free = (w: number, h: number) => { const m = most(); cancelAnimationFrame(moving.current); if (!web) setPlace(-1); put({ w: Math.min(web ? Math.min(PAGE, m.w) : m.w, Math.max(300, w)), h: web ? m.h : Math.min(m.h, Math.max(240, h)), clear: 0, k: now.current.k }) }
+  const free = (to: number, h: number) => { const m = most(), w = Math.min(web ? Math.min(PAGE, m.w) : m.w, Math.max(LEAST, to)); cancelAnimationFrame(moving.current); if (!web) setPlace(-1); put({ w, h: web ? m.h : Math.min(m.h, Math.max(240, h)), clear: 0, k: scale(w) }) }
   // The sheet is laid out at the size it is saved in and then shown smaller, so the file looks the same.
   const p = SHOWN[place], dots = SHOWN[last.current]?.scale ?? 2, laid = (n: number) => Math.round(n / size.k)
   const above = size.h * ABOVE * size.clear, below = size.h * BELOW * size.clear, said = web ? 'One file, for any width' : p ? `${p.width * p.scale} × ${p.height * p.scale}` : `${laid(size.w) * dots} × ${laid(size.h) * dots}`

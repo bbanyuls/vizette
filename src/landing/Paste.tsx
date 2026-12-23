@@ -12,6 +12,7 @@ import { useMaps } from '../ui/Chart'
 import { Art } from '../picture/Art'
 import { colorIn, linesOf } from '../picture/lines'
 import { shades } from '../picture/shades'
+import { useShown } from './dark'
 import { Sheet } from './Sheet'
 
 const TABLES = [
@@ -54,6 +55,8 @@ function read(text: string, rows: string[][]): { spec: Spec; tags: Tag[] } | nul
 // A visitor's table is still there when they come back from the editor.
 const KEY = 'datahandle.pasted', kept = () => { try { return sessionStorage.getItem(KEY) ?? '' } catch { return '' } }
 
+const Made = ({ spec }: { spec: Spec }) => <Sheet spec={useShown(spec)} height={(w) => Math.max(340, Math.min(440, w * 0.68))} />
+
 export function Paste() {
   const [own, setOwn] = useState(kept), [shown, setShown] = useState(own ? TABLES.length : 0), text = TABLES[shown]?.[1] ?? own, settled = useDeferredValue(text), maps = useMaps(), [typing, setTyping] = useState(false), field = useRef<HTMLTextAreaElement>(null)
   const { rows, made } = useMemo(() => { const rows = parseText(settled); try { return { rows, made: read(settled, rows) } } catch { return { rows, made: null } } }, [settled, maps])
@@ -87,7 +90,7 @@ export function Paste() {
       </div>
       <div className="made tile">
         {lines && <Art lines={lines} colors={colors} seed={8.4} />}
-        {made ? <Sheet spec={made.spec} height={(w) => Math.max(340, Math.min(440, w * 0.68))} /> : <p className="empty">{text.trim() ? 'No column of numbers yet. Keep names in the first row and labels in the first column.' : 'Your chart appears here.'}</p>}
+        {made ? <Made spec={made.spec} /> : <p className="empty">{text.trim() ? 'No column of numbers yet. Keep names in the first row and labels in the first column.' : 'Your chart appears here.'}</p>}
       </div>
       </div>
     </>

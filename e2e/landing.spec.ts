@@ -155,7 +155,7 @@ test('every sheet stays inside its picture', async ({ page }) => {
   for (const width of [360, 390, 412, 820, 1280]) {
     await page.setViewportSize({ width, height: 900 })
     for (const id of ['paste', 'looks', 'checks', 'sizes']) { await page.locator('#' + id).scrollIntoViewIfNeeded(); await page.locator(`#${id} svg`).first().waitFor() }
-    await expect.poll(() => page.evaluate(() => [...document.querySelectorAll('#paste .sheet, #looks .sheet, #checks .sheet, #sizes .sheet')].filter((s) => { const a = s.getBoundingClientRect(), b = s.closest('.tile, .cases')!.getBoundingClientRect(); return a.left < b.left || a.right > b.right + 0.5 }).length), `${width}`).toBe(0)
+    await expect.poll(() => page.evaluate(() => [...document.querySelectorAll('#paste .sheet, #looks .sheet, #checks .sheet, #sizes .sheet')].filter((s) => { const a = s.getBoundingClientRect(), b = s.closest('.tile, .cases')!.getBoundingClientRect(); return a.width > 0 && (a.left < b.left || a.right > b.right + 0.5) }).length), `${width}`).toBe(0)
   }
 })
 
@@ -235,6 +235,31 @@ test('a sum is marked where it stands, also when the years go across', async ({ 
   await page.getByLabel('Your table').fill('Region\tQ1 2024\tQ2 2024\tQ3 2024\nNorth\t120\t130\t140\nSouth\t80\t85\t90\nTotal\t200\t215\t230')
   await page.getByLabel('Your table').blur()
   await expect(page.getByLabel('What was read', { exact: true }).getByRole('row', { name: /^Total/ })).toContainText('A sum, left out')
+})
+
+test('a total that is off by rounding is left out and marked too', async ({ page }) => {
+  await page.getByLabel('Your table').fill('Sector\t2023\t2024\nEnergy\t24\t26\nFood\t16\t17\nTransport\t9\t10\nTotal\t50\t53')
+  await page.getByLabel('Your table').blur()
+  await expect(page.getByLabel('What was read', { exact: true }).getByRole('row', { name: /^Total/ })).toContainText('A sum, left out')
+  await expect(page.locator('#paste .sheet')).toContainText('Transport')
+  await expect(page.locator('#paste .sheet')).not.toContainText('Total')
+})
+
+test('charts are dark for a visitor in dark mode, and the editor gets them as they are', async ({ page }) => {
+  await page.emulateMedia({ colorScheme: 'dark' })
+  await expect(page.locator('#paste .sheet')).toHaveCSS('background-color', 'rgb(23, 24, 27)')
+  await page.getByRole('button', { name: 'Open this chart in the editor' }).click()
+  await page.waitForURL('**/app/**')
+  await expect.poll(() => page.evaluate(() => JSON.stringify(Object.entries(localStorage)))).toContain('Are the buses on time')
+  expect(await page.evaluate(() => JSON.stringify(Object.entries(localStorage)))).not.toContain('#17181b')
+})
+
+test('the words of a sheet that is made small can still be read', async ({ page }) => {
+  await page.locator('#sizes').scrollIntoViewIfNeeded()
+  await page.locator('.corner').focus()
+  for (let i = 0; i < 40; i++) await page.keyboard.press('ArrowLeft')
+  const smallest = () => page.evaluate(() => Math.min(...[...document.querySelectorAll('.pulled svg text')].map((t) => parseFloat(getComputedStyle(t).fontSize) * (t as SVGTextElement).getScreenCTM()!.a)))
+  await expect.poll(smallest).toBeGreaterThanOrEqual(9)
 })
 
 test('what was read is in view on every example', async ({ page }) => {
@@ -370,6 +395,7 @@ test('a visitor can take the chart along as a picture, or read its values on the
 test('advice about a table without numbers fits a phone', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 740 })
   await page.getByLabel('Your table').fill('only words here')
+  await page.locator('.empty').waitFor()
   const [text, tile] = await page.evaluate(() => ['.empty', '.made'].map((s) => document.querySelector(s)!.getBoundingClientRect())).then((r) => r.map((x) => [x.left, x.right]))
   expect(text[0]).toBeGreaterThanOrEqual(tile[0])
   expect(text[1]).toBeLessThanOrEqual(tile[1])

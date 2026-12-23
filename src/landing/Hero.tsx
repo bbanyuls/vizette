@@ -72,7 +72,7 @@ export function Hero() {
       <ul className="row" ref={row} onScroll={settle}>
         {specs.map((s, i) => (
           <li key={s.id} data-on={i === on || undefined}>
-            <Sheet spec={s} height={(w) => (w < 640 ? 330 : room)} {...(i === on && { onDrawn, picked, onPick: setPicked, can: (part: string) => part !== 'chart', bar: tools(s, picked, edit, put), written: text && { label: NAMES[text], value: spec[text], set: (v: string) => put([text], v) } })} />
+            <Sheet spec={s} height={(w) => ((w || innerWidth * 0.84) < 640 ? 330 : room)} {...(i === on && { onDrawn, picked, onPick: setPicked, can: (part: string) => part !== 'chart', bar: tools(s, picked, edit, put), written: text && { label: NAMES[text], value: spec[text], set: (v: string) => put([text], v) } })} />
             {i !== on && <button className="reach" tabIndex={-1} aria-label={s.title} onClick={() => go(i)} />}
           </li>
         ))}
