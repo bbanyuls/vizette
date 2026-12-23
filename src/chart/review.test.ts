@@ -7,7 +7,7 @@ import { findings } from './findings'
 import { facing } from './long'
 import { mapReady, siteOf } from './maps'
 import { loadCities } from './places'
-import { drawn, render } from './render'
+import { drawn, holder, render } from './render'
 import { makeSet } from './reuse'
 import { newSpec } from './themes'
 import type { ChartType, Spec } from './types'
@@ -192,7 +192,7 @@ describe('a row that holds others', () => {
   test('is no part of a top three', () => expect(told('bar', UK)).not.toContain('top three'))
   test('is not seen in numbers that only happen to add up', () => {
     expect(warned('treemap', 'a,b\nA,5\nB,3\nC,2\nD,1\nE,4').some((c) => c.id === 'parent')).toBe(false)
-    expect(told('bar', 'City,People\nA,5210344\nB,1210331\nC,910223\nD,310110\nE,90034\nF,8011')).toContain('top three')
+    expect(told('treemap', 'City,People\nA,5210344\nB,1210331\nC,910223\nD,310110\nE,90034\nF,8011')).toContain('top three')
   })
 })
 test('footnotes under a table are no rows and make no columns', () => {
@@ -317,4 +317,43 @@ test('footnotes that are left out are told', () => {
 test('a table draws a trend only through moments of one thing', () => {
   expect(render(newSpec({ type: 'table', table: parseText('Dept,Budget 2024,Actual 2024,Variance\nA,5,6,1\nB,7,6,-1') }))).not.toContain('Budget 2024 to')
   expect(render(newSpec({ type: 'table', table: parseText('Dept,2022,2023,2024\nA,5,6,1\nB,7,6,1') }))).toContain('2022 to 2024')
+})
+
+test('published shares are said as they were published', () => {
+  const POLL = 'Age,Support,Oppose,Unsure\n18-29,61%,29%,9%\n30-49,54%,33%,12%\n65+,38%,51%,10%', s = newSpec({ type: 'bar-share', table: parseText(POLL) })
+  s.marks.numbers = 'on'; s.format.suffix = '%'
+  const svg = render(s, { tips: true })
+  for (const n of ['61%', '29%', '9%', '54%', '51%']) expect(svg).toContain(`: ${n}"`)
+  expect(svg).not.toContain('62%')
+  expect(svg).toContain('>61%</text>')
+  const parts = newSpec({ type: 'donut', table: parseText('Answer,Share\nYes,61%\nNo,29%\nUnsure,9%') })
+  parts.format.suffix = '%'
+  for (const type of ['donut', 'treemap', 'waffle'] as const) { const shown = render({ ...parts, type }, { tips: true }); expect(shown, type).toContain('61%'); expect(shown, type).not.toContain('62%') }
+})
+test('rows that hold others are known by their names too', () => {
+  const of = (csv: string) => holder(newSpec({ table: csv.split('\n').map((r) => r.split(',')) }))
+  expect(of('a,b\nUnited Kingdom,28000\nEngland,23000\nScotland,3000\nWales,2000')).toBe('United Kingdom')
+  expect(of('a,b\nUnited Kingdom,28\nFrance,23\nItaly,30')).toBeNull()
+  expect(of('a,b\nHousehold waste,600\nof which recycled,240\nCommercial,220')).toBe('Household waste')
+  expect(of('a,b\nEngland,56\n  London,9\n  North,15\nWales,3')).toBe('England')
+  expect(warned('donut', 'a,b\nUK,28\nEngland,23\nWales,5').some((c) => c.id === 'parent')).toBe(true)
+})
+test('years with a sign after them are years across the top', () => {
+  for (const mark of ['*', 'p', '[p]', 'e', ' (p)']) {
+    const { full, named } = readPaste(`Airline\t2021\t2022\t2023${mark}\nIberia\t5\t6\t7\nVueling\t4\t5\t9\nRyanair\t8\t9\t10`)
+    expect(named, mark).toBe(false)
+    expect(draft(facing(full).table).type, mark).toBe('line')
+  }
+})
+test('the number of a table is no part of its title', () => {
+  expect(readPaste('Table 3.1 Unemployment rate by region\n\nRegion\t2023\t2024\nNorth\t4\t5\nSouth\t5\t6').title).toBe('Unemployment rate by region')
+  expect(readPaste('Tables and chairs sold\n\nRegion\t2023\t2024\nNorth\t4\t5\nSouth\t5\t6').title).toBe('Tables and chairs sold')
+})
+test('the row with the number of people asked is left out and told', () => {
+  const p = readPaste('\tYes\tNo\nMen\t60%\t40%\nWomen\t55%\t45%\nUnweighted base\t1,002\t998')
+  expect(p.table).toHaveLength(3)
+  expect(p.left[0]).toContain('Unweighted base')
+})
+test('Arabic digits are digits', () => {
+  expect(readTable(parseText('a\tb\nx\t١٢٫٥\ny\t٣')).series[0].values).toEqual([12.5, 3])
 })

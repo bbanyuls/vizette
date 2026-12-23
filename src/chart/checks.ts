@@ -5,7 +5,7 @@ import { contrast } from './color'
 import { findings } from './findings'
 import { spread } from './long'
 import { mixedUnit, bare, dataOf, dayOrder, outlier, plainDates, skipped, headingUnit, readUnit, unitOf, unitsOf, wordColumns, inOrder, interval, isRate, isTime, daysOf, unclear, unlike, unread } from './data'
-import { axisEnds, colorOf, drawn, entities, reach, render, spotsOf, spotOf, parentRow, totalColumn, totalRow } from './render'
+import { axisEnds, colorOf, drawn, entities, reach, render, spotsOf, spotOf, holder, parentRow, totalColumn, totalRow } from './render'
 import type { Part } from './settings'
 import { canSplit, isMap, isBar, isFlat, isLine, isParts, isShare, isSingle, isStacked, SIZE, type Spec } from './types'
 
@@ -137,6 +137,9 @@ export function runChecks(s: Spec): Check[] {
     const name = (i: number) => bare(d.cats[i]), parts = above.parts.map(name)
     out.push({ id: 'parent', part: 'marks', serious: true, text: `${name(above.row)} is as large as ${parts.slice(0, 3).join(', ')}${parts.length > 3 ? ` and ${parts.length - 3} more` : ''} together. If it is their total, they count twice.`, fix: { label: 'Keep only those parts', apply: (c) => { const all = dataOf(c).cats, keep = new Set(above.parts.map((i) => d.cats[i])); let row = -1; return { ...c, table: c.table.filter((r, i) => !i || !r.some((x) => x.trim()) || keep.has(all[++row])) } } } })
   }
+  const over = isParts(s.type) && !above ? holder(s) : null
+  if (over !== null && d.cats.some((c) => bare(c) === over))
+    out.push({ id: 'parent', part: 'marks', serious: true, text: `${over} seems to hold other rows, so its parts count twice in the whole.`, fix: { label: 'Use bars', apply: as('bar', { sort: 'desc' }) }, dismiss: { label: `Leave out ${over}`, apply: (c) => ({ ...c, table: c.table.filter((r, i) => !i || (r[0] ?? '').trim() !== over) }) } })
   const low = isStacked(s.type) ? interval(d) : null
   if (low)
     out.push({ id: 'range', part: 'marks', serious: true, text: `${low.low} and ${low.high} are the ends of a range, not parts to add up.`, fix: { label: 'Use bars', apply: as('bar') } })

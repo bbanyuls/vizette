@@ -24,9 +24,11 @@ test('nothing is said about lines that hardly move or passed only for a while', 
   expect(said('Year,Visits\n2021,100\n2022,150\n2023,101', 'line')).toContain('Visits peaked at 150 in 2022')
 })
 test('one column of things: the highest, the lowest and the share of the top three', () => {
-  const all = said('City,Visits\nRome,60\nOslo,20\nBern,15\nRiga,5\nBonn,4\nGraz,3', 'bar')
+  const table = 'City,Visits\nRome,60\nOslo,20\nBern,15\nRiga,5\nBonn,4\nGraz,3', all = said(table, 'bar')
   expect(all).toContain('The most visits: Rome, 60')
-  expect(all).toContain('The top three make up 89% of the total')
+  // Bars do not say that they are parts of one whole.
+  expect(all.join()).not.toContain('top three')
+  expect(said(table, 'treemap')).toContain('The top three make up 89% of the total')
   expect(said('City,Rent (€/m²)\nRome,16\nOslo,20\nBern,15\nRiga,5\nBonn,9\nGraz,8', 'bar').join()).not.toContain('top three')
 })
 test('columns in different units are never measured against each other', () => {

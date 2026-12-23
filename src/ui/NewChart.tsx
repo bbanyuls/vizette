@@ -30,7 +30,7 @@ export function NewChart({ data, onData, shelf, onMade, onExamples }: { onExampl
   /** Which numbers to draw, when the table holds several. */
   const [about, setAbout] = useState<string>()
   const { raw, table, total, named, ready, turned, by, latest, left, choice: several, topic, source, full, title, notes } = useMemo(() => {
-    const read = readPaste(settled), ready = isTable(read.table) && (readTable(read.table, mark).series.length > 0 || mapOfWords(read.table) !== null || tally(read.table) !== null)
+    const read = readPaste(settled), ready = isTable(read.table) && (readTable(read.table, mark).series.length > 0 || (mapOfWords(read.table) !== null && !skipped({ table: read.table, mark })) || tally(read.table) !== null)
     const seen: Facing = ready ? facing(read.full, about) : { table: read.table, turned: false }
     return { ...read, notes: read.left, left: undefined, by: undefined, ...seen, topic: topicOf(seen) || read.about, raw: read.table, ready, table: seen.table.slice(0, MAX_ROWS + 1), total: seen.turned ? seen.table.length - 1 : read.total }
   }, [settled, mark, maps, about])

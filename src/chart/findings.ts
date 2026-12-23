@@ -1,7 +1,8 @@
 import { bare, dataOf, headingUnit, isRate, isTime, sayCats, timesOf, unitOf, unitsOf } from './data'
 import { siteOf } from './maps'
+import { published } from './more'
 import { isPosition } from './places'
-import { drawn, formatter, parentRow } from './render'
+import { drawn, formatter, holder, parentRow } from './render'
 import { isMap, isParts, isShare, isStacked, type Spec } from './types'
 
 /** Something the numbers say, as a sentence that can be a title. With `at`, it is about one value. */
@@ -23,8 +24,9 @@ export function correlation(a: number[], b: number[]): number {
 export function findings(s: Spec): Finding[] {
   const shown = { ...drawn(s) }, out: Finding[] = []
   // A chart of shares says how large each part is, so its sentences do too.
+  const names = shown.series.map((x) => x.name), wholeOf = (sum: number) => (published(s, names, sum) ? 100 : sum)
   // Where a part is missing nobody knows the shares of the others.
-  const sums = shown.cats.map((_, i) => (shown.series.some((x) => x.values[i] === null) ? 0 : shown.series.reduce((a, x) => a + Math.abs(x.values[i]!), 0)))
+  const sums = shown.cats.map((_, i) => (shown.series.some((x) => x.values[i] === null) ? 0 : wholeOf(shown.series.reduce((a, x) => a + Math.abs(x.values[i]!), 0))))
   // A place that is not on the map is not named above it.
   if (s.type === 'region-map' || s.type === 'symbol-map') {
     const off = new Set(siteOf(s, dataOf(s), false).missing), on = shown.cats.flatMap((c, i) => (off.has(c) || off.has(bare(c)) ? [] : [i]))
@@ -112,7 +114,7 @@ export function findings(s: Spec): Finding[] {
     const first = d.cats.flatMap((_, k) => (vals[k] === vals[i] ? [row(k)] : [])), last = d.cats.flatMap((_, k) => (vals[k] === vals[j] ? [row(k)] : [])), both = (l: string[]) => (l.length > 1 ? `${l.join(' and ')}, each` : l[0] + ',')
     if (first.length < 3) out.push({ id: 'top', text: `${counted ? 'The most' : 'The highest'} ${about ? lower(about) : 'value'}: ${both(first)} ${say(vals[i]!)}`, at: { row: d.cats[i], col: main.name }, note: `Highest: ${say(vals[i]!)}` })
     if (first.length + last.length === 2 && vals[j]! > 0 && vals[i]! / vals[j]! >= 1.5 && vals[i]! / vals[j]! <= 100 && !/°/.test(headingUnit(main.name) + s.format.suffix)) { const times = vals[i]! / vals[j]!; out.push({ id: 'times', text: `The highest is ${times < 10 ? times.toLocaleString(s.format.locale, { maximumFractionDigits: 1 }) : Math.round(times).toLocaleString(s.format.locale)} times the lowest: ${row(i)} ${say(vals[i]!)}, ${row(j)} ${say(vals[j]!)}`, at: { row: d.cats[i], col: main.name } }) }
-    if (count > 5 && ranked.at(-1)! >= 0 && !isRate(s, main) && (isParts(s.type) || ranked.every(Number.isInteger)) && !s.marks.limit && !parentRow({ cats: d.cats, series: [main] })) { const part = ((ranked[0] + ranked[1] + ranked[2]) / sum) * 100; if (part > 50) out.push({ id: 'three', text: `The top three make up ${Math.round(part)}% of the total` }) }
+    if (count > 5 && ranked.at(-1)! >= 0 && !isRate(s, main) && isParts(s.type) && !s.marks.limit && !parentRow({ cats: d.cats, series: [main] }) && holder(s) === null) { const part = ((ranked[0] + ranked[1] + ranked[2]) / sum) * 100; if (part > 50) out.push({ id: 'three', text: `The top three make up ${Math.round(part)}% of the total` }) }
     // Far above the rest, by the usual rule of boxplots.
     if (count > 7) { const q = (t: number) => ranked[Math.round((1 - t) * (count - 1))], far = q(0.75) + 3 * (q(0.75) - q(0.25)); if (ranked[0] > far && ranked[1] <= far && ranked[0] > ranked[1] * 1.3) out.push({ id: 'apart', text: `One stands far above the rest: ${row(i)}, ${say(vals[i]!)}`, at: { row: d.cats[i], col: main.name }, note: 'Far above the rest' }) }
     if (last.length < 3) out.push({ id: 'least', text: `${counted ? 'The fewest' : 'The lowest'} ${about ? lower(about) : 'value'}: ${both(last)} ${say(vals[j]!)}`, at: { row: d.cats[j], col: main.name }, note: `Lowest: ${say(vals[j]!)}` })

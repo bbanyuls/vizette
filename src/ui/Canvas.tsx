@@ -184,7 +184,7 @@ export function Canvas({ onData, onSearch }: { onSearch: () => void; onData: () 
     const id = partAt(e.target)
     setHover(id && id !== 'chart' && id !== picked ? find(id) : [])
     // The fill of an area may lie over the points of another.
-    const on = document.elementsFromPoint(e.clientX, e.clientY).filter((el) => el.matches('.paper-svg circle[data-c]')).map((el) => { const b = el.getBoundingClientRect(); return { el, far: Math.hypot(b.x + b.width / 2 - e.clientX, b.y + b.height / 2 - e.clientY) } }).sort((a, b) => a.far - b.far)[0]?.el ?? (e.target as Element), text = spec.tip.show === 'none' ? null : on.getAttribute('data-tip')
+    const under = document.elementsFromPoint(e.clientX, e.clientY), on = under.filter((el) => el.matches('.paper-svg circle[data-c]')).map((el) => { const b = el.getBoundingClientRect(); return { el, far: Math.hypot(b.x + b.width / 2 - e.clientX, b.y + b.height / 2 - e.clientY) } }).sort((a, b) => a.far - b.far)[0]?.el ?? under.map((el) => el.closest('.paper-svg [data-tip]')).find((el) => el !== null) ?? (e.target as Element), text = spec.tip.show === 'none' ? null : on.getAttribute('data-tip')
     const p = paper.current!.getBoundingClientRect()
     setTip(text ? { x: e.clientX - p.x, y: e.clientY - p.y, text, spark: on.getAttribute('data-spark') ?? '', all: together(on) } : null)
   }
