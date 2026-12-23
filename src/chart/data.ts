@@ -264,7 +264,7 @@ export function readPaste(text: string): { left: string[]; table: string[][]; to
   // Another line under the title explains it, when it does not give the unit.
   const below = above.slice(above.findIndex((t) => said(t) === title) + 1).find((t) => title && /\p{L}{3}/u.test(t) && t.length < 200 && !/^[^:]{2,30}:\s/.test(t) && !isUnitLine(t)) ?? ''
   const kept = square(rows.slice(Math.max(0, top))), filled = (kept[0] ?? []).map((_, i) => !i || kept.some((r) => r[i].trim()))
-  const all = oneHeading(kept.map((r) => r.filter((_, i) => filled[i])))
+  const all = unnumbered(oneHeading(kept.map((r) => r.filter((_, i) => filled[i]))))
   // Eurostat's names for these two are longer than any chart has room for.
   for (const r of all) for (const i of [0, ...(r === all[0] ? r.keys() : [])]) if (r[i]) r[i] = r[i].replace(/^Germany \(until 1990 former territory of the FRG\)$/, 'Germany').replace(/^European Union - (\d\d) countries \((?:from )?[\d-]+\)$/, 'European Union ($1)')
   // The World Bank heads its years as 2020 [YR2020].
@@ -278,6 +278,13 @@ export function readPaste(text: string): { left: string[]; table: string[][]; to
   const unnamed = head.length > 0 && head.every((c) => toNumber(c, mark) !== null && !/[a-z]/i.test(c)) && !head.every(year)
   const table = unnamed ? [['', ...head.map((_, i) => (head.length === 1 ? 'Value' : `Series ${i + 1}`))], ...all] : all
   return { left: notes, table: table.slice(0, MAX_ROWS + 1), total: Math.max(0, table.length - 1), named: unnamed, source, full: table, title, about: unit || below }
+}
+
+/** Rows that are only counted, 1 2 3, have their names in the next column. A sum below them has no number. */
+function unnumbered(rows: string[][]): string[][] {
+  const [head, ...body] = rows, count = body.map((r) => r[0].trim()).filter(Boolean), names = body.map((r) => (r[1] ?? '').trim())
+  const counted = head?.length > 2 && /^(#|no\.?|nr\.?|n[º°])?$/i.test(head[0].trim()) && count.length > 1 && count.length >= body.length - 1 && count.every((c, i) => c.replace(/\.$/, '') === String(i + 1))
+  return counted && names.every((n) => /\p{L}/u.test(n) && toNumber(n, '.') === null) && new Set(names).size === names.length ? rows.map((r) => r.slice(1)) : rows
 }
 
 /** Some tables have two rows of headings: a unit under each name, or names that span several columns. Charts have room for one. */

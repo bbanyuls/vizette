@@ -472,4 +472,12 @@ describe('totals, units and years as people write them', () => {
     expect(readTable(p.table).cats).toEqual(['Yes', 'No']); expect(p.left.join()).toContain('Base: all adults')
     expect(skipped({ table: [['Area', 'A', 'B'], ['x', '1', 'c'], ['y', '2', 'c'], ['z', '3', '4']], mark: 'auto' })?.name).toBe('B')
   })
+  test('rows that are only counted take their names from the next column', () => {
+    const p = readPaste('Sales by region\n\tRegion\tSales\n1\tNorth\t"$1,200"\n2\tSouth\t$680\n\tTotal\t"$1,880"'), d = draft(p.table)
+    expect(p.table[0]).toEqual(['Region', 'Sales'])
+    expect(dataOf(d).cats.slice(0, 2)).toEqual(['North', 'South'])
+    // Places in a ranking have a name for their column, so they are kept.
+    expect(readPaste('Rank\tTeam\tPoints\n1\tReds\t30\n2\tBlues\t24').table[0]).toHaveLength(3)
+    expect(readPaste('#\tMen\tWomen\n1\t30\t12\n2\t24\t18').table[0]).toHaveLength(3)
+  })
 })
