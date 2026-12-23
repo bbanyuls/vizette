@@ -7,8 +7,10 @@ import { edit, put, useStore } from '../store'
 import { ColorButton } from './controls'
 import { removeTheme, returnTheme, saveTheme, useMine } from './mine'
 import { toast } from './toast'
+import { trying } from './trying'
 
-export const applyTheme = (t: Theme, own = false) => edit((s) => dressed(s, own ? scaled(t.style, sheetScale(s)) : wear(s, t.style)))
+const worn = (s: Spec, t: Theme, own: boolean) => dressed(s, own ? scaled(t.style, sheetScale(s)) : wear(s, t.style))
+export const applyTheme = (t: Theme, own = false) => edit((s) => worn(s, t, own))
 /** A chart in another style. Words and marks in a color of the old one take the same place in the new one. */
 export function dressed(s: Spec, style: Style): Spec {
   const drawnNow = drawn(s), next: Spec = { ...s, style, series: Object.fromEntries(Object.entries(s.series).map(([k, v]) => [k, { ...v, color: undefined }])) }
@@ -30,7 +32,7 @@ export function Themes({ spec }: { spec: Spec }) {
   }
   const tile = (t: Theme, own = false) => (
     <div key={t.id} className="theme">
-      <button onClick={() => applyTheme(t, own)} aria-pressed={now === t}>
+      <button onClick={() => applyTheme(t, own)} {...trying(() => worn(spec, t, own))} aria-pressed={now === t}>
         <span aria-hidden style={{ background: t.style.background, color: t.style.text, fontFamily: `'${t.style.font}'` }}>Aa<i>{t.style.palette.slice(0, 5).map((c, i) => <b key={i} style={{ background: c }} />)}</i></span>{t.name}
       </button>
       {own && <button className="more" aria-label={`Delete theme ${t.name}`} onClick={() => discard(t)}><Trash2 /></button>}
@@ -67,7 +69,7 @@ export function Colors({ spec }: { spec: Spec }) {
       {palette.length > 1 && <button className="swatch add" aria-label="Remove the last color" onClick={() => set(palette.slice(0, -1))}><X /></button>}
     </div>
     <div className="sets" role="group" aria-label="Color sets">
-      {PALETTES.map((p) => <button key={p.name} title={p.name} aria-label={`${p.name} colors`} aria-pressed={p.colors.join() === palette.join()} onClick={() => set([...p.colors])}>{p.colors.slice(0, 6).map((c) => <i key={c} style={{ background: c }} />)}</button>)}
+      {PALETTES.map((p) => <button key={p.name} title={p.name} aria-label={`${p.name} colors`} aria-pressed={p.colors.join() === palette.join()} onClick={() => set([...p.colors])} {...trying(() => ({ ...spec, style: { ...spec.style, palette: [...p.colors] } }))}>{p.colors.slice(0, 6).map((c) => <i key={c} style={{ background: c }} />)}</button>)}
     </div>
   </>
 }

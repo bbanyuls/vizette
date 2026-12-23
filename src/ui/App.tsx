@@ -1,12 +1,12 @@
 import { Menu } from '@base-ui/react/menu'
-import { ChevronDown, LayoutGrid, Redo2, RefreshCw, Search, Undo2, X } from 'lucide-react'
+import { ChevronDown, LayoutGrid, Redo2, RefreshCw, Search, SquareSplitHorizontal, Undo2, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { isTable, readFile, typed, type Incoming } from '../import'
 import { MAX_ROWS, nameOf, readPaste, readTable } from '../chart/data'
 import { copyPng, saveBackup, saveCsv, savePng, saveSvg } from '../export'
 import { facing, topicOf } from '../chart/long'
 import { draft } from '../chart/draft'
-import { add, isTool, openPart, pick, redo, restore, undo, useChart, useStore } from '../store'
+import { add, asOpened, isTool, peek, openPart, pick, redo, restore, undo, useChart, useStore } from '../store'
 import { Canvas, removeBand, removeLine, removeNote } from './Canvas'
 import { Strip } from './Charts'
 import { DataGrid, MarkPicker, SwapButton } from './DataGrid'
@@ -19,6 +19,7 @@ import { Palette } from './Palette'
 import { MakeSet, ReplaceData } from './Reuse'
 import { addMaps } from './maps'
 import { addTemplates, useTemplates } from './templates'
+import type { Spec } from '../chart/types'
 import { wordsOnMap } from '../chart/maps'
 import { Toast, toast } from './toast'
 import { WebDialog } from './WebDialog'
@@ -61,6 +62,13 @@ export function App() {
         if (p?.startsWith('band:')) removeBand(p.slice(5))
       }
     }
+    // Held, not switched, so the chart cannot be left in its old state by accident.
+    const compare = (e: KeyboardEvent) => {
+      if (e.key.toLowerCase() !== 'b' || e.metaKey || e.ctrlKey || e.altKey || typing(e.target) || document.querySelector('[role=dialog]')) return
+      const { charts, current } = useStore.getState()
+      if (!e.repeat) peek(e.type === 'keydown' ? asOpened(charts.find((c) => c.id === current)!) : null)
+    }
+    const release = () => peek(null)
     const paste = (e: ClipboardEvent) => {
       if (typing(e.target)) return
       const text = e.clipboardData?.getData('text/plain') ?? '', { table, full, total, source } = readPaste(text)
@@ -72,7 +80,10 @@ export function App() {
     }
     window.addEventListener('keydown', keys)
     window.addEventListener('paste', paste)
-    return () => { window.removeEventListener('keydown', keys); window.removeEventListener('paste', paste) }
+    window.addEventListener('keydown', compare)
+    window.addEventListener('keyup', compare)
+    window.addEventListener('blur', release)
+    return () => { window.removeEventListener('keydown', compare); window.removeEventListener('keyup', compare); window.removeEventListener('blur', release); window.removeEventListener('keydown', keys); window.removeEventListener('paste', paste) }
   }, [])
 
   // Search can open from anywhere, so remember where the keyboard was and go back there.
@@ -133,6 +144,7 @@ function Bar({ onNew, onAll, onSearch, onWeb, data, onData }: Actions) {
         <button className="icon" aria-label="Search" title="Search ⌘K" onClick={onSearch}><Search /></button>
         <button className="icon" aria-label="Undo" title="Undo ⌘Z" disabled={!past} onClick={undo}><Undo2 /></button>
         <button className="icon" aria-label="Redo" title="Redo ⇧⌘Z" disabled={!future} onClick={redo}><Redo2 /></button>
+        <Compare spec={spec} />
         <Menu.Root>
           <Menu.Trigger className="btn primary">Export</Menu.Trigger>
           <Menu.Portal><Menu.Positioner className="layer" sideOffset={8} align="end"><Menu.Popup className="popup menu">
@@ -148,6 +160,16 @@ function Bar({ onNew, onAll, onSearch, onWeb, data, onData }: Actions) {
         </Menu.Root>
       </div>
     </header>
+  )
+}
+
+/** Held down, it shows the chart as it was when it was opened. */
+function Compare({ spec }: { spec: Spec }) {
+  const was = asOpened(spec), off = () => peek(null)
+  return (
+    <button className="icon" aria-label="Hold to see the chart as you opened it" title="Hold to compare with the chart as you opened it, B" disabled={!was}
+      onPointerDown={() => peek(was)} onPointerUp={off} onPointerLeave={off} onPointerCancel={off} onBlur={off}
+      onKeyDown={(e) => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); peek(was) } }} onKeyUp={off}><SquareSplitHorizontal /></button>
   )
 }
 

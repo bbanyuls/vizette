@@ -153,6 +153,17 @@ li:hover .more, .more:focus-visible, .more[data-popup-open] { opacity: 1; }
 .outline[data-picked] { opacity: 1; }
 .vertex { position: absolute; width: 8px; height: 8px; margin: -4px; border: 1.5px solid #2f7bf6; border-radius: 2px; background: #fff; pointer-events: none; opacity: .6; }
 .vertex[data-picked] { opacity: 1; }
+.near { position: absolute; z-index: 6; display: flex; align-items: center; gap: 2px; padding: 2px; border-radius: 10px; white-space: nowrap; animation: enter .14s var(--ease); }
+.near .icon { width: 28px; height: 28px; }
+.near .icon > small { font-size: 11px; } .near .icon > span { font-size: 16px; }
+.near .swatch { margin: 0 6px; }
+.crumbs { display: flex; align-items: center; gap: 2px; padding: 0 6px 0 8px; font-size: 12px; color: var(--t3); }
+.crumbs button:hover { color: var(--t1); }
+.crumbs b { max-width: 160px; overflow: hidden; text-overflow: ellipsis; font-weight: 500; color: var(--t1); }
+.app .crumbs svg.lucide { width: 12px; height: 12px; }
+.guide { position: absolute; z-index: 3; pointer-events: none; background: #e5389b; }
+.guide.x { top: 0; bottom: 0; width: 1px; } .guide.y { left: 0; right: 0; height: 1px; }
+.dim:not(:focus), .range-num input:not(:focus) { cursor: ew-resize; }
 .inline-edit.mirror { border-color: transparent; white-space: pre-wrap; overflow-wrap: break-word; pointer-events: none; }
 textarea.inline-edit { background: transparent; }
 .inline-edit::selection { background: color-mix(in srgb, #2f7bf6 30%, transparent); }

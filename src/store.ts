@@ -30,6 +30,8 @@ interface State extends Snapshot {
   saveFailed: boolean
   /** How the sheet is shown while checking its colours. Never saved or exported. */
   sight: 'normal' | 'blind' | 'grey'
+  /** A look that is tried but not chosen, or the chart as it was. Shown instead of the chart, never saved. */
+  peek: Spec | null
   /** Takes back a change made outside the charts, such as a deleted theme, when it was the last one. */
   aside: (() => void) | null
 }
@@ -56,7 +58,7 @@ function load(): Snapshot {
 }
 
 export const useStore = create<State>(() => ({
-  ...load(), past: [], future: [], part: 'all', picked: null, editing: null, flash: null, copiedStyle: null, saveFailed: false, sight: 'normal', aside: null,
+  ...load(), past: [], future: [], part: 'all', picked: null, editing: null, flash: null, copiedStyle: null, saveFailed: false, sight: 'normal', peek: null, aside: null,
 }))
 const { getState: get, setState: set } = useStore
 
@@ -70,7 +72,7 @@ function commit(next: Partial<Snapshot>, key = '') {
   const merge = key !== '' && key === lastKey && now - lastAt < 800
   lastKey = key
   lastAt = now
-  set((s) => ({ ...next, past: merge ? s.past : [...s.past.slice(-99), snap()], future: [], aside: null }))
+  set((s) => ({ ...next, past: merge ? s.past : [...s.past.slice(-99), snap()], future: [], aside: null, peek: null }))
 }
 
 export function edit(fn: (s: Spec) => Spec, key?: string) {
@@ -84,7 +86,7 @@ function travel(from: 'past' | 'future', to: 'past' | 'future') {
   const target = s[from].at(-1)
   if (!target) return
   lastKey = ''
-  set({ ...target, [from]: s[from].slice(0, -1), [to]: [...s[to], snap()], picked: null } as Partial<State>)
+  set({ ...target, [from]: s[from].slice(0, -1), [to]: [...s[to], snap()], picked: null, peek: null } as Partial<State>)
 }
 /** The state before an edit in progress, so Escape can bring it back without leaving an undo step. */
 export const mark = (): Marked => { lastKey = ''; const { charts, current, past, future } = get(); return (marked = { charts, current, past, future }) }
@@ -104,7 +106,15 @@ export const undo = () => {
 }
 export const redo = () => travel('future', 'past')
 
-export const open = (id: string) => set({ current: id, picked: null })
+export const open = (id: string) => set({ current: id, picked: null, peek: null })
+
+/** Each chart as it was when it was opened, to compare with what it is now. */
+const opened = new Map<string, Spec>()
+const remember = () => { const { charts, current } = get(), now = charts.find((c) => c.id === current); if (now) opened.set(current, now) }
+remember()
+useStore.subscribe((s, prev) => { if (s.current !== prev.current) remember() })
+export const asOpened = (s: Spec) => { const was = opened.get(s.id); return was && was !== s ? was : null }
+export const peek = (spec: Spec | null) => { if (get().peek !== spec) set({ peek: spec }) }
 export function add(spec: Spec) {
   commit({ charts: place(get().charts, spec), current: spec.id })
   set((s) => ({ picked: null, part: isTool(s.part) ? s.part : s.part && 'all' }))
@@ -157,7 +167,7 @@ export function pick(id: string | null) {
 }
 /** Open a text on the sheet for writing. */
 export const write = (id: string) => { pick(id); set({ editing: id }) }
-export const openPart = (part: View) => set({ part, picked: null })
+export const openPart = (part: View) => set({ part, picked: null, peek: null })
 export function jump(part: Part, settingId: string) {
   set({ part, picked: null, flash: null })
   requestAnimationFrame(() => set({ flash: settingId }))
