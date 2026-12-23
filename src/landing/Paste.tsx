@@ -75,10 +75,8 @@ export function Paste() {
   return (
     <>
       <div className="bar">
-      <div className="picks" role="group" aria-label="Example table">{TABLES.map(([name], i) => <button key={name} aria-pressed={i === shown} onClick={() => take(i)}>{name}</button>)}<button className="press small" aria-pressed={shown === TABLES.length} onClick={() => take(TABLES.length)}><ClipboardText />Paste your own</button></div>
-      {made && <button className="press small editor" onClick={() => openWith(made.spec)}>Open this chart in the editor</button>}
+        <div className="picks" role="group" aria-label="Example table">{TABLES.map(([name], i) => <button key={name} aria-pressed={i === shown} onClick={() => take(i)}>{name}</button>)}<button className="press small" aria-pressed={shown === TABLES.length} onClick={() => take(TABLES.length)}><ClipboardText />Paste your own</button></div>
       </div>
-      <div className="desk">
       <div className="table" data-typing={typing || !text || undefined} style={{ '--rows': Math.max(1, Math.min(SEEN, rows.length)), '--stop': stop } as React.CSSProperties}>
         <textarea ref={field} aria-label="Your table" spellCheck={false} wrap="off" placeholder="Paste cells from a spreadsheet" value={text} onChange={(e) => setText(e.target.value)} onFocus={() => setTyping(true)} onBlur={() => setTyping(false)} onKeyDown={() => setTyping(true)} onPaste={() => requestAnimationFrame(() => setTyping(false))} />
         {/* What was read lies over the field until it is clicked. */}
@@ -94,7 +92,7 @@ export function Paste() {
       <div className="made tile">
         {lines && <Art lines={lines} colors={colors} seed={8.4} />}
         {made ? <Made spec={made.spec} /> : <p className="empty">{text.trim() ? 'No column of numbers yet. Keep names in the first row and labels in the first column.' : 'Your chart appears here.'}</p>}
-      </div>
+        {made && <button className="press small editor" onClick={() => openWith(made.spec)}>Open this chart in the editor</button>}
       </div>
     </>
   )

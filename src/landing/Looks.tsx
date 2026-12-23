@@ -7,8 +7,7 @@ import { Sheet } from './Sheet'
 
 /** How many columns each one takes, and how high for its width. */
 const SHOWN: [title: string, wide: number, high: number][] = [
-  ['A whole week of July left the usual range', 1, 0.72], ['Strength training helped the slowest most', 1, 0.72], ['Six states changed sides, and four chose the Plains', 2, 0.44],
-  ['Nearly half of all homes now have one resident', 1, 0.72], ['Two in three islanders are 40 or older', 1, 0.72],
+  ['A whole week of July left the usual range', 1, 0.7], ['Strength training helped the slowest most', 1, 0.7], ['Six states changed sides, and four chose the Plains', 2, 0.44],
 ]
 
 /** The whole band puts on the look that is chosen. */
@@ -19,7 +18,7 @@ export function Looks({ band }: { band: HTMLElement }) {
   return (
     <div className="worn">
       <div className="names" role="group" aria-label="Look">{THEMES.map((t) => <button key={t.id} aria-pressed={t.id === on} style={{ fontFamily: `'${t.style.font}'` }} onClick={() => setOn(t.id)}>{t.name}</button>)}</div>
-      <div className="wall">{charts.map(({ spec, wide, high }) => <div key={spec.id} style={{ '--wide': wide } as React.CSSProperties}><Sheet spec={{ ...spec, style: wear(spec, theme) }} height={(w) => Math.max(340, w * high)} /></div>)}</div>
+      <div className="wall">{charts.map(({ spec, wide, high }) => <div key={spec.id} style={{ '--wide': wide } as React.CSSProperties}><Sheet spec={{ ...spec, style: wear(spec, theme) }} height={(w) => Math.max(320, w * high)} /></div>)}</div>
     </div>
   )
 }

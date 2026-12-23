@@ -25,7 +25,7 @@ const charts = (): Spec[] => ['Solar overtook wind in three years', 'Cycling too
   .map((title, i) => {
     const s = { ...[...samples(), ...examples().map((e) => e.spec)].find((x) => x.title === title)!, notes: [] }
     // It opens on the color of a sunrise.
-    if (i === FIRST) return { ...s, series: { ...s.series, Harbour: { ...s.series.Harbour, color: s.style.palette[1] } }, words: s.words.map((w) => ({ ...w, color: s.style.palette[1] })) }
+    if (i === FIRST) { const style = matchMedia('(prefers-color-scheme: dark)').matches ? wear(s, THEMES.find((t) => t.id === 'graphite')!.style) : s.style, color = style.palette[1]; return { ...s, style, series: { ...s.series, Harbour: { ...s.series.Harbour, color } }, words: s.words.map((w) => ({ ...w, color })) } }
     return i === 2 ? { ...s, description: 'New cultural venues each year' } : i === 3 ? { ...s, type: 'slope' as const } : s
   })
 
@@ -38,7 +38,7 @@ const known = new Map<string, boolean>()
 const acts = (spec: Spec, what: string, a: Spec, b = spec) => { const key = `${spec.id} ${spec.type} ${what}`; if (!known.has(key)) known.set(key, differ(a, b)); return known.get(key)! }
 
 /** The tools below the sheet are on the first screen too. */
-const room = Math.min(innerWidth < 1080 ? 500 : 760, Math.max(320, innerHeight - 456))
+const availableHeight = () => Math.min(innerWidth < 1080 ? 500 : 760, Math.max(320, innerHeight - 456))
 
 // The changes are still there when a visitor comes back from the editor.
 const KEY = 'datahandle.tried'
@@ -47,8 +47,20 @@ const kept = (first: Spec[]) => { try { const { on, all } = JSON.parse(sessionSt
 
 /** The editor in small: a desk of charts, where every part can be clicked. */
 export function Hero() {
+  const [room, setRoom] = useState(availableHeight)
+  useLayoutEffect(() => {
+    const resize = () => setRoom(availableHeight())
+    window.addEventListener('resize', resize)
+    return () => window.removeEventListener('resize', resize)
+  }, [])
   const [first] = useState(charts), [was] = useState(() => kept(first)), [specs, setSpecs] = useState(was.specs), [on, setOn] = useState(was.on), [picked, setPicked] = useState(on === FIRST ? START : ''), row = useRef<HTMLUListElement>(null)
   const spec = specs[on], text = TEXTS.find((t) => t === picked), edit = (change: (s: Spec) => Spec) => setSpecs((all) => all.map((s, i) => (i === on ? change(s) : s))), put = (path: string[], value: unknown) => edit((s) => setAt(s, path, value))
+  const reset = () => {
+    if (spec === first[on]) return
+    edit(() => first[on])
+    changed.set(first[on])
+    setPicked(on === FIRST ? START : '')
+  }
   const go = (to: number, behavior: ScrollBehavior = matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth') => { const r = row.current!, el = r.children[to] as HTMLElement; r.scrollTo({ left: el.offsetLeft - (r.clientWidth - el.offsetWidth) / 2, behavior }) }
   /** Where the last click sent the row. Quick clicks count from there, not from the chart it is passing. */
   const sent = useRef({ to: on, at: -1e9 }), step = (by: number) => { const now = performance.now(), to = (now - sent.current.at < 700 ? sent.current.to : on) + by; if (specs[to]) { sent.current = { to, at: now }; go(to) } }
@@ -86,7 +98,7 @@ export function Hero() {
         <div role="group" aria-label="Type">{KINDS.filter(([id]) => id !== 'column-stacked' || !apart(spec)).map(([id, label, Sign]) => <button key={id} className="icon" title={label} aria-label={label} aria-pressed={spec.type === id} onClick={() => { put(['type'], id); setPicked('') }}><Sign /></button>)}</div>
         <div role="group" aria-label="Look">{LOOKS.map((t) => <button key={t.id} className="look" title={t.name} aria-label={t.name} aria-pressed={spec.style.font === t.style.font && spec.style.background === t.style.background} style={{ background: t.style.background, color: mix(t.style.palette[0], t.style.text, 0.15), fontFamily: `'${t.style.font}'` }}
           onClick={() => edit((s) => ({ ...s, style: wear(s, t.style), series: {}, words: s.words.map((x) => ({ ...x, color: t.style.palette[0] })) }))}>Aa</button>)}</div>
-        <button className="icon" aria-label="Start over" title="Start over" aria-disabled={spec === first[on]} onClick={() => { edit(() => first[on]); setPicked(on === FIRST ? START : '') }}><ArrowCounterClockwise /></button>
+        <button className="icon" aria-label="Start over" title="Start over" aria-disabled={spec === first[on]} onClick={reset}><ArrowCounterClockwise /></button>
         <button className="press small editor" onClick={() => openWith(spec)}>Continue in the editor</button>
       </div>
     </>
