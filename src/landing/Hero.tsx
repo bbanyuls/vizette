@@ -22,7 +22,7 @@ const FIRST = 1, START = 'series:Harbour'
 const charts = (): Spec[] => ['Solar overtook wind in three years', 'Cycling took off in the Harbour district', 'Lisbon climbed from last to second', 'Nearly half of all homes now have one resident']
   .map((title, i) => {
     const s = { ...[...samples(), ...examples().map((e) => e.spec)].find((x) => x.title === title)!, notes: [] }
-    return i === 2 ? { ...s, description: 'New cultural venues each year' } : s
+    return i === 2 ? { ...s, description: 'New cultural venues each year' } : i === 3 ? { ...s, type: 'slope' as const } : s
   })
 
 /** Whether two versions of a chart look different. */
@@ -48,7 +48,7 @@ export function Hero() {
   // The page stands on the color of the line that was picked last, or of the one that stands out.
   const last = useRef(''), all = drawn(spec), colored = (n: string) => all.series.some((x) => x.name === n) && (!spec.highlight.length || spec.highlight.includes(n)), now = picked.replace('series:', '')
   if (colored(now)) last.current = now
-  const lead = [last.current, spec.highlight[0], all.series[0]?.name].find((n) => n && colored(n)), color = lead ? colorOf({ ...spec, highlight: [] }, all, lead) : spec.style.palette[0]
+  const plain = spec.type === 'heatmap' || spec.type === 'table', lead = plain ? undefined : [last.current, spec.highlight[0], all.series[0]?.name].find((n) => n && colored(n)), color = lead ? colorOf({ ...spec, highlight: [] }, all, lead) : spec.style.palette[0]
   useLayoutEffect(() => ground(color), [color])
 
   return (

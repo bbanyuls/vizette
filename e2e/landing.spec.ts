@@ -28,7 +28,9 @@ test('a chart changed on the landing page goes on in the editor', async ({ page 
 
 test('another chart on the desk comes to the middle and changes on its own', async ({ page }) => {
   const middle = page.locator('#hero li[data-on]')
-  await page.getByRole('button', { name: 'Lisbon climbed from last to second' }).click()
+  // Its edge is on the screen. A click by name would first scroll it to the middle.
+  const next = (await page.getByRole('button', { name: 'Lisbon climbed from last to second' }).boundingBox())!
+  await page.mouse.click(next.x + 40, next.y + next.height / 2)
   await expect(middle).toContainText('Lisbon climbed')
   await page.getByRole('button', { name: 'Heatmap' }).click()
   await page.locator('.dock').getByRole('button', { name: 'Paper' }).click()
@@ -61,6 +63,7 @@ test('typing goes on when a title needs another line, on a phone too', async ({ 
   const long = 'Bikes are back in town and nobody saw it coming, not even the people who ride them every day of the week'
   for (const width of [1600, 390]) {
     await page.setViewportSize({ width, height: 900 })
+    await page.keyboard.press('Escape')
     await page.locator('#hero li[data-on] [data-part=title]').click()
     await page.keyboard.press('ControlOrMeta+A')
     await page.keyboard.type(long)
@@ -98,7 +101,7 @@ test('a visitor pastes a table of their own', async ({ page }) => {
   await table.fill('Fruit sold in May\nFruit\tKilos\nApples\t120\nPears\t80\nTotal\t200\nSource: The shop')
   await table.blur()
   await expect(page.locator('#paste .sheet')).toContainText('Fruit sold in May')
-  await expect(page.getByLabel('What was read')).toContainText('A sum, left out')
+  await expect(page.getByLabel('What was read', { exact: true })).toContainText('A sum, left out')
   await expect(page.locator('#paste .sheet')).not.toContainText('Total')
   await table.fill('nothing to see')
   await expect(page.locator('#paste')).toContainText('No column of numbers yet')
@@ -109,15 +112,50 @@ test('a table of their own is still there after looking at an example', async ({
   await page.getByRole('button', { name: 'Budget' }).click()
   await expect(page.locator('#paste .sheet')).toContainText('What households spend')
   await page.getByRole('button', { name: 'Your own' }).click()
-  await expect(page.getByLabel('What was read')).toContainText('A sum, left out')
+  await expect(page.getByLabel('What was read', { exact: true })).toContainText('A sum, left out')
   await expect(page.locator('#paste .sheet')).toContainText('Female')
+})
+
+test('a sum is marked where it stands, also when the years go across', async ({ page }) => {
+  await page.getByLabel('Your table').fill('Region\tQ1 2024\tQ2 2024\tQ3 2024\nNorth\t120\t130\t140\nSouth\t80\t85\t90\nTotal\t200\t215\t230')
+  await page.getByLabel('Your table').blur()
+  await expect(page.getByLabel('What was read', { exact: true }).getByRole('row', { name: /^Total/ })).toContainText('A sum, left out')
+})
+
+test('what was read is in view on every example', async ({ page }) => {
+  for (const width of [1600, 820, 390]) {
+    await page.setViewportSize({ width, height: 900 })
+    for (const name of ['Budget', 'Survey', 'Flights']) {
+      await page.getByRole('button', { name, exact: true }).click()
+      const [box, tags] = await page.evaluate(() => [document.querySelector('.seen')!.getBoundingClientRect().right, [...document.querySelectorAll('.tag[data-kind]')].map((t) => t.getBoundingClientRect().right)] as const)
+      expect(tags.length).toBeGreaterThan(1)
+      for (const right of tags) expect(right).toBeLessThanOrEqual(box + 1)
+    }
+  }
+})
+
+test('the corner of a sheet follows the pointer and the arrow keys', async ({ page }) => {
+  await page.locator('#sizes').scrollIntoViewIfNeeded()
+  const sheet = page.locator('.pulled'), corner = page.locator('.corner')
+  await page.getByRole('button', { name: 'Instagram story' }).click()
+  await expect(page.locator('#sizes output')).toHaveText('1080 × 1920')
+  await corner.scrollIntoViewIfNeeded()
+  const from = (await corner.boundingBox())!, size = (await sheet.boundingBox())!
+  await page.mouse.move(from.x + 22, from.y + 22)
+  await page.mouse.down()
+  await page.mouse.move(from.x + 122, from.y + 2, { steps: 4 })
+  await page.mouse.up()
+  expect((await sheet.boundingBox())!.width).toBeCloseTo(size.width + 200, 0)
+  await corner.focus()
+  await page.keyboard.press('ArrowLeft')
+  expect((await sheet.boundingBox())!.width).toBeCloseTo(size.width + 176, 0)
 })
 
 test('each example table says what was read, and routes become a map', async ({ page }) => {
   await page.getByLabel('Your table').scrollIntoViewIfNeeded()
-  await expect(page.getByLabel('What was read')).toContainText('Decimal commas')
+  await expect(page.getByLabel('What was read', { exact: true })).toContainText('Decimal commas')
   await page.getByRole('button', { name: 'Survey' }).click()
-  await expect(page.getByLabel('What was read')).toContainText('People asked, left out')
+  await expect(page.getByLabel('What was read', { exact: true })).toContainText('People asked, left out')
   await page.getByRole('button', { name: 'Flights' }).click()
   await expect(page.locator('#paste .sheet')).toContainText('Bogotá')
 })

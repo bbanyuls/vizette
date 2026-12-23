@@ -11,7 +11,7 @@ import { Sheet } from './Sheet'
 
 const TABLES = [
   ['Budget', 'Table 3.2: What households spend\n€ million\nItem\t2023\t2024\nHousing\t1.204,5\t1.318,2*\nFood\t892,0\t941,7\nTransport\t610,4\t588,9\nLeisure\t301,8\t344,1\nTotal\t3.008,7\t3.192,9\n* Provisional\nSource: Sample data, not real figures'],
-  ['Survey', 'Table 7. Are the buses on time?\n\tVery often\tOften\tRarely\tNever\tBase (n)\nAll\t12%\t41%\t33%\t14%\t2,014\n18–34\t9%\t36%\t38%\t17%\t512\n35–54\t11%\t42%\t33%\t14%\t701\n55 and over\t16%\t45%\t28%\t11%\t801\nSource: Sample data, not real figures'],
+  ['Survey', 'Table 7. Are the buses on time?\n\tAlways\tOften\tRarely\tNever\tBase\nAll\t12%\t41%\t33%\t14%\t2,014\n18–34\t9%\t36%\t38%\t17%\t512\n35–54\t11%\t42%\t33%\t14%\t701\n55+\t16%\t45%\t28%\t11%\t801\nSource: Sample data, not real figures'],
   ['Flights', 'Where people fly\nFrom\tTo\tPassengers\nMadrid\tNew York\t1,204,000\nMadrid\tBogotá\t980,000\nBarcelona\tDubai\t410,000\nLisbon\tSão Paulo\t760,000\nLondon\tMadrid\t1,900,000\nSource: Sample data, not real figures'],
 ] as const
 
@@ -25,7 +25,8 @@ function read(text: string, rows: string[][]): { spec: Spec; tags: Tag[] } | nul
   const base = sampleSize(seen.table), sum = totalColumn(readTable(seen.table)), drawn = draft(seen.table)
   const spec: Spec = { ...drawn, title: p.title, description: aboutOf(seen, p), source: p.source, series: sum ? { ...drawn.series, [sum]: { hidden: true } } : drawn.series }
   const head = rows.findIndex((r) => p.table[0].filter(Boolean).every((c) => r.includes(c)))
-  const at = (what?: string | null | false) => (what ? rows.findIndex((r) => r.join(' ').toLowerCase().includes(what.toLowerCase())) : -1), column = (name: string | null): Partial<Tag> => (name ? { row: head, column: rows[head]?.indexOf(name) } : { row: -1 })
+  // A table with its years across is turned to be drawn, and then a sum is one of its lines.
+  const at = (what?: string | null | false) => (what ? rows.findIndex((r) => r.join(' ').toLowerCase().includes(what.toLowerCase())) : -1), column = (name: string | null): Partial<Tag> => { const j = name ? (rows[head]?.indexOf(name) ?? -1) : -1; return j < 0 ? { row: name ? rows.findIndex((r) => r[0].trim() === name) : -1 } : { row: head, column: j } }
   const found: Tag[] = [
     { row: at(p.title), kind: 'said', label: 'Title' }, { row: at(p.about), kind: 'said', label: 'Subtitle' }, { row: spec.type === 'route-map' ? head : -1, kind: 'read', label: 'Drawn as a map' },
     { row: -1, ...column(base), kind: 'out', label: 'People asked, left out' }, { row: -1, ...column(sum), kind: 'out', label: 'A sum, left out' }, { row: at(swapped), kind: 'read', label: 'Decimal commas' },
@@ -49,11 +50,11 @@ export function Paste() {
       <div className="table" data-typing={typing || !text || undefined} style={{ '--rows': Math.max(1, Math.min(40, rows.length)), '--stop': stop } as React.CSSProperties}>
         <textarea ref={field} aria-label="Your table" spellCheck={false} wrap="off" placeholder="Paste cells from a spreadsheet" value={text} onChange={(e) => setText(e.target.value)} onFocus={() => setTyping(true)} onBlur={() => setTyping(false)} onKeyDown={() => setTyping(true)} onPaste={() => requestAnimationFrame(() => setTyping(false))} />
         {/* What was read lies over the field until it is clicked. */}
-        {!typing && text && <div className="seen" onClick={() => field.current!.focus()}><table aria-label="What was read"><tbody>
+        {!typing && text && <div className="seen" tabIndex={0} role="region" aria-label="What was read, scrolls" onClick={() => field.current!.focus()}><table aria-label="What was read"><tbody>
           {rows.slice(0, 40).map((r, i) => { const tag = made?.tags.find((t) => t.row === i), lone = r.slice(1).every((c) => !c.trim()); return (
             <tr key={i} data-kind={tag && tag.column === undefined ? tag.kind : undefined}>
               {lone ? <td colSpan={wide}>{r[0]}</td> : r.map((c, j) => <td key={j} data-kind={out && j === out.column && !made!.tags.some((t) => t.row === i && t.column === undefined) ? out.kind : undefined}>{c}</td>)}
-              <td className="tag" data-kind={tag?.kind}>{tag?.label}</td>
+              <td className="tag" data-kind={tag?.kind}>{tag?.label.split(/(?=left out)/).map((x, k, all) => <span key={k} className={k < all.length - 1 ? 'long' : undefined}>{x}</span>)}</td>
             </tr>) })}
         </tbody></table></div>}
       </div>

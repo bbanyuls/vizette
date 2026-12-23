@@ -1,20 +1,56 @@
-import { useDeferredValue, useMemo, useState, useSyncExternalStore } from 'react'
-import { render } from '../chart/render'
+import { Heart, PaperPlaneTilt } from '@phosphor-icons/react'
+import { useDeferredValue, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { onColor } from '../chart/color'
 import { PLACES } from '../chart/sizes'
-import { sized } from '../chart/themes'
 import { samples } from '../samples'
 import { changed } from './changed'
+import { Sheet } from './Sheet'
 
-const SHOWN = ['Presentation', 'LinkedIn post', 'Instagram post', 'Instagram story']
+const SHOWN = ['Presentation', 'LinkedIn post', 'Instagram post', 'Instagram story'].map((name) => PLACES.find((p) => p.name === name)!)
+/** `clear` is how much of the space that a story leaves free is there, from 0 to 1. */
+type Size = { w: number; h: number; clear: number }
+const [ABOVE, BELOW] = SHOWN[3].clear!.map((n) => n / SHOWN[3].height)
 
+/** One chart whose corner can be pulled. It is laid out again for every size on the way. */
 export function Sizes() {
   // The chart that was changed at the top of the page comes along.
   const [first] = useState(() => samples().find((s) => s.type === 'column-stacked')!), spec = useDeferredValue(useSyncExternalStore(changed.hear, changed.get)) ?? first
-  const all = useMemo(() => SHOWN.map((name) => { const p = PLACES.find((x) => x.name === name)!, [above, below] = p.clear ?? [0, 0]; return { ...p, above, below, background: spec.style.background, html: { __html: render(sized(spec, p.width, p.height - above - below)) } } }), [spec])
-  return <div className="places">{all.map((p) => (
-    <figure key={p.name} style={{ '--ratio': p.width / p.height } as React.CSSProperties}>
-      <div role="img" aria-label={`The chart as ${p.name}`} style={{ background: p.background, aspectRatio: `${p.width} / ${p.height}`, padding: `${(p.above / p.width) * 100}% 0 ${(p.below / p.width) * 100}%` }} dangerouslySetInnerHTML={p.html} />
-      <figcaption><b>{p.name}</b> {p.width * p.scale} × {p.height * p.scale}</figcaption>
-    </figure>
-  ))}</div>
+  const stage = useRef<HTMLDivElement>(null), [place, setPlace] = useState(innerWidth < 760 ? 1 : 0), [size, setSize] = useState<Size>({ w: 0, h: 0, clear: 0 }), now = useRef(size), moving = useRef(0), pulled = useRef<{ x: number; y: number; from: Size } | null>(null)
+  const put = (s: Size) => { now.current = s; setSize(s) }
+  const most = () => { const { paddingInlineStart: x, paddingBlockStart: y } = getComputedStyle(stage.current!); return { w: Math.min(1040, stage.current!.clientWidth - 2 * parseFloat(x)), h: stage.current!.clientHeight - 2 * parseFloat(y) } }
+  const go = (i: number, at_once = matchMedia('(prefers-reduced-motion: reduce)').matches) => {
+    const p = SHOWN[i], m = most(), w = Math.min(m.w, (m.h * p.width) / p.height), to: Size = { w, h: (w * p.height) / p.width, clear: p.clear ? 1 : 0 }, from = now.current, start = performance.now()
+    cancelAnimationFrame(moving.current); setPlace(i)
+    if (at_once) return put(to)
+    const step = (t: number) => { const k = Math.min(1, Math.max(0, t - start) / 420), e = 1 - (1 - k) ** 4, mid = (a: number, b: number) => a + (b - a) * e; put({ w: mid(from.w, to.w), h: mid(from.h, to.h), clear: mid(from.clear, to.clear) }); if (k < 1) moving.current = requestAnimationFrame(step) }
+    moving.current = requestAnimationFrame(step)
+  }
+  const wide = useRef(0)
+  useLayoutEffect(() => { const seen = new ResizeObserver(() => { if (stage.current!.clientWidth !== wide.current) { wide.current = stage.current!.clientWidth; go(last.current, true) } }); seen.observe(stage.current!); return () => seen.disconnect() }, [])
+  const last = useRef(place); if (place >= 0) last.current = place
+  useEffect(() => () => cancelAnimationFrame(moving.current), [])
+  /** Any size that fits here. It is no longer the one of a place. */
+  const free = (w: number, h: number) => { const m = most(); cancelAnimationFrame(moving.current); setPlace(-1); put({ w: Math.min(m.w, Math.max(240, w)), h: Math.min(m.h, Math.max(240, h)), clear: 0 }) }
+  const p = SHOWN[place], above = size.h * ABOVE * size.clear, below = size.h * BELOW * size.clear, said = p ? `${p.width * p.scale} × ${p.height * p.scale}` : `${Math.round(size.w)} × ${Math.round(size.h)}`
+  return (
+    <>
+      <div className="wrap bar">
+        <div className="picks" role="group" aria-label="Place">{SHOWN.map((x, i) => <button key={x.name} aria-pressed={i === place} onClick={() => go(i)}>{x.name}</button>)}</div>
+        <output>{said}</output>
+      </div>
+      <div className="stage" ref={stage}>
+        <div className="pulled" style={{ width: size.w, height: size.h, background: spec.style.background, color: onColor(spec.style.background) }}>
+          {/* What the app itself puts over a story. */}
+          {size.clear > 0 && <div className="story" aria-hidden="true" style={{ opacity: size.clear }}><i /><b /><span /><Heart /><PaperPlaneTilt /></div>}
+          {size.w > 0 && <div style={{ paddingTop: above }}><Sheet spec={spec} height={() => size.h - above - below} /></div>}
+          <button className="corner" aria-label={`Size ${said}. The arrow keys change it`}
+            onKeyDown={(e) => { const [x, y] = { ArrowRight: [24, 0], ArrowLeft: [-24, 0], ArrowDown: [0, 24], ArrowUp: [0, -24] }[e.key] ?? []; if (x === undefined) return; e.preventDefault(); free(size.w + x, size.h + y) }}
+            onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); pulled.current = { x: e.clientX, y: e.clientY, from: now.current } }}
+            // The sheet stays in the middle, so its corner moves half as far as its size.
+            onPointerMove={(e) => { const o = pulled.current; if (o) free(o.from.w + 2 * (e.clientX - o.x), o.from.h + 2 * (e.clientY - o.y)) }}
+            onPointerUp={() => { pulled.current = null }} onPointerCancel={() => { pulled.current = null }} />
+        </div>
+      </div>
+    </>
+  )
 }
