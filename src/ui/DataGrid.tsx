@@ -1,9 +1,9 @@
 import { ArrowLeftRight, Plus, X } from 'lucide-react'
-import { useMemo, useRef } from 'react'
-import { parseText, readTable, square, transpose } from '../chart/data'
+import { useMemo, useRef, useState } from 'react'
+import { MAX_ROWS as LIMIT, parseText, readPaste, readTable, square, transpose } from '../chart/data'
 import { colorOf, entities } from '../chart/render'
 import type { Spec } from '../chart/types'
-import { edit, useChart } from '../store'
+import { edit, mark, rewind, useChart } from '../store'
 
 const MAX_ROWS = 300
 const setTable = (table: string[][], key?: string) => edit((s) => ({ ...s, table }), key)
@@ -12,9 +12,9 @@ const setTable = (table: string[][], key?: string) => edit((s) => ({ ...s, table
 function setCell(s: Spec, r: number, c: number, value: string): Spec {
   const old = s.table[r][c].trim(), name = value.trim()
   const table = s.table.map((row, i) => (i === r ? row.map((v, j) => (j === c ? value : v)) : row))
-  if ((r !== 0 && c !== 0) || !old || !name || (!s.series[old] && !s.highlight.includes(old))) return { ...s, table }
+  if ((r !== 0 && c !== 0) || !old || !name || (!s.series[old] && !s.highlight.includes(old) && s.marks.size !== old)) return { ...s, table }
   const { [old]: own, ...rest } = s.series
-  return { ...s, table, series: own ? { ...rest, [name]: own } : rest, highlight: s.highlight.map((h) => (h === old ? name : h)) }
+  return { ...s, table, marks: s.marks.size === old ? { ...s.marks, size: name } : s.marks, series: own ? { ...rest, [name]: own } : rest, highlight: s.highlight.map((h) => (h === old ? name : h)) }
 }
 
 export function DataGrid() {
@@ -25,8 +25,30 @@ export function DataGrid() {
   const byCol = new Map(d.series.map((x) => [x.col, x.name]))
   const byRow = entities(spec, d).byRow
 
-  const focus = (r: number, c: number) => root.current?.querySelector<HTMLInputElement>(`[data-cell="${r}-${c}"]`)?.focus()
+  // The grid is one stop for Tab. Arrow keys move inside it.
+  const [at, setAt] = useState({ r: 0, c: 0 })
+  const cell = { r: Math.min(at.r, table.length - 1, MAX_ROWS), c: Math.min(at.c, table[0].length - 1) }
+  const start = useRef<{ mark: ReturnType<typeof mark>; value: string }>(null)
+  const focus = (r: number, c: number) => {
+    const el = root.current?.querySelector<HTMLInputElement>(`[data-cell="${r}-${c}"]`)
+    el?.focus(); el?.select()
+    return !!el
+  }
+  const props = (r: number, c: number, value: string) => ({
+    'data-cell': `${r}-${c}`, value, tabIndex: cell.r === r && cell.c === c ? 0 : -1,
+    onFocus: () => { setAt({ r, c }); start.current = { mark: mark(), value } },
+    onKeyDown: (e: React.KeyboardEvent<HTMLInputElement>) => key(e, r, c),
+    onPaste: (e: React.ClipboardEvent) => paste(e, r, c),
+    onChange: (e: React.ChangeEvent<HTMLInputElement>) => edit((s) => setCell(s, r, c, e.target.value), `cell${r}-${c}`),
+  })
   function key(e: React.KeyboardEvent<HTMLInputElement>, r: number, c: number) {
+    const el = e.currentTarget, typed = start.current && el.value !== start.current.value
+    if (e.key === 'Escape') { if (typed) rewind(start.current!.mark); return }
+    // After typing, Tab goes to the next cell as in a spreadsheet. Otherwise it leaves the grid.
+    if (e.key === 'Tab') { if (typed && focus(r, c + (e.shiftKey ? -1 : 1))) e.preventDefault(); return }
+    const all = el.selectionStart === 0 && el.selectionEnd === el.value.length
+    if (e.key === 'ArrowLeft' && !e.shiftKey && (all || el.selectionEnd === 0)) { if (focus(r, c - 1)) e.preventDefault(); return }
+    if (e.key === 'ArrowRight' && !e.shiftKey && (all || el.selectionStart === el.value.length)) { if (focus(r, c + 1)) e.preventDefault(); return }
     const move = { ArrowUp: -1, ArrowDown: 1, Enter: e.shiftKey ? -1 : 1 }[e.key]
     if (!move) return
     e.preventDefault()
@@ -38,10 +60,10 @@ export function DataGrid() {
     if (!/[\t\n]/.test(text.trim())) return
     e.preventDefault()
     const block = parseText(text)
-    if (r === 0 && c === 0) return setTable(block)
+    if (r === 0 && c === 0) return setTable(readPaste(text).table)
     const next = square([...table, ...Array.from({ length: Math.max(0, r + block.length - table.length) }, () => [])]
       .map((row, i) => { const src = block[i - r]; if (!src) return row; const out = [...row]; src.forEach((v, j) => { out[c + j] = v }); return Array.from(out, (v) => v ?? '') }))
-    setTable(next)
+    setTable(next.slice(0, LIMIT + 1))
   }
 
   return (
@@ -53,8 +75,8 @@ export function DataGrid() {
             <th key={c} scope="col" data-num={byCol.has(c) || undefined}>
               <div>
                 {byCol.has(c) && !byRow && <i style={{ background: colorOf(spec, d, byCol.get(c)!) }} />}
-                <input data-cell={`0-${c}`} aria-label={`Header, column ${c + 1}`} value={h} placeholder={c ? `Column ${c + 1}` : 'Labels'} onKeyDown={(e) => key(e, 0, c)} onPaste={(e) => paste(e, 0, c)} onChange={(e) => edit((s) => setCell(s, 0, c, e.target.value), `cell0-${c}`)} />
-                {table[0].length > 2 && c > 0 && <button className="del" aria-label={`Delete column ${h || c + 1}`} onClick={() => setTable(table.map((row) => row.filter((_, j) => j !== c)))}><X /></button>}
+                <input {...props(0, c, h)} aria-label={`Header, column ${c + 1}`} title={h} placeholder={c ? `Column ${c + 1}` : 'Labels'} />
+                {table[0].length > 2 && c > 0 && <button className="del" tabIndex={cell.r === 0 && cell.c === c ? 0 : -1} aria-label={`Delete column ${h || c + 1}`} onClick={() => setTable(table.map((row) => row.filter((_, j) => j !== c)))}><X /></button>}
               </div>
             </th>
           ))}
@@ -66,10 +88,10 @@ export function DataGrid() {
               <td className="index" aria-hidden>{i + 1}</td>
               {row.map((v, c) => (
                 <td key={c} data-num={byCol.has(c) || undefined} data-bad={(byCol.has(c) && v.trim() !== '' && d.series.find((x) => x.col === c)?.values[d.cats.length === table.length - 1 ? i : -1] === null) || undefined}>
-                  <input data-cell={`${i + 1}-${c}`} aria-label={`${row[0] || `Row ${i + 1}`}, ${table[0][c] || `column ${c + 1}`}`} value={v} onKeyDown={(e) => key(e, i + 1, c)} onPaste={(e) => paste(e, i + 1, c)} onChange={(e) => edit((s) => setCell(s, i + 1, c, e.target.value), `cell${i + 1}-${c}`)} />
+                  <input {...props(i + 1, c, v)} aria-label={`${row[0] || `Row ${i + 1}`}, ${table[0][c] || `column ${c + 1}`}`} />
                 </td>
               ))}
-              <td className="add">{table.length > 2 && <button className="del" aria-label={`Delete row ${row[0] || i + 1}`} onClick={() => setTable(table.filter((_, j) => j !== i + 1))}><X /></button>}</td>
+              <td className="add">{table.length > 2 && <button className="del" tabIndex={cell.r === i + 1 ? 0 : -1} aria-label={`Delete row ${row[0] || i + 1}`} onClick={() => setTable(table.filter((_, j) => j !== i + 1))}><X /></button>}</td>
             </tr>
           ))}
         </tbody>

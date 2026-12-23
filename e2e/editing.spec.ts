@@ -87,3 +87,27 @@ test('a deleted chart comes back with undo', async ({ editor, page }) => {
   await page.keyboard.press('ControlOrMeta+z')
   await expect(editor.charts).toHaveCount(6)
 })
+
+test('an axis end that would hide data is refused and explained', async ({ editor, page }) => {
+  await editor.openPart('Values axis')
+  await page.getByLabel('End at').fill('20')
+  await expect(editor.panel.getByText('Not used, it would hide 26%')).toBeVisible()
+  await page.getByLabel('End at').fill('40')
+  await expect(editor.sheet.getByText('40%')).toBeVisible()
+  await expect(editor.panel.locator('.error')).toHaveCount(0)
+})
+
+test('one panel per series', async ({ editor, page }) => {
+  await editor.openPart('Marks')
+  await page.getByRole('switch', { name: 'One panel per series' }).click()
+  await editor.expectChart({ panels: true })
+  await expect(editor.sheet.getByText('2017', { exact: true })).toHaveCount(4)
+})
+
+test('a chart that could mislead says so beside the sheet', async ({ editor, page }) => {
+  await editor.newChart('Place\tBalance\nMadrid\t5\nParis\t-3\nRome\t4')
+  await editor.panel.getByRole('button', { name: 'Donut' }).click()
+  await page.locator('.desk').getByText('Negative values are left out').click()
+  await editor.panel.getByRole('button', { name: 'Use columns' }).click()
+  await editor.expectChart({ type: 'column' })
+})

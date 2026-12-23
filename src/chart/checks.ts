@@ -1,32 +1,68 @@
 import { contrast } from './color'
-import { readTable } from './data'
-import { colorOf, entities } from './render'
+import { isTime, readTable } from './data'
+import { axisEnds, colorOf, drawn, entities, reach } from './render'
 import type { Part } from './settings'
-import { isBar, isStacked, type Spec } from './types'
+import { isBar, isFlat, isShare, isStacked, type Spec } from './types'
 
-export interface Check { id: string; text: string; part: Part; fix?: { label: string; apply: (s: Spec) => Spec } }
+export interface Check {
+  id: string
+  text: string
+  part: Part
+  /** The chart could mislead a reader, so the editor points it out next to the sheet. */
+  serious?: boolean
+  /** Setting to open when there is no one-step fix. */
+  go?: { label: string; setting: string }
+  fix?: { label: string; apply: (s: Spec) => Spec }
+}
+
+const NO_ANSWER = /^(don.?t know|no (answer|opinion|response)|not sure|unsure|n\/?a|ns\/?nc|no sabe.*|no contesta)$/i
+const as = (type: Spec['type'], marks: Partial<Spec['marks']> = {}) => (c: Spec): Spec => ({ ...c, type, marks: { ...c.marks, ...marks } })
 
 /** Advice about the finished chart. Empty means nothing stands out. */
 export function runChecks(s: Spec): Check[] {
   const out: Check[] = []
-  const d = readTable(s.table)
+  const d = drawn(s)
   if (!d.series.length) return out
   const { names } = entities(s, d)
+  const values = d.series.flatMap((x) => x.values)
+  const ordered = isTime(d.cats) || d.cats.some((c) => /\d/.test(c))
 
-  if (isBar(s.type) && parseFloat(s.values.min) > 0)
-    out.push({ id: 'zero', part: 'values', text: 'Bars that do not start at zero exaggerate differences.', fix: { label: 'Start at zero', apply: (c) => ({ ...c, values: { ...c.values, min: '' } }) } })
+  if (isBar(s.type) && (axisEnds(s, reach(s, d)).min ?? 0) > 0)
+    out.push({ id: 'zero', part: 'values', serious: true, text: 'Bars that do not start at zero exaggerate differences.', fix: { label: 'Start at zero', apply: (c) => ({ ...c, values: { ...c.values, min: '' } }) } })
+
+  if (s.type === 'donut' ? d.series[0].values.some((v) => (v ?? 0) < 0) : isShare(s.type) && values.some((v) => (v ?? 0) < 0))
+    out.push({ id: 'negative', part: 'marks', serious: true, text: s.type === 'donut' ? 'Negative values are left out, a slice cannot show them.' : 'Negative values do not add up in a parts-of-a-whole chart.', fix: { label: 'Use columns', apply: as('column') } })
+
+  if ((isStacked(s.type) && values.includes(null)) || (s.type === 'donut' && d.series[0].values.includes(null)))
+    out.push({ id: 'missing', part: 'marks', serious: true, text: 'Some values are missing, so the total looks smaller than it is.' })
+
+  if (s.type === 'donut' && d.series.length > 1)
+    out.push({ id: 'first', part: 'marks', serious: true, text: `Only ${d.series[0].name} is shown. A donut has room for one column.`, fix: { label: 'Use share bars', apply: as('bar-share') } })
+
+  if (s.type === 'slope' && readTable(s.table).cats.length > 2)
+    out.push({ id: 'ends', part: 'marks', text: `Only ${d.cats[0]} and ${d.cats.at(-1)} are shown.`, fix: { label: 'Use lines', apply: as('line') } })
+
+  const noAnswer = isShare(s.type) ? d.series.find((x) => NO_ANSWER.test(x.name) && !s.series[x.name]?.color) : undefined
+  if (noAnswer)
+    out.push({ id: 'answer', part: 'series', text: `“${noAnswer.name}” is not a step on the scale. Grey sets it apart.`, fix: { label: 'Make it grey', apply: (c) => ({ ...c, series: { ...c.series, [noAnswer.name]: { ...c.series[noAnswer.name], color: c.style.muted } } }) } })
 
   if (s.type.startsWith('column') && d.cats.some((c) => c.length > 14) && d.cats.length > 5)
     out.push({ id: 'long', part: 'labels', text: 'These labels are long. They read better beside horizontal bars.', fix: { label: 'Use bars', apply: (c) => ({ ...c, type: c.type.replace('column', 'bar') as Spec['type'] }) } })
 
   if (s.type === 'donut' && d.cats.length > 6)
-    out.push({ id: 'slices', part: 'marks', text: `${d.cats.length} slices are hard to compare. Sorted bars show the ranking.`, fix: { label: 'Use sorted bars', apply: (c) => ({ ...c, type: 'bar', marks: { ...c.marks, sort: 'desc' } }) } })
+    out.push({ id: 'slices', part: 'marks', text: `${d.cats.length} slices are hard to compare. Sorted bars show the ranking.`, fix: { label: 'Use sorted bars', apply: as('bar', { sort: 'desc' }) } })
+  else if (isFlat(s.type) && d.cats.length * s.style.textSize * 1.3 > s.height - 100)
+    out.push({ id: 'rows', part: 'marks', text: `${d.cats.length} rows are more than fit, so some names are left out.`, fix: { label: 'Show the 15 largest', apply: (c) => ({ ...c, marks: { ...c.marks, sort: 'desc', limit: 15 } }) } })
+  else if (isBar(s.type) && s.marks.sort === 'none' && !ordered && d.series.length === 1 && d.cats.length > 4)
+    out.push({ id: 'order', part: 'marks', text: 'Sorted by size, the ranking is easier to see.', fix: { label: 'Largest first', apply: (c) => ({ ...c, marks: { ...c.marks, sort: 'desc' } }) } })
 
-  if (s.type === 'line' && d.series.length > 6 && !s.highlight.length)
-    out.push({ id: 'spaghetti', part: 'series', text: `${d.series.length} lines compete for attention.`, fix: { label: `Emphasize ${d.series[0].name}`, apply: (c) => ({ ...c, highlight: [d.series[0].name] }) } })
+  if ((s.type === 'line' || s.type.startsWith('area')) && !ordered && d.cats.length > 2)
+    out.push({ id: 'sequence', part: 'marks', text: 'Lines suggest one label leads to the next. Bars suit separate things.', fix: { label: 'Use bars', apply: as('bar') } })
 
-  if ((isStacked(s.type) || s.type === 'donut') && d.series.some((x) => x.values.some((v) => v !== null && v < 0)))
-    out.push({ id: 'negative', part: 'marks', text: 'Negative values do not add up in a parts-of-a-whole chart.', fix: { label: 'Use columns', apply: (c) => ({ ...c, type: 'column' }) } })
+  if ((s.type === 'line' || s.type === 'area') && d.series.length > 6 && !s.highlight.length && !s.panels)
+    out.push({ id: 'spaghetti', part: 'series', text: `${d.series.length} lines compete for attention.`, fix: d.series.length <= 12
+      ? { label: 'Give each its own panel', apply: (c) => ({ ...c, panels: true }) }
+      : { label: `Emphasize ${d.series[0].name}`, apply: (c) => ({ ...c, highlight: [d.series[0].name] }) } })
 
   if (contrast(s.style.text, s.style.background) < 4.5 || contrast(s.style.muted, s.style.background) < 4.5)
     out.push({ id: 'text', part: 'chart', text: 'Some text is hard to read on this background.' })
@@ -34,8 +70,8 @@ export function runChecks(s: Spec): Check[] {
   const faint = names.filter((n) => (!s.highlight.length || s.highlight.includes(n)) && !s.series[n]?.hidden && contrast(colorOf(s, d, n), s.style.background) < 1.8)
   if (faint.length) out.push({ id: 'faint', part: 'series', text: `${faint[0]} is hard to see on this background.` })
 
-  if (!s.title) out.push({ id: 'title', part: 'title', text: 'Add a title that says what the chart shows.' })
-  if (!s.source) out.push({ id: 'source', part: 'source', text: 'Add a source so readers can trust the numbers.' })
-  if (!s.alt) out.push({ id: 'alt', part: 'source', text: 'Add alt text for screen reader users.' })
+  if (!s.title) out.push({ id: 'title', part: 'title', text: 'Add a title that says what the chart shows.', go: { label: 'Write a title', setting: 'title.title' } })
+  if (!s.source) out.push({ id: 'source', part: 'source', text: 'Add a source so readers can trust the numbers.', go: { label: 'Add a source', setting: 'source.source' } })
+  if (!s.alt) out.push({ id: 'alt', part: 'source', text: 'Add alt text for screen reader users.', go: { label: 'Write alt text', setting: 'source.alt' } })
   return out
 }

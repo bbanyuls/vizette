@@ -1,12 +1,14 @@
+import { isTime, readTable } from './data'
 import { FONTS } from './themes'
-import { isBar, isLine, isShare, type Spec } from './types'
+import { canSplit, isBar, isLine, isShare, type Spec } from './types'
 
 export type Control =
   | { kind: 'switch' }
   | { kind: 'text' | 'area'; placeholder?: string }
-  | { kind: 'slider'; min: number; max: number; step?: number; unit?: string }
+  | { kind: 'slider'; min: number; max: number; step?: number; unit?: string; zero?: string }
   | { kind: 'segment' | 'select'; options: { value: string; label: string }[] }
   | { kind: 'color' }
+  | { kind: 'column' }
 
 /** One entry per setting. The inspector and the search palette are both built from this list. */
 export interface Setting {
@@ -38,7 +40,7 @@ export const SETTINGS: Setting[] = [
   { part: 'chart', label: 'Width', path: ['width'], control: slider(320, 1400, 'px', 10), words: 'size', group: 'Sheet' },
   { part: 'chart', label: 'Height', path: ['height'], control: slider(240, 1200, 'px', 10), words: 'size' },
   { part: 'chart', label: 'Padding', path: ['style', 'padding'], control: slider(0, 80, 'px'), words: 'margin spacing' },
-  { part: 'chart', label: 'Background', path: ['style', 'background'], control: { kind: 'color' }, group: 'Colors' },
+  { part: 'chart', label: 'Background', path: ['style', 'background'], control: { kind: 'color' }, group: 'Colors', words: 'color' },
   { part: 'chart', label: 'Text color', path: ['style', 'text'], control: { kind: 'color' } },
   { part: 'chart', label: 'Quiet text', path: ['style', 'muted'], control: { kind: 'color' }, words: 'axis color' },
   { part: 'chart', label: 'Gridlines', path: ['style', 'grid'], control: { kind: 'color' }, words: 'grid color' },
@@ -48,7 +50,11 @@ export const SETTINGS: Setting[] = [
   { part: 'title', label: 'Title weight', path: ['style', 'titleWeight'], control: { kind: 'segment', options: opts(['400', 'Regular'], ['600', 'Semibold'], ['700', 'Bold']) } },
   { part: 'description', label: 'Description', path: ['description'], control: { kind: 'area', placeholder: 'Units, dates, who was measured' }, words: 'subtitle' },
 
-  { part: 'marks', label: 'Order', path: ['marks', 'sort'], control: { kind: 'segment', options: opts(['none', 'As typed'], ['desc', 'Largest'], ['asc', 'Smallest']) }, when: (s) => !isLine(s.type) && s.type !== 'scatter', words: 'sort rank' },
+  { part: 'marks', label: 'Order', path: ['marks', 'sort'], control: { kind: 'segment', options: opts(['none', 'As typed'], ['desc', 'Largest'], ['asc', 'Smallest']) }, when: (s) => !isLine(s.type) && s.type !== 'scatter', words: 'sort rank descending ascending' },
+  { part: 'marks', label: 'Rows shown', path: ['marks', 'limit'], control: { kind: 'slider', min: 0, max: 50, zero: 'All' }, when: (s) => !isLine(s.type) && s.type !== 'scatter' && s.type !== 'donut', words: 'top limit first' },
+  { part: 'marks', label: 'One panel per series', path: ['panels'], control: { kind: 'switch' }, when: (s) => canSplit(s.type) && readTable(s.table).series.length > 1, words: 'small multiples split facet grid' },
+  { part: 'marks', label: 'Size by', path: ['marks', 'size'], control: { kind: 'column' }, when: (s) => s.type === 'scatter', words: 'bubble radius' },
+  { part: 'marks', label: 'Trend line', path: ['marks', 'trend'], control: { kind: 'switch' }, when: (s) => s.type === 'scatter', words: 'regression fit correlation' },
   { part: 'marks', label: 'Value labels', path: ['marks', 'numbers'], control: { kind: 'segment', options: tri }, when: (s) => s.type !== 'slope', words: 'numbers data labels' },
   { part: 'marks', label: 'Thickness', path: ['marks', 'thickness'], control: slider(10, 100, '%'), when: (s) => isBar(s.type), words: 'bar width gap' },
   { part: 'marks', label: 'Corner radius', path: ['marks', 'radius'], control: slider(0, 24, 'px'), when: (s) => isBar(s.type) || s.type === 'donut', words: 'rounded' },
@@ -68,13 +74,14 @@ export const SETTINGS: Setting[] = [
 
   { part: 'labels', label: 'Show labels', path: ['labels', 'show'], control: { kind: 'switch' }, when: (s) => s.type !== 'donut', words: 'categories' },
   { part: 'labels', label: 'Baseline', path: ['labels', 'line'], control: { kind: 'switch' }, when: (s) => isBar(s.type) || (linear(s) && s.type !== 'slope'), words: 'zero line' },
+  { part: 'labels', label: 'Dates', path: ['labels', 'spacing'], control: { kind: 'segment', options: opts(['auto', 'To scale'], ['even', 'Evenly spaced']) }, when: (s) => linear(s) && s.type !== 'slope' && isTime(readTable(s.table).cats), words: 'time scale spacing gaps' },
   { part: 'labels', label: 'Axis title', path: ['labels', 'title'], control: { kind: 'text', placeholder: 'None' }, when: (s) => s.type !== 'donut' },
 
   { part: 'format', label: 'Style', path: ['format', 'locale'], control: { kind: 'select', options: opts(['en-US', '1,234.5'], ['es-ES', '1.234,5'], ['fr-FR', '1 234,5'], ['de-CH', '1’234.5']) }, words: 'locale thousands separator comma' },
   { part: 'format', label: 'Decimals', path: ['format', 'decimals'], control: { kind: 'segment', options: opts('Auto', '0', '1', '2') }, words: 'decimal places round' },
   { part: 'format', label: 'Before', path: ['format', 'prefix'], control: { kind: 'text', placeholder: '€' }, words: 'prefix currency' },
   { part: 'format', label: 'After', path: ['format', 'suffix'], control: { kind: 'text', placeholder: '%' }, words: 'suffix unit percent' },
-  { part: 'format', label: 'Shorten', path: ['format', 'compact'], control: { kind: 'switch' }, words: 'compact 1.2K million' },
+  { part: 'format', label: 'Shorten large numbers', path: ['format', 'compact'], control: { kind: 'switch' }, words: 'compact 1.2K million' },
 
   { part: 'legend', label: 'Placement', path: ['legend'], control: { kind: 'segment', options: opts('Auto', 'Top', 'None') }, when: (s) => !isLine(s.type), words: 'key' },
   { part: 'legend', label: 'Placement', path: ['legend'], control: { kind: 'segment', options: opts('Auto', ['direct', 'On lines'], 'Top', 'None') }, when: linear, words: 'key direct labels' },

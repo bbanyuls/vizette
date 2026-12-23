@@ -5,6 +5,7 @@ import { Switch } from '@base-ui/react/switch'
 import { Check, ChevronDown } from 'lucide-react'
 import { useId, useState, type ReactNode } from 'react'
 import { HexColorInput, HexColorPicker } from 'react-colorful'
+import { readTable } from '../chart/data'
 import type { Control } from '../chart/settings'
 import { useChart } from '../store'
 
@@ -41,7 +42,7 @@ export function Segment({ label, value, onChange, options }: Props & { options: 
 
 function Pick({ label, value, onChange, options }: Props & { options: { value: string; label: string }[] }) {
   return (
-    <Select.Root items={options} value={value} onValueChange={(v) => v && onChange(v)}>
+    <Select.Root items={options} value={value} onValueChange={(v) => v !== null && onChange(v)}>
       <Select.Trigger className="field select" aria-label={label}><Select.Value /><ChevronDown /></Select.Trigger>
       <Select.Portal>
         <Select.Positioner sideOffset={4} className="layer" alignItemWithTrigger={false}>
@@ -56,7 +57,7 @@ function Pick({ label, value, onChange, options }: Props & { options: { value: s
   )
 }
 
-function Range({ label, value, onChange, min, max, step = 1, unit = '' }: Props & { min: number; max: number; step?: number; unit?: string }) {
+function Range({ label, value, onChange, min, max, step = 1, unit = '', zero }: Props & { min: number; max: number; step?: number; unit?: string; zero?: string }) {
   const [draft, setDraft] = useState<string | null>(null)
   const done = () => {
     const n = parseFloat(draft ?? '')
@@ -71,20 +72,27 @@ function Range({ label, value, onChange, min, max, step = 1, unit = '' }: Props 
         </Slider.Control>
       </Slider.Root>
       <span className="range-num">
-        <input aria-label={`${label} value`} title={unit} value={draft ?? value} inputMode="decimal" onChange={(e) => setDraft(e.target.value)} onBlur={done} onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()} />
+        <input aria-label={`${label} value`} title={unit} value={draft ?? (value === 0 && zero ? zero : value)} onFocus={(e) => e.target.select()} inputMode="decimal" onChange={(e) => setDraft(e.target.value)} onBlur={done} onKeyDown={(e) => { if (e.key === 'Enter') done(); if (e.key === 'Escape') setDraft(null) }} />
       </span>
     </div>
   )
 }
 
-export function Field({ control, ...p }: Props & { control: Control }) {
+/** Columns of numbers beyond the two that place the dots. */
+function ColumnPick(p: Props) {
+  const { series } = readTable(useChart().table)
+  return <Pick {...p} options={[{ value: '', label: 'Same size' }, ...series.map((x) => ({ value: x.name, label: x.name }))]} />
+}
+
+export function Field({ control, error, ...p }: Props & { control: Control; error?: string }) {
   switch (control.kind) {
     case 'switch': return <Switch.Root className="switch" checked={p.value} onCheckedChange={p.onChange} aria-label={p.label}><Switch.Thumb className="switch-thumb" /></Switch.Root>
-    case 'text': return <input className="field" aria-label={p.label} value={p.value} placeholder={control.placeholder} onChange={(e) => p.onChange(e.target.value)} />
+    case 'text': return <input className="field" aria-invalid={!!error || undefined} aria-label={p.label} value={p.value} placeholder={control.placeholder} onChange={(e) => p.onChange(e.target.value)} />
     case 'area': return <textarea className="field" rows={3} aria-label={p.label} value={p.value} placeholder={control.placeholder} onChange={(e) => p.onChange(e.target.value)} />
     case 'slider': return <Range {...p} {...control} />
     case 'segment': return <Segment {...p} options={control.options} />
     case 'select': return <Pick {...p} options={control.options} />
+    case 'column': return <ColumnPick {...p} />
     case 'color': return <ColorButton {...p} className="color"><i /><span>{String(p.value).slice(1)}</span></ColorButton>
   }
 }

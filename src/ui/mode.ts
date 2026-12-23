@@ -2,7 +2,8 @@ import { create } from 'zustand'
 
 type Mode = 'dark' | 'light'
 const KEY = 'datahandle.mode'
-const read = (): Mode => { try { return localStorage.getItem(KEY) === 'light' ? 'light' : 'dark' } catch { return 'dark' } }
+const system = (): Mode => (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark')
+const read = (): Mode => { try { const own = localStorage.getItem(KEY); return own === 'light' || own === 'dark' ? own : system() } catch { return system() } }
 const apply = (mode: Mode) => { document.documentElement.dataset.mode = mode }
 
 export const useMode = create<{ mode: Mode }>(() => ({ mode: read() }))

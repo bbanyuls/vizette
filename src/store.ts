@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import { decimalMark, suggestTypes } from './chart/data'
+import { decimalMark, readUnit, suggestTypes } from './chart/data'
 import { setAt, type Part } from './chart/settings'
 import { newSpec, readSpec } from './chart/themes'
 import type { ChartType, Spec, Style } from './chart/types'
@@ -22,6 +22,8 @@ interface State extends Snapshot {
   flash: string | null
   copiedStyle: Style | null
   saveFailed: boolean
+  /** How the sheet is shown while checking its colours. Never saved or exported. */
+  sight: 'normal' | 'blind' | 'grey'
 }
 
 function stored(key: string): Snapshot | null {
@@ -42,7 +44,7 @@ function load(): Snapshot {
 }
 
 export const useStore = create<State>(() => ({
-  ...load(), past: [], future: [], part: null, picked: null, flash: null, copiedStyle: null, saveFailed: false,
+  ...load(), past: [], future: [], part: null, picked: null, flash: null, copiedStyle: null, saveFailed: false, sight: 'normal',
 }))
 const { getState: get, setState: set } = useStore
 
@@ -72,6 +74,10 @@ function travel(from: 'past' | 'future', to: 'past' | 'future') {
   lastKey = ''
   set({ ...target, [from]: s[from].slice(0, -1), [to]: [...s[to], snap()], picked: null } as Partial<State>)
 }
+/** The state before an edit in progress, so Escape can bring it back without leaving an undo step. */
+export const mark = (): Partial<State> => { lastKey = ''; const { charts, current, past, future } = get(); return { charts, current, past, future } }
+export const rewind = (to: Partial<State>) => { lastKey = ''; set(to) }
+
 export const undo = () => travel('past', 'future')
 export const redo = () => travel('future', 'past')
 
@@ -84,6 +90,7 @@ export function add(spec: Spec) {
 export function draft(table: string[][], type: ChartType = suggestTypes(table)[0]): Spec {
   const spec = newSpec({ table, type })
   if (type === 'bar') spec.marks.sort = 'desc'
+  Object.assign(spec.format, readUnit(table))
   // Show numbers the way the pasted data writes them.
   if (decimalMark(table.slice(1).flatMap((r) => r.slice(1))) === ',') spec.format.locale = 'es-ES'
   return spec

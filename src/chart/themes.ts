@@ -1,3 +1,4 @@
+import { readTable } from './data'
 import { TYPES, type Spec, type Style } from './types'
 
 export const FONTS = [
@@ -22,10 +23,10 @@ export function newSpec(patch: Partial<Spec> = {}): Spec {
     table: [['', 'Value'], ['', '']], width: 720, height: 460,
     style: structuredClone(THEMES[0].style), series: {}, highlight: [],
     values: { axis: 'auto', grid: true, title: '', min: '', max: '', ticks: 5 },
-    labels: { show: true, title: '', line: true },
+    labels: { show: true, title: '', line: true, spacing: 'auto' },
     format: { locale: 'en-US', decimals: 'auto', prefix: '', suffix: '', compact: false },
-    marks: { thickness: 68, radius: 3, sort: 'none', numbers: 'auto', line: 2.5, curve: 'straight', points: false, fill: 14, hole: 58, dot: 6 },
-    legend: 'auto', notes: [], lines: [], ...patch,
+    marks: { thickness: 68, radius: 3, sort: 'none', numbers: 'auto', line: 2.5, curve: 'straight', points: false, fill: 14, hole: 58, dot: 6, limit: 0, size: '', trend: false },
+    legend: 'auto', panels: false, notes: [], lines: [], ...patch,
   }
 }
 
@@ -33,7 +34,7 @@ const HEX = /^#[0-9a-f]{6}$/i
 const CHOICES: Record<string, unknown[]> = {
   type: TYPES.map((t) => t.id), font: FONTS.map((f) => f.value), locale: ['en-US', 'es-ES', 'fr-FR', 'de-CH'],
   curve: ['straight', 'smooth', 'step'], sort: ['none', 'desc', 'asc'], numbers: ['auto', 'on', 'off'], axis: ['auto', 'on', 'off'],
-  legend: ['auto', 'direct', 'top', 'none'], decimals: ['auto', '0', '1', '2'],
+  legend: ['auto', 'direct', 'top', 'none'], spacing: ['auto', 'even'], decimals: ['auto', '0', '1', '2'],
 }
 const isObj = (v: unknown): v is Record<string, any> => typeof v === 'object' && v !== null && !Array.isArray(v)
 
@@ -58,6 +59,8 @@ export function readSpec(raw: unknown): Spec | null {
   const wide = Math.max(...raw.table.map((r: unknown[]) => r.length))
   if (!wide) return null
   const spec = fit(newSpec(), raw)
+  // Scatters used to take the third column as size without saying so.
+  if (spec.type === 'scatter' && raw.marks?.size === undefined) spec.marks.size = readTable(raw.table.map((r: unknown[]) => r.map(String))).series[2]?.name ?? ''
   const palette = Array.isArray(raw.style?.palette) ? raw.style.palette.filter((c: unknown) => typeof c === 'string' && HEX.test(c)) : []
   return {
     ...spec,
