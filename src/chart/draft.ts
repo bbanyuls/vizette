@@ -1,16 +1,19 @@
 import { decimalMark, inOrder, interval, MAX_ROWS, outlier, unitsOf, readTable, readUnit, suggestTypes, wordColumns } from './data'
-import { wordsOnMap } from './maps'
+import { mapOfWords } from './maps'
 import { baseFrom } from './places'
 import { newSpec } from './themes'
 import { totalColumn } from './render'
 import { isFlat, isLine, isMap, isStacked, SIZE, type ChartType, type Spec } from './types'
 
 /** A new chart ready to look at, before it is added to the list. */
-export function draft(table: string[][], type: ChartType = wordsOnMap(table) ? 'region-map' : suggestTypes(table)[0], mark: Spec['mark'] = 'auto', rows = 0): Spec {
+export function draft(table: string[][], type: ChartType = mapOfWords(table) ?? suggestTypes(table)[0], mark: Spec['mark'] = 'auto', rows = 0): Spec {
   const spec = newSpec({ table, type, mark, cut: Math.max(0, rows - MAX_ROWS) })
   if ((type === 'bar' || type === 'bar-lollipop') && !inOrder(readTable(table).cats)) spec.marks.sort = 'desc'
   spec.map.base = baseFrom(table[0][0])
-  if (isMap(type) && !readTable(table, mark).series.length) spec.marks.tint = wordColumns(spec)[0]?.name ?? ''
+  // A column that says something else about every place does not sort them.
+  if (type === 'locator-map') spec.marks.tint = wordColumns(spec).find((x) => x.distinct.length <= 8 && x.distinct.length < x.values.length)?.name ?? ''
+  else if (type !== 'route-map' && isMap(type) && !readTable(table, mark).series.length) spec.marks.tint = wordColumns(spec)[0]?.name ?? ''
+  if (type === 'locator-map') spec.map.globe = 'right'
   // A column of totals on top of its own parts would count everything twice.
   const total = isStacked(type) ? totalColumn(readTable(table, mark)) : null
   if (total) spec.series = { [total]: { hidden: true } }

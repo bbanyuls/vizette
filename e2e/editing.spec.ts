@@ -233,7 +233,7 @@ test('every chart type can be chosen and exported', async ({ editor, page }) => 
   await editor.newChart('Year\tNorth\tSouth\tEast\n2021\t5\t3\t8\n2022\t6\t4\t7\n2023\t9\t2\t6')
   await editor.tool('Type')
   const types = page.locator('.types button')
-  const typesCount = 26
+  const typesCount = 28
   await expect(types).toHaveCount(typesCount)
   for (let i = 0; i < typesCount; i++) {
     await types.nth(i).click()

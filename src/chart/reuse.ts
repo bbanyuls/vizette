@@ -12,7 +12,7 @@ export function renamed(s: Spec, old: string, name: string): Spec {
   const to = (x: string) => (x === old ? name : x), { [old]: own, ...rest } = s.series
   return {
     ...s, series: own ? { ...rest, [name]: own } : s.series, highlight: s.highlight.map(to),
-    marks: { ...s.marks, size: to(s.marks.size), tint: to(s.marks.tint), group: to(s.marks.group), forecast: to(s.marks.forecast) }, map: { ...s.map, value: to(s.map.value) },
+    marks: { ...s.marks, size: to(s.marks.size), tint: to(s.marks.tint), group: to(s.marks.group), forecast: to(s.marks.forecast) }, map: { ...s.map, value: to(s.map.value), to: to(s.map.to) },
     overlays: s.overlays.map((x) => ({ ...x, column: to(x.column), to: to(x.to) })), fills: s.fills.map((x) => ({ ...x, from: to(x.from), to: to(x.to) })),
     bands: s.bands.map((x) => ({ ...x, from: to(x.from), to: to(x.to) })), points: s.points.map((x) => ({ ...x, row: to(x.row), col: to(x.col) })),
     tip: { ...s.tip, with: s.tip.with.map(to), text: s.tip.text.replaceAll(`{${old}}`, `{${name}}`) },
@@ -24,7 +24,7 @@ export function renamed(s: Spec, old: string, name: string): Spec {
 /** Every row, column and word a design has something to say about. */
 function mentioned(s: Spec): string[] {
   return [...new Set([
-    ...Object.keys(s.series), ...s.highlight, s.marks.size, s.marks.tint, s.marks.group, s.marks.forecast, s.map.value, ...s.tip.with,
+    ...Object.keys(s.series), ...s.highlight, s.marks.size, s.marks.tint, s.marks.group, s.marks.forecast, s.map.value, s.map.to, ...s.tip.with,
     ...s.overlays.flatMap((x) => [x.column, x.to]), ...s.fills.flatMap((x) => [x.from, x.to]), ...s.bands.flatMap((x) => (x.to ? [x.from, x.to] : [])),
     ...s.points.flatMap((x) => [x.row, x.col]), ...s.notes.flatMap((n) => (n.on ? [n.on.row, n.on.col] : [])),
   ])].filter(Boolean)

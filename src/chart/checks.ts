@@ -1,6 +1,6 @@
 import { isUsed } from './words'
-import { baseOf } from './maps'
-import { labelOf, mapState, matchPlaces, positions } from './places'
+import { siteOf, siteState, toColumn } from './maps'
+import { labelOf, positions } from './places'
 import { contrast } from './color'
 import { spread } from './long'
 import { mixedUnit, bare, dataOf, dayOrder, outlier, plainDates, skipped, unitsOf, wordColumns, inOrder, interval, isRate, isTime, daysOf, unclear, unlike, unread } from './data'
@@ -36,14 +36,14 @@ export function runChecks(s: Spec): Check[] {
     const mixed = mixedUnit(s.table, column.col)
     if (mixed) out.push({ id: 'mixed-unit', part: 'format', serious: true, text: `${column.name} mixes ${mixed}. Convert the values to one unit before comparing them.` })
   }
-  if (isMap(s.type) && mapState(baseOf(s, dataOf(s))) === 'here') {
-    const spots = s.type === 'symbol-map' && positions(dataOf(s).series)
-    const { missing } = matchPlaces(d.cats, s.map.base), label = labelOf(baseOf(s, dataOf(s)))
+  if (isMap(s.type) && siteState(s, dataOf(s)) === 'here') {
+    const spots = s.type !== 'region-map' && s.type !== 'route-map' && positions(dataOf(s).series)
+    const { missing, base, spots: placed } = siteOf(s, dataOf(s)), label = labelOf(base), none = s.type === 'route-map' ? !placed?.length : missing.length === d.cats.length
     if (spots) {
       const bad = d.cats.filter((_, i) => { const lat = spots.lat.values[i], lon = spots.lon.values[i]; return lat === null || lon === null || Math.abs(lat) > 90 || Math.abs(lon) > 180 })
       if (bad.length) out.push({ id: 'locations', part: 'marks', serious: true, text: `${bad[0]}${bad.length > 1 ? ` and ${bad.length - 1} more have` : ' has'} no usable latitude and longitude.` })
-    } else if (missing.length === d.cats.length) out.push({ id: 'locations', part: 'marks', serious: true, text: 'No row names a place on this map. Use countries, regions of a country, Spanish municipalities, or columns named Latitude and Longitude.', fix: { label: 'Use bars', apply: as('bar') } })
-    else if (missing.length) out.push({ id: 'locations', part: 'marks', serious: true, text: `${missing.slice(0, 3).join(', ')}${missing.length > 3 ? ` and ${missing.length - 3} more are` : missing.length > 1 ? ' are' : ' is'} unknown or repeated on the map of ${label}.` })
+    } else if (none) out.push({ id: 'locations', part: 'marks', serious: true, text: 'No row names a place on this map. Use countries, regions of a country, cities, Spanish municipalities, or columns named Latitude and Longitude.', fix: { label: 'Use bars', apply: as('bar') } })
+    else if (missing.length) out.push({ id: 'locations', part: 'marks', serious: true, text: `${missing.slice(0, 3).join(', ')}${missing.length > 3 ? ` and ${missing.length - 3} more are` : missing.length > 1 ? ' are' : ' is'} ${placed ? 'not a place we know. Write the country after the name, as in “Valencia, Spain”, or add columns named Latitude and Longitude.' : `unknown or repeated on the map of ${label}.`}` })
     if (s.type === 'symbol-map' && d.series[0].values.some(v => v !== null && v < 0))
       out.push({ id: 'negative-area', part: 'marks', serious: true, text: 'Negative values have no circle area. Use a region map to include them.', fix: { label: 'Use region map', apply: as('region-map') } })
   }
@@ -167,7 +167,7 @@ export function runChecks(s: Spec): Check[] {
     out.push({ id: 'first', part: 'marks', serious: true, text: `Only ${d.series[0].name} is shown, with a row for each ${s.marks.group}.`, fix: { label: 'Show every column', apply: as('strip', { group: '' }) } })
 
   // A column of words with a few kinds says something the chart does not show yet.
-  const kinds = wordColumns(s).find((x) => x.distinct.length > 1 && x.distinct.length <= 8 && x.distinct.length <= d.cats.length / 2)
+  const kinds = wordColumns(s).find((x) => !(s.type === 'route-map' && x.name === toColumn(s)?.name) && x.distinct.length > 1 && x.distinct.length <= 8 && x.distinct.length <= d.cats.length / 2)
   if (kinds && !s.marks.group && !s.marks.tint && (s.type === 'scatter' || isMap(s.type) || (s.type === 'strip' && total === 1) || (isFlat(s.type) && !s.panels)))
     out.push({ id: 'kinds', part: 'marks', text: `${kinds.name} sorts the rows into ${kinds.distinct.length} kinds, which the chart does not show.`, fix: s.type === 'scatter' || isMap(s.type) ? { label: `Color by ${kinds.name}`, apply: as(s.type, { tint: kinds.name }) } : { label: `Group by ${kinds.name}`, apply: (c) => ({ ...c, marks: { ...c.marks, group: kinds.name } }) } })
 

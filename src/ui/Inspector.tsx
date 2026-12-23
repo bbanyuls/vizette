@@ -2,13 +2,13 @@ import { ArrowLeft, Check, ChevronRight, ClipboardPaste, Copy, Eye, EyeOff, High
 import { Fragment, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { runChecks } from '../chart/checks'
 import { findings } from '../chart/findings'
-import { baseOf } from '../chart/maps'
-import { labelOf, mapState, matchPlaces, positions } from '../chart/places'
+import { baseOf, markerOf, siteOf, siteState } from '../chart/maps'
+import { labelOf, positions } from '../chart/places'
 import { canPlace, dataOf, isTime, sayCats } from '../chart/data'
 import { plotData, axisEnds, colorOf, drawn, entities, formatter, reach, settled, sideways, spotKey, spotOf, spotsOf, tinted, tintOf, typedNumber } from '../chart/render'
-import { activeSettings, getAt, PARTS, partName, settingId, type Part } from '../chart/settings'
+import { activeSettings, getAt, MARKER, PARTS, partName, settingId, type Part } from '../chart/settings'
 import { FONTS, fitSize, newNote, scaled, sheetScale, themeOf } from '../chart/themes'
-import { WINDOWS, hasPoints, isMap, canSplit, hasBands, hasFills, hasLines, hasOverlays, isLine, KINDS, TYPES, type ChartType, type Fill, type Note, type Overlay, type Spec } from '../chart/types'
+import { WINDOWS, hasPoints, isMap, canSplit, hasBands, hasFills, hasLines, hasOverlays, isLine, KINDS, MARKERS, TYPES, type ChartType, type Fill, type Note, type Overlay, type Spec } from '../chart/types'
 import { edit, isTool, jump, openPart, pick, put, styleAll, useChart, useStore, type Tool } from '../store'
 import { removeBand, removeLine, removeNote, toggleEmphasis } from './Canvas'
 import { Thumb, useMaps } from './Chart'
@@ -163,10 +163,10 @@ function Types({ spec }: { spec: Spec }) {
 
 function MapSummary({ spec }: { spec: Spec }) {
   const d = dataOf(spec)
-  if (spec.type === 'symbol-map' && positions(d.series)) return <p className="hint" role="status">Placed by latitude and longitude</p>
-  if (mapState(baseOf(spec, d)) !== 'here') return null
-  const { rows, missing } = matchPlaces(d.cats, spec.map.base)
-  return <p className="hint" role="status">{rows.size} of {d.cats.length} rows found on the map{missing.length > 0 && `. Not found: ${missing.slice(0, 5).join(', ')}${missing.length > 5 ? ` and ${missing.length - 5} more` : ''}`}</p>
+  if (spec.type !== 'region-map' && spec.type !== 'route-map' && positions(d.series)) return <p className="hint" role="status">Placed by latitude and longitude</p>
+  if (siteState(spec, d) !== 'here') return null
+  const { missing, spots, links } = siteOf(spec, d), all = links.length ? (spots?.length ?? 0) + missing.length : d.cats.length
+  return <p className="hint" role="status">{all - missing.length} of {all} {links.length ? 'places' : 'rows'} found on the map{missing.length > 0 && `. Not found: ${missing.slice(0, 5).join(', ')}${missing.length > 5 ? ` and ${missing.length - 5} more` : ''}`}</p>
 }
 
 function Detail({ spec, part, flash }: { spec: Spec; part: Part; flash: string | null }) {
@@ -304,6 +304,7 @@ function Series({ spec }: { spec: Spec }) {
       {!(spec.type === 'table' && as === 'number') && <div className="setting"><span>Color</span><Field label={`Color for ${one}`} control={{ kind: 'color' }} value={color(one)} onChange={(c) => put(['series', one, 'color'], c)} /></div>}
       {quiet(one) && <p className="hint">Drawn grey while {bright.length > 1 ? `${bright.length} others are` : `${bright[0]} is`} emphasized</p>}
       <div className="setting"><span>Emphasize</span><Field label={`Emphasize ${one}`} control={{ kind: 'switch' }} value={spec.highlight.includes(one)} onChange={() => toggleEmphasis(one)} /></div>
+      {spec.type === 'locator-map' && <div className="setting"><span>Marker</span><Pick label={`Marker for ${one}`} value={markerOf(spec, one, tint?.of.get(one))} options={MARKERS.map((m) => ({ value: m, label: MARKER[m] }))} onChange={(v) => put(['series', one, 'marker'], v)} /></div>}
       {spec.type === 'table' && <Segment label={`Show ${one} as`} value={as} options={[{ value: 'number', label: 'Numbers' }, { value: 'bar', label: 'Bars' }, { value: 'shade', label: 'Shades' }]} onChange={(v) => put(['series', one, 'show'], v)} />}
       {spec.type === 'line' && <>
         <Segment label={`Draw ${one} as`} value={own.columns ? 'columns' : 'line'} options={[{ value: 'line', label: 'Line' }, { value: 'columns', label: 'Columns' }]} onChange={(v) => put(['series', one, 'columns'], v === 'columns')} />
@@ -321,7 +322,7 @@ function Series({ spec }: { spec: Spec }) {
     {tint && <>
       <h3>{tint.name}<em>{tint.words.length}</em></h3>
       <ul className="series">
-        {tint.words.slice(0, 40).map((word) => <li key={word}><div><ColorButton label={`Color for ${word}`} value={tintOf(spec, tint.words, word)} onChange={(c) => put(['series', word, 'color'], c)} /><span className="name">{word}</span></div></li>)}
+        {tint.words.slice(0, 40).map((word) => <li key={word}><div><ColorButton label={`Color for ${word}`} value={tintOf(spec, tint.words, word)} onChange={(c) => put(['series', word, 'color'], c)} /><span className="name">{word}</span>{spec.type === 'locator-map' && <Pick label={`Marker for ${word}`} value={markerOf(spec, '', word)} options={MARKERS.map((m) => ({ value: m, label: MARKER[m] }))} onChange={(v) => put(['series', word, 'marker'], v)} />}</div></li>)}
       </ul>
     </>}
     <h3>{byRow ? 'All items' : 'All series'}<em>{names.length}</em></h3>

@@ -3,7 +3,7 @@ import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
 import { fetchCSV, refresh, sourceURL } from '../chart/feed'
 import { dataOf, readPaste, readTable } from '../chart/data'
 import { makeSet, MOST, refit, splitsOf } from '../chart/reuse'
-import { wordsOnMap } from '../chart/maps'
+import { mapOfWords } from '../chart/maps'
 import type { Spec } from '../chart/types'
 import { isTable, readFile, typed, type Incoming } from '../import'
 import { addAll, edit, useChart } from '../store'
@@ -40,7 +40,7 @@ export function ReplaceData({ onClose }: { onClose: () => void }) {
   }
   const manual = useMemo(() => {
     const { table, full } = readPaste(settled.text)
-    return isTable(table) && (readTable(table, settled.mark).series.length || wordsOnMap(table)) ? refit(spec, full, settled.mark) : null
+    return isTable(table) && (readTable(table, settled.mark).series.length || mapOfWords(table)) ? refit(spec, full, settled.mark) : null
   }, [settled, spec])
   const made = linked ? preview : data === settled ? manual : null
   const size = (s: Spec) => `${count(s.table.length - 1, 'row')}, ${count(s.table[0].length - 1, 'column')}`
