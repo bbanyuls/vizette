@@ -200,6 +200,16 @@ test('footnotes under a table are no rows and make no columns', () => {
   expect(table).toHaveLength(3)
   expect(table[0]).toHaveLength(4)
 })
+test('numbered footnotes are left out one by one, and rows that begin with a number stay', () => {
+  const p = readPaste('Region\t2023\t2024\nNorth\t120\t130\nSouth\t80\t85\n¹ Includes evening visits\n2 Counted by hand\n** Not final\nNotes: rounded')
+  expect(p.table).toHaveLength(3)
+  expect(p.left).toEqual(['¹ Includes evening visits', '2 Counted by hand', '** Not final', 'Notes: rounded'])
+  expect(readPaste('Film\tSeen\n12 Angry Men\t40\n10 Things I Hate\t30').table).toHaveLength(3)
+})
+test('a line for all regions is left out when it is their sum', () => {
+  expect(facing(parseText('Region,Visits\nNorth,120\nSouth,80\nAll regions,200'))).toMatchObject({ left: 'All regions' })
+  expect(facing(parseText('Region,Visits\nNorth,120\nSouth,80\nAll regions,90')).left).toBeUndefined()
+})
 test('answers of single people are counted', () => {
   const rows = ['Bus', 'Car', 'Bus', 'Bike', 'Bus', 'Car'].map((a, i) => `2024-05-0${i + 1} 10:00,${a},${20 + i}`).join('\n'), table = parseText('Timestamp,Which transport do you use most?,Age\n' + rows)
   expect(facing(table)).toMatchObject({ table: [['Which transport do you use most?', 'Answers'], ['Bus', '3'], ['Car', '2'], ['Bike', '1']], choice: { options: ['Which transport do you use most?', 'Age'] } })
@@ -462,4 +472,30 @@ describe('totals, units and years as people write them', () => {
     expect(readTable(p.table).cats).toEqual(['Yes', 'No']); expect(p.left.join()).toContain('Base: all adults')
     expect(skipped({ table: [['Area', 'A', 'B'], ['x', '1', 'c'], ['y', '2', 'c'], ['z', '3', '4']], mark: 'auto' })?.name).toBe('B')
   })
+  test('rows that are only counted take their names from the next column', () => {
+    const p = readPaste('Sales by region\n\tRegion\tSales\n1\tNorth\t"$1,200"\n2\tSouth\t$680\n\tTotal\t"$1,880"'), d = draft(p.table)
+    expect(p.table[0]).toEqual(['Region', 'Sales'])
+    expect(dataOf(d).cats.slice(0, 2)).toEqual(['North', 'South'])
+    // Places in a ranking have a name for their column, so they are kept.
+    expect(readPaste('Rank\tTeam\tPoints\n1\tReds\t30\n2\tBlues\t24').table[0]).toHaveLength(3)
+    expect(readPaste('#\tMen\tWomen\n1\t30\t12\n2\t24\t18').table[0]).toHaveLength(3)
+  })
+})
+
+test('a loss without its currency does not split a table of money into panels with scales of their own', () => {
+  const t = parseText('Region\tQ1\tQ2\tQ3\nNorth\t$1,200.50\t$1,310\tn/a\nEurope\t$900\t(120)\t$950\nAsia\t–\t$450\t$470')
+  expect(readUnit(t)).toMatchObject({ prefix: '$' })
+  expect(mixedUnit(t, 2)).toBeNull()
+  expect(draft(t).free).toBeFalsy()
+})
+
+test('a total beside its parts is left out of the bars and of what is said about them', () => {
+  const s = draft(parseText('Region\tQ1\tQ2\tQ3\tQ4\tTotal\nEMEA\t12\t13\t14\t15\t54\nAPAC\t8\t10\t10\t11\t39\nAmericas\t22\t21\t23\t25\t91'), 'bar')
+  expect(s.series.Total).toEqual({ hidden: true })
+  expect(findings(s).map((f) => f.text).join()).not.toMatch(/Total|91/)
+})
+
+test('a number with a note in brackets is still a number, and one that cannot be read does not hide the total', () => {
+  expect(['13 (est.)', '13 (estimate)', '13 (Provisional)', '1,204 (forecast)', '13 est.'].map((c) => toNumber(c, '.'))).toEqual([13, 13, 13, 1204, 13])
+  expect(draft(parseText('Region\tQ1\tQ2\tTotal\nEMEA\t12\t13\t25\nAPAC\t8\tten\t18\nAfrica\t5\t6\t11'), 'bar').series.Total).toEqual({ hidden: true })
 })

@@ -104,15 +104,16 @@ export function heatmap(k: Kit) {
   const nums = cols.map((c) => (apart ? k.numOf(real(c.v)) : k.num)), widest = Math.max(0, ...cols.flatMap((c, i) => real(c.v).map((v) => k.w(nums[i](v), fs, 500))))
   const written = !thumb && mk.numbers !== 'off' && widest < cw - 8 && ch > fs * 1.3
   cols.forEach((c, i) => {
-    const own = apart ? range(real(c.v)) : whole, quiet = s.highlight.length > 0 && !s.highlight.includes(c.name)
+    const own = apart ? range(real(c.v)) : whole
     k.put(k.part('series:' + c.name, c.v.map((v, r) => {
       const x = L + lab + cw * i, y = T + ch * r
       if (v === null) return rect(x + 1, y + 1, cw - gap - 1, ch - vgap - 1, 'none', ` stroke="${esc(st.grid)}" stroke-dasharray="2 3"`)
       if (!thumb) k.spot(cats[r], x + (cw - gap) / 2, y + ch / 2, c.name)
-      const base = shade(v, own), fill = quiet ? mix(base, st.background, 0.7) : base
+      const fill = shade(v, own)
       return rect(x, y, cw - gap, ch - vgap, fill, `${gap ? ` rx="${Math.min(mk.radius, 6)}"` : ''}${k.tip(`${cats[r]}\n${c.name}: ${nums[i](v)}`)}`)
         + (written ? k.text(x + (cw - gap) / 2, y + (ch - vgap) / 2 + fs * 0.35, nums[i](v), { anchor: 'middle', weight: 500, fill: onColor(fill) }) : '')
-    }).join('')))
+    // The shade is the value, so a column that is emphasized gets a frame and the others keep theirs.
+    }).join('') + (!thumb && s.highlight.includes(c.name) ? rect(L + lab + cw * i - 1, T - 1, cw - gap + 2, B - T - vgap + 2, 'none', ` rx="${Math.min(mk.radius, 6) + 1}" stroke="${esc(st.text)}" stroke-width="2"`) : '')))
   })
 }
 

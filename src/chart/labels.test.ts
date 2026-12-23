@@ -97,3 +97,10 @@ describe('areas that fade out', () => {
     expect([...area('y,v\n2020,-5\n2021,5').matchAll(/offset="([\d.]+)"[^>]*stop-opacity="([\d.]+)"/g)].map((m) => [+m[1], +m[2] > 0])).toEqual([[0, true], [0.5, false], [1, true]])
   })
 })
+
+test('emphasis in a heatmap leaves every shade as it is, because the shade is the value', () => {
+  const s = newSpec({ type: 'heatmap', table: parseText('Year,A,B\n2024,1,5\n2025,3,9') })
+  const shades = (highlight: string[]) => [...render({ ...s, highlight }).matchAll(/<rect[^>]* fill="(#[0-9a-f]+)"/gi)].map((m) => m[1])
+  expect(shades(['A'])).toEqual(shades([]))
+  expect(render({ ...s, highlight: ['A'] })).not.toBe(render(s))
+})

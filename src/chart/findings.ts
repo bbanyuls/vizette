@@ -126,7 +126,8 @@ export function findings(s: Spec): Finding[] {
     const [a, b] = d.series, gaps = d.cats.map((_, k) => (a.values[k] === null || b.values[k] === null ? null : b.values[k]! - a.values[k]!)), wide = top(gaps.map((g) => (g === null ? null : Math.abs(g)))), full = gaps.filter((g) => g !== null), widest = Math.abs(gaps[wide] ?? 0)
     if (full.length > 1) {
       const up = full.filter((g) => g > 0).length, down = full.filter((g) => g < 0).length, n = full.length
-      if (full.filter((g) => Math.abs(g) > widest * (1 - 1e-9)).length === 1) out.push({ id: 'gap', text: `The gap between ${called(a)} and ${called(b)} is widest ${when(wide)}: ${format(a)(a.values[wide]!)} against ${format(b)(b.values[wide]!)}`, at: { row: d.cats[wide], col: b.name }, note: 'The widest gap' })
+      // The widest of gaps that can hardly be seen says nothing.
+      if (widest > Math.max(Math.abs(a.values[wide]!), Math.abs(b.values[wide]!)) * 0.04 && full.filter((g) => Math.abs(g) > widest * (1 - 1e-9)).length === 1) out.push({ id: 'gap', text: `The gap between ${called(a)} and ${called(b)} is widest ${when(wide)}: ${format(a)(a.values[wide]!)} against ${format(b)(b.values[wide]!)}`, at: { row: d.cats[wide], col: b.name }, note: 'The widest gap' })
       if (n > 2 && (up >= n - 1 || down >= n - 1)) { const [hi, lo, most] = up > down ? [b, a, up] : [a, b, down]; out.push({ id: 'all', text: `${called(hi)} is higher than ${called(lo)} in ${most === n ? 'every row' : 'all rows but one'}` }) }
     }
     return out

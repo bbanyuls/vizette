@@ -2,7 +2,7 @@ import { Editor, expect, test } from './fixtures'
 
 test('two open tabs keep each other\'s work, also through undo', async ({ editor, page, context }) => {
   const second = await context.newPage()
-  await second.goto('/')
+  await second.goto('/app/')
   const other = new Editor(second)
   await other.newChart('Place\tValue\nMadrid\t5\nParis\t3')
   await other.expectChart({ type: 'bar', table: [['Place', 'Value'], ['Madrid', '5'], ['Paris', '3']] })
@@ -21,7 +21,7 @@ test('a tab that was left alone does not write over another', async ({ editor, p
   await editor.newChart('Place\tValue\nMadrid\t5\nParis\t3')
   await editor.expectChart({ type: 'bar', highlight: [] })
   const second = await context.newPage()
-  await second.goto('/')
+  await second.goto('/app/')
   await expect(new Editor(second).charts).toHaveCount(10)
   await page.locator('.strip .more').first().click({ force: true })
   await page.getByRole('menuitem', { name: 'Delete' }).click()
@@ -37,7 +37,7 @@ test('undo does not erase what another tab changed since', async ({ editor, page
   await page.locator('[data-cell="0-2"]').fill('Middle')
   await editor.expectChart({ table: expect.arrayContaining([expect.arrayContaining(['Middle'])]) })
   const second = await context.newPage()
-  await second.goto('/')
+  await second.goto('/app/')
   const other = new Editor(second)
   await other.tool('Type')
   await second.getByRole('button', { name: 'Area', exact: true }).click()

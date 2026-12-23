@@ -2,6 +2,7 @@ import { Dialog } from '@base-ui/react/dialog'
 import { Check, X } from 'lucide-react'
 import { useState } from 'react'
 import { nameOf } from '../chart/data'
+import { PLACES } from '../chart/sizes'
 import { sized } from '../chart/themes'
 import type { Spec } from '../chart/types'
 import { savePictures } from '../export'
@@ -9,18 +10,6 @@ import { addAll, useChart } from '../store'
 import { Mini } from './Chart'
 import { toast } from './toast'
 
-/**
- * Where a picture goes, with the size that place asks for. `scale` is how many pixels one unit of the sheet gets.
- * `clear` stays empty above and below, where Instagram puts the account and the reply field over a story.
- */
-const PLACES: { name: string; width: number; height: number; scale: number; clear?: [number, number] }[] = [
-  { name: 'LinkedIn post', width: 1200, height: 1200, scale: 1 },
-  { name: 'LinkedIn link', width: 1200, height: 627, scale: 1 },
-  { name: 'Instagram post', width: 1080, height: 1350, scale: 1 },
-  { name: 'Instagram story', width: 1080, height: 1920, scale: 1, clear: [250, 340] },
-  { name: 'Article', width: 720, height: 460, scale: 2 },
-  { name: 'Presentation', width: 1600, height: 900, scale: 2 },
-]
 const KEY = 'datahandle.places'
 const last = () => { try { const v = JSON.parse(localStorage.getItem(KEY) ?? 'null'); if (Array.isArray(v)) return PLACES.map((p) => p.name).filter((n) => v.includes(n)) } catch { /* the usual ones */ } return ['LinkedIn post', 'Instagram post'] }
 

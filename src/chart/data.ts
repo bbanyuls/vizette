@@ -28,7 +28,7 @@ function apart(names: string[]): string[] {
 /** Whether a column shortens its numbers, such as 800k. Only then is 3.2m a million and not a length. */
 export const shortens = (cells: string[]) => cells.some((c) => /\d\s*(k|K|M|mn|mln|bn|B|tn)\s*$/.test(c.trim()))
 /** Marks that published tables put on a number, such as 19.9*, 9.3 (e), 12.1 p or 4.5¹. They point to a note and are not part of it. */
-const MARKED = /(\d%?)\s*(?:[*†‡§#¹²³⁴-⁹ᵃ-ᵛ]+|[([](?:[a-zA-Z]{1,2}|\d{1,2})[)\]]|\s(?:[bepru]|ep|bp|eu|be))\s*$/
+const MARKED = /(\d%?)\s*(?:[*†‡§#¹²³⁴-⁹ᵃ-ᵛ]+|[([](?:[a-zA-Z]{1,2}|\d{1,2}|(?:[Ee]st(?:imated?)?|[Pp]rov(?:isional)?|[Pp]rel(?:iminary)?|[Pp]roj(?:ected|ection)?|[Ff]orecast|[Rr]evised|[Aa]pprox)\.?)[)\]]|\s(?:[bepru]|ep|bp|eu|be|(?:est|prov|prel)\.?))\s*$/
 /** The signs of money, such as €, US$ and ₹, and the codes that stand for them, such as CHF. */
 const MONEY = /(?:(?<!\p{L})\p{Lu}{1,2}(?=\p{Sc}))?\p{Sc}|(?<!\p{L})(?:USD|EUR|GBP|CHF|SEK|NOK|DKK|PLN|CZK|HUF|RON|BGN|ISK|TRY|RUB|UAH|JPY|CNY|RMB|KRW|INR|IDR|THB|VND|PHP|MYR|SGD|HKD|TWD|AUD|NZD|CAD|MXN|BRL|ARS|CLP|COP|PEN|UYU|ZAR|EGP|NGN|KES|MAD|ILS|SAR|AED|QAR|Rs\.?|Fr\.)(?!\p{L})/u
 /** A cell taken apart: digits, a power of ten, and the unit around it. Null when it is not a number. */
@@ -121,7 +121,10 @@ const isKelvin = (cells: string[], heading: string) => {
 const isNothing = (p: Parts) => !p.unit && !p.money && !/[1-9]/.test(p.digits)
 function columnParts(cells: string[], heading = '') {
   const short = shortens(cells), kelvin = isKelvin(cells, heading)
-  const parsed = cells.map(c => { const p = parts(c, short); return p && kelvin ? { ...p, power: p.power - 3, unit: 'K' } : p })
+  const read = cells.map(c => { const p = parts(c, short); return p && kelvin ? { ...p, power: p.power - 3, unit: 'K' } : p })
+  // Where most of a column is in one currency, a number without it is too, such as the loss in $900, (120), $950.
+  const paid = read.flatMap((p) => (p?.money ? [p.money] : [])), bare = read.filter((p) => p && !p.money && !p.unit).length
+  const parsed = paid.length > bare && new Set(paid).size === 1 ? read.map((p) => (p && !p.money && !p.unit ? { ...p, money: paid[0] } : p)) : read
   const some = parsed.filter((p) => p && !isNothing(p)), units = [...new Set((some.length ? some : parsed).flatMap(p => p ? [p.money + p.unit] : []))]
   const family = units.length > 1 && families.find(f => units.every(u => Object.hasOwn(f, u)))
   const base = family ? Object.keys(family)[0] : null
@@ -206,6 +209,26 @@ export function skipped(s: { table: string[][]; mark: Mark | 'auto' }): { name: 
   return null
 }
 
+/** A title can throw off delimiter detection when the numbers below use decimal commas.
+ * Only override the CSV reader when semicolons give a more consistent column count. */
+function bySemicolon(lines: string[]) {
+  const full = lines.filter(Boolean).map((l) => l.replace(/"[^"]*"/g, ''))
+  const consistent = (separator: string) => {
+    const counts = new Map<number, number>()
+    let most = 0
+    for (const line of full) {
+      const n = line.split(separator).length - 1
+      if (!n) continue
+      const rows = (counts.get(n) ?? 0) + 1
+      counts.set(n, rows)
+      most = Math.max(most, rows)
+    }
+    return most
+  }
+  const same = consistent(';')
+  return same > 1 && same * 2 > full.length && same > consistent(',')
+}
+
 export function parseText(text: string): string[][] {
   // A table from a Markdown file, with a line of dashes under its headings. What stands around it is not data.
   const lines = text.split(/\r?\n/).map((l) => l.trim()), under = lines.findIndex((l, i) => i > 0 && l.includes('|') && /^\|?(\s*:?-+:?\s*\|?)+$/.test(l) && lines[i - 1].includes('|'))
@@ -214,7 +237,7 @@ export function parseText(text: string): string[][] {
     return square([row(lines[under - 1]), ...lines.slice(under + 1, end < 0 ? undefined : end).map(row)])
   }
   const { data } = Papa.parse<string[]>(text.replace(/^\ufeff?[^\S\t]*/, '').trimEnd(), {
-    delimiter: text.includes('\t') ? '\t' : '', skipEmptyLines: 'greedy',
+    delimiter: text.includes('\t') ? '\t' : text.includes(';') && bySemicolon(lines) ? ';' : '', skipEmptyLines: 'greedy',
   })
   return square(data)
 }
@@ -227,8 +250,10 @@ export const MAX_ROWS = 2000
 
 /** What polls call the row or column with the number of people asked. */
 const BASE = /^((un)?weighted\s+)?(bases?|n|sample( size)?|respondents|sample base)\s*(\((n|(un)?weighted|=?\s*100%)\))?$|^(un)?(weighted )?base\s*[:,–-]/i
-/** (p) provisional, [note 2] Definition changed, .. not available. */
-const FOOT = /^([([](\p{L}|\d{1,2}|notes?\b[^)\]]*)[)\]]|\.{2,3}|\*+)\s*\p{L}{3}/iu
+/** (p) provisional, [note 2] Definition changed, ¹ Includes visits, .. not available. */
+const FOOT = /^([([](\p{L}|\d{1,2}|notes?\b[^)\]]*)[)\]]|\.{2,3}|\*+|[⁰¹²³⁴-⁹]+|[†‡§]+)\s*\p{L}{3}/iu
+/** 1 Includes evening visits. Only without numbers beside it, or it is a name. */
+const NUMBERED = /^\d{1,2}[.)]?\s+\p{L}{3,}\s+\p{L}/u
 /** Pasted or imported text as a table with a header row, no longer than a chart can use. */
 export function readPaste(text: string): { left: string[]; table: string[][]; total: number; named: boolean; source: string; full: string[][]; title: string; about: string } {
   const pasted = parseText(text), lines = pasted.filter((r) => r.length === 1 && r[0].trim()).map((r) => r[0].trim())
@@ -246,7 +271,7 @@ export function readPaste(text: string): { left: string[]; table: string[][]; to
   while (rows.length > 2) {
     const last = rows.at(-1)!, first = last[0].trim(), said = /^(?:source|sources|fuente|quelle|fonte|data from database)\s*[:.]\s*(.+)/i.exec(first)
     if (alone(last) && said) source = said[1]
-    else if (!(alone(last) && /^(note|notes|nota|notas|last updated)\s*[:.]|^\S{1,3}\s*=\s*\p{L}/iu.test(first)) && !(FOOT.test(first) && last.slice(1).every((c) => toNumber(c, '.') === null))) break
+    else if (!(alone(last) && /^(note|notes|nota|notas|last updated)\s*[:.]|^\S{1,3}\s*=\s*\p{L}/iu.test(first)) && !(alone(last) && NUMBERED.test(first)) && !(FOOT.test(first) && last.slice(1).every((c) => toNumber(c, '.') === null))) break
     else notes.unshift(first)
     rows.pop()
   }
@@ -262,7 +287,7 @@ export function readPaste(text: string): { left: string[]; table: string[][]; to
   // Another line under the title explains it, when it does not give the unit.
   const below = above.slice(above.findIndex((t) => said(t) === title) + 1).find((t) => title && /\p{L}{3}/u.test(t) && t.length < 200 && !/^[^:]{2,30}:\s/.test(t) && !isUnitLine(t)) ?? ''
   const kept = square(rows.slice(Math.max(0, top))), filled = (kept[0] ?? []).map((_, i) => !i || kept.some((r) => r[i].trim()))
-  const all = oneHeading(kept.map((r) => r.filter((_, i) => filled[i])))
+  const all = unnumbered(oneHeading(kept.map((r) => r.filter((_, i) => filled[i]))))
   // Eurostat's names for these two are longer than any chart has room for.
   for (const r of all) for (const i of [0, ...(r === all[0] ? r.keys() : [])]) if (r[i]) r[i] = r[i].replace(/^Germany \(until 1990 former territory of the FRG\)$/, 'Germany').replace(/^European Union - (\d\d) countries \((?:from )?[\d-]+\)$/, 'European Union ($1)')
   // The World Bank heads its years as 2020 [YR2020].
@@ -276,6 +301,13 @@ export function readPaste(text: string): { left: string[]; table: string[][]; to
   const unnamed = head.length > 0 && head.every((c) => toNumber(c, mark) !== null && !/[a-z]/i.test(c)) && !head.every(year)
   const table = unnamed ? [['', ...head.map((_, i) => (head.length === 1 ? 'Value' : `Series ${i + 1}`))], ...all] : all
   return { left: notes, table: table.slice(0, MAX_ROWS + 1), total: Math.max(0, table.length - 1), named: unnamed, source, full: table, title, about: unit || below }
+}
+
+/** Rows that are only counted, 1 2 3, have their names in the next column. A sum below them has no number. */
+function unnumbered(rows: string[][]): string[][] {
+  const [head, ...body] = rows, count = body.map((r) => r[0].trim()).filter(Boolean), names = body.map((r) => (r[1] ?? '').trim())
+  const counted = head?.length > 2 && /^(#|no\.?|nr\.?|n[º°])?$/i.test(head[0].trim()) && count.length > 1 && count.length >= body.length - 1 && count.every((c, i) => c.replace(/\.$/, '') === String(i + 1))
+  return counted && names.every((n) => /\p{L}/u.test(n) && toNumber(n, '.') === null) && new Set(names).size === names.length ? rows.map((r) => r.slice(1)) : rows
 }
 
 /** Some tables have two rows of headings: a unit under each name, or names that span several columns. Charts have room for one. */
