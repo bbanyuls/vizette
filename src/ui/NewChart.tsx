@@ -6,7 +6,7 @@ import { render } from '../chart/render'
 import { TYPES, type ChartType } from '../chart/types'
 import { isTable, readFile, typed, type Incoming } from '../import'
 import { Pick } from './controls'
-import { add, draft } from '../store'
+import { add, draft, write } from '../store'
 
 const EXAMPLE = 'Month\tMadrid\tBarcelona\tValencia\nJan\t10\t14\t16\nFeb\t12\t15\t17\nMar\t16\t17\t19\nApr\t18\t19\t21\nMay\t23\t22\t24\nJun\t29\t26\t28\nJul\t33\t29\t30\nAug\t32\t29\t31\nSep\t27\t26\t28\nOct\t20\t22\t24\nNov\t14\t17\t20\nDec\t10\t14\t17'
 
@@ -14,25 +14,30 @@ export function NewChart({ data, onData, shelf, onMade }: { data: Incoming | nul
   const text = data?.text ?? null, mark = data?.mark ?? 'auto'
   const onText = (v: string) => onData({ text: v, mark, sheets: [] })
   const file = useRef<HTMLInputElement>(null)
+  /** A chart was just made, so its title is next and the window must not take the focus back. */
+  const made = useRef(false)
   const [choice, setChoice] = useState<ChartType | null>(null)
   const settled = useDeferredValue(text ?? '')
-  const { table, total, named, ready, turned } = useMemo(() => {
+  const { raw, table, total, named, ready, turned } = useMemo(() => {
     const read = readPaste(settled), ready = isTable(read.table) && readTable(read.table, mark).series.length > 0
-    return { ...read, ready, turned: false, ...(ready && facing(read.table)) }
+    return { ...read, raw: read.table, ready, turned: false, ...(ready && facing(read.table)) }
   }, [settled, mark])
-  const options = useMemo(() => (ready ? suggestTypes(table).map((type) => {
-    const spec = draft(table, type, mark)
+  /** A table is read as it was pasted. Charts may need it turned. */
+  const facingFor = (t: ChartType) => (t === 'table' ? raw : table)
+  const options = useMemo(() => (ready ? [...suggestTypes(table), 'table' as const].map((type) => {
+    const spec = draft(facingFor(type), type, mark)
     return { type, name: TYPES.find((t) => t.id === type)!.name, html: { __html: render({ ...spec, style: { ...spec.style, padding: 16 } }, { width: 400, height: 260 }) } }
-  }) : []), [table, ready, mark])
+  }) : []), [table, raw, ready, mark])
   const type = options.some((o) => o.type === choice) ? choice! : options[0]?.type
   const close = () => { setChoice(null); onData(null) }
-  const make = (t: ChartType) => { add({ ...draft(table, t, mark, total), shelf }); close(); onMade() }
+  const make = (t: ChartType) => { add({ ...draft(facingFor(t), t, mark, total), shelf }); made.current = true; close(); onMade() }
 
   return (
-    <Dialog.Root open={text !== null} onOpenChange={(v) => v || close()}>
+    <Dialog.Root open={text !== null} onOpenChange={(v) => v || close()}
+      onOpenChangeComplete={(open) => { if (open) made.current = false; else if (made.current) write('title') }}>
       <Dialog.Portal>
         <Dialog.Backdrop className="scrim" />
-        <Dialog.Popup className="popup dialog" finalFocus={() => document.querySelector<HTMLElement>('.paper-svg')}>
+        <Dialog.Popup className="popup dialog" finalFocus={() => (made.current ? false : document.querySelector<HTMLElement>('.paper-svg'))}>
           <Dialog.Title>New chart</Dialog.Title>
           <Dialog.Description>Names go in the first row, labels in the first column</Dialog.Description>
           <div className="make">

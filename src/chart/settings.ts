@@ -1,7 +1,7 @@
-import { isTime, dataOf } from './data'
+import { inOrder, isTime, dataOf, wordColumns } from './data'
 import { canLog } from './render'
 import { FONTS } from './themes'
-import { SIZE, TYPES, canSort, canSplit, hasAxis, isBar, isLine, isParts, isShare, isStacked, type ChartType, type Spec } from './types'
+import { SIZE, TYPES, canSort, canSplit, hasAxis, hasTint, isBar, isFlat, isLine, isParts, isShare, isStacked, type ChartType, type Spec } from './types'
 
 export type Control =
   | { kind: 'switch' }
@@ -9,7 +9,7 @@ export type Control =
   | { kind: 'slider'; min: number; max: number; step?: number; unit?: string; zero?: string }
   | { kind: 'segment' | 'select'; options: { value: string; label: string }[] }
   | { kind: 'color' }
-  | { kind: 'column' }
+  | { kind: 'column' | 'words'; none: string }
 
 /** One entry per setting. The inspector and the search palette are both built from this list. */
 export interface Setting {
@@ -38,7 +38,9 @@ const tri = opts('Auto', 'On', 'Off')
 const slider = (min: number, max: number, unit = '', step = 1): Control => ({ kind: 'slider', min, max, unit, step })
 const linear = (s: Spec) => isLine(s.type)
 const solid = (s: Spec) => isBar(s.type) && s.type !== 'bar-lollipop'
-const ranged = (s: Spec) => (isBar(s.type) || linear(s) || s.type === 'dots' || s.type === 'scatter') && !isShare(s.type)
+const worded = (s: Spec) => wordColumns(s).length > 0
+const dotted = (s: Spec) => s.type === 'scatter' || s.type === 'dots' || ((s.type === 'line' || s.type === 'area') && (s.marks.points || s.marks.ends))
+const ranged = (s: Spec) => (isBar(s.type) || linear(s) || s.type === 'dots' || s.type === 'scatter' || s.type === 'strip') && !isShare(s.type)
 
 export const SETTINGS: Setting[] = [
   { part: 'chart', label: 'Font', path: ['style', 'font'], control: { kind: 'select', options: FONTS }, words: 'typeface', group: 'Text' },
@@ -62,27 +64,39 @@ export const SETTINGS: Setting[] = [
 
   { part: 'marks', label: 'Order', path: ['marks', 'sort'], control: { kind: 'segment', options: opts(['none', 'As typed'], ['desc', 'Largest'], ['asc', 'Smallest']) }, when: (s) => canSort(s.type) || s.type === 'donut', words: 'sort rank descending ascending' },
   { part: 'marks', label: 'Rows shown', path: ['marks', 'limit'], control: { kind: 'slider', min: 0, max: 50, zero: 'All' }, when: (s) => canSort(s.type), words: 'top limit first' },
+  { part: 'marks', label: 'Group rows by', path: ['marks', 'group'], control: { kind: 'words', none: 'No groups' }, when: (s) => (s.type === 'strip' || (isFlat(s.type) && !s.panels)) && worded(s), words: 'headings sections category column' },
+  { part: 'marks', label: 'Color by', path: ['marks', 'tint'], control: { kind: 'words', none: 'One color' }, when: (s) => hasTint(s.type) && worded(s) && (s.type === 'scatter' || s.type === 'strip' || dataOf(s).series.length - s.overlays.length <= 1), words: 'category column colour region kind' },
   { part: 'marks', label: 'First place goes to', path: ['marks', 'sort'], control: { kind: 'segment', options: opts(['none', 'Largest'], ['asc', 'Smallest']) }, when: (s) => s.type === 'bump', words: 'order rank' },
   { part: 'marks', label: 'Steps', path: ['marks', 'bins'], control: { kind: 'slider', min: 0, max: 60, zero: 'Auto' }, when: (s) => s.type === 'histogram', words: 'bins width groups' },
-  { part: 'marks', label: 'Shade each column on its own', path: ['marks', 'each'], control: { kind: 'switch' }, when: (s) => s.type === 'heatmap', words: 'scale color range' },
+  { part: 'marks', label: 'Shade each column on its own', path: ['marks', 'each'], control: { kind: 'switch' }, when: (s) => s.type === 'heatmap' || (s.type === 'table' && dataOf(s).series.some((x) => s.series[x.name]?.show === 'shade')), words: 'scale color range' },
   { part: 'marks', label: 'Last bar', path: ['marks', 'total'], control: { kind: 'text', placeholder: 'No total' }, when: (s) => s.type === 'column-waterfall', words: 'total sum' },
   { part: 'marks', label: 'One panel per series', path: ['panels'], control: { kind: 'switch' }, when: (s) => canSplit(s.type) && dataOf(s).series.length > 1, words: 'small multiples split facet grid' },
   { part: 'marks', label: 'In a row', path: ['across'], control: { kind: 'slider', min: 0, max: 8, zero: 'Auto' }, when: (s) => s.panels && canSplit(s.type), words: 'panels columns small multiples' },
   { part: 'marks', label: 'Own scale for each panel', path: ['free'], control: { kind: 'switch' }, when: (s) => s.panels && canSplit(s.type), words: 'independent axis small multiples' },
-  { part: 'marks', label: 'Size by', path: ['marks', 'size'], control: { kind: 'column' }, when: (s) => s.type === 'scatter', words: 'bubble radius' },
+  { part: 'marks', label: 'Size by', path: ['marks', 'size'], control: { kind: 'column', none: 'Same size' }, when: (s) => s.type === 'scatter', words: 'bubble radius' },
   { part: 'marks', label: 'Trend line', path: ['marks', 'trend'], control: { kind: 'switch' }, when: (s) => s.type === 'scatter', words: 'regression fit correlation' },
-  { part: 'marks', label: 'Value labels', path: ['marks', 'numbers'], control: { kind: 'segment', options: tri }, when: (s) => s.type !== 'slope', words: 'numbers data labels' },
+  { part: 'marks', label: 'Mark the median', path: ['marks', 'middle'], control: { kind: 'switch' }, when: (s) => s.type === 'strip', words: 'middle average' },
+  { part: 'marks', label: 'Small line of all columns', path: ['marks', 'spark'], control: { kind: 'switch' }, when: (s) => s.type === 'table' && inOrder(dataOf(s).series.map((x) => x.name)), words: 'sparkline trend tiny chart' },
+  { part: 'marks', label: 'Join dots in table order', path: ['marks', 'path'], control: { kind: 'switch' }, when: (s) => s.type === 'scatter', words: 'connected scatter path line time' },
+  { part: 'marks', label: 'Arrows', path: ['marks', 'arrow'], control: { kind: 'switch' }, when: (s) => s.type === 'dots' && dataOf(s).series.length > 1, words: 'arrow plot direction change before after' },
+  { part: 'marks', label: 'Value labels', path: ['marks', 'numbers'], control: { kind: 'segment', options: tri }, when: (s) => !['slope', 'strip', 'table'].includes(s.type), words: 'numbers data labels' },
   { part: 'marks', label: 'At every point', path: ['marks', 'all'], control: { kind: 'switch' }, when: (s) => (s.type === 'line' || s.type === 'area') && s.marks.numbers === 'on' && dataOf(s).series.length > 1, words: 'value labels numbers all' },
   { part: 'marks', label: 'Numbers go', path: ['marks', 'place'], control: { kind: 'segment', options: opts(['outside', 'Beside bars'], ['inside', 'Inside bars']) }, when: (s) => solid(s) && !isStacked(s.type), words: 'value labels position' },
   { part: 'marks', label: 'Color below zero apart', path: ['marks', 'split'], control: { kind: 'switch' }, when: (s) => isBar(s.type) && !isStacked(s.type) && s.type !== 'column-waterfall' && dataOf(s).series.length === 1, words: 'negative loss red positive' },
   { part: 'marks', label: 'Thickness', path: ['marks', 'thickness'], control: slider(10, 100, '%'), when: (s) => solid(s) || s.type === 'butterfly', words: 'bar width gap' },
-  { part: 'marks', label: 'Corner radius', path: ['marks', 'radius'], control: slider(0, 24, 'px'), when: (s) => solid(s) || isParts(s.type) || s.type === 'butterfly' || s.type === 'heatmap', words: 'rounded' },
+  { part: 'marks', label: 'Pale bar behind', path: ['marks', 'track'], control: { kind: 'switch' }, when: (s) => (solid(s) && s.type !== 'column-waterfall') || s.type === 'table', words: 'background track grey full length' },
+  { part: 'marks', label: 'Lines between rows', path: ['marks', 'rules'], control: { kind: 'switch' }, when: (s) => isFlat(s.type) && !s.panels, words: 'separators dividers' },
+  { part: 'marks', label: 'Corner radius', path: ['marks', 'radius'], control: slider(0, 24, 'px'), when: (s) => solid(s) || isParts(s.type) || s.type === 'butterfly' || ['heatmap', 'calendar', 'table'].includes(s.type), words: 'rounded' },
   { part: 'marks', label: 'Line width', path: ['marks', 'line'], control: slider(1, 16, 'px', 0.5), when: (s) => (linear(s) && s.type !== 'area-stacked') || s.type === 'bump' || s.type === 'bar-lollipop', words: 'stroke' },
   { part: 'marks', label: 'Line shape', path: ['marks', 'curve'], control: { kind: 'segment', options: opts('Straight', 'Smooth', 'Step') }, when: (s) => linear(s) && s.type !== 'slope', words: 'curve interpolation' },
   { part: 'marks', label: 'Points', path: ['marks', 'points'], control: { kind: 'switch' }, when: (s) => s.type === 'line' || s.type === 'area', words: 'dots markers' },
   { part: 'marks', label: 'Dot at the end', path: ['marks', 'ends'], control: { kind: 'switch' }, when: (s) => s.type === 'line' || s.type === 'area', words: 'last point marker' },
+  { part: 'marks', label: 'Run on across gaps', path: ['marks', 'join'], control: { kind: 'switch' }, when: (s) => s.type === 'line' || s.type === 'area', words: 'connect missing values interpolate' },
+  { part: 'marks', label: 'Shape', path: ['marks', 'symbol'], control: { kind: 'select', options: opts('Circle', 'Square', 'Diamond', 'Triangle') }, when: dotted, words: 'symbol marker dot point' },
+  { part: 'marks', label: 'Hollow', path: ['marks', 'hollow'], control: { kind: 'switch' }, when: (s) => dotted(s) || s.type === 'strip', words: 'outline symbol marker ring' },
+  { part: 'marks', label: 'Solidness', path: ['marks', 'solid'], control: slider(10, 100, '%'), when: (s) => (s.type === 'scatter' || s.type === 'strip') && !s.marks.hollow, words: 'opacity transparent overlap' },
   { part: 'marks', label: 'Fill strength', path: ['marks', 'fill'], control: slider(0, 100, '%'), when: (s) => s.type === 'area', words: 'opacity' },
-  { part: 'marks', label: 'Dot size', path: ['marks', 'dot'], control: slider(3, 40, 'px'), when: (s) => s.type === 'dots' || s.type === 'scatter' || s.type === 'bar-lollipop' },
+  { part: 'marks', label: 'Dot size', path: ['marks', 'dot'], control: slider(3, 40, 'px'), when: (s) => s.type === 'dots' || s.type === 'scatter' || s.type === 'strip' || s.type === 'bar-lollipop' },
   { part: 'marks', label: 'Hole size', path: ['marks', 'hole'], control: slider(0, 85, '%'), when: (s) => s.type === 'donut', words: 'pie' },
 
   { part: 'values', label: 'Show axis', path: ['values', 'axis'], control: { kind: 'segment', options: tri }, when: (s) => hasAxis(s.type), words: 'x y axis hide' },
@@ -94,8 +108,12 @@ export const SETTINGS: Setting[] = [
   { part: 'values', label: 'Scale', path: ['values', 'scale'], control: { kind: 'segment', options: opts(['linear', 'Even'], ['log', 'Powers of ten']) }, when: (s) => canLog(s.type), words: 'log logarithmic linear' },
   { part: 'values', label: 'Steps', path: ['values', 'ticks'], control: slider(2, 12), when: (s) => hasAxis(s.type), words: 'ticks' },
 
+  { part: 'values', label: 'Mark these numbers', path: ['values', 'at'], control: { kind: 'text', placeholder: '0, 50, 100' }, when: (s) => hasAxis(s.type) && !s.panels && s.type !== 'butterfly' && s.type !== 'histogram', words: 'custom ticks axis labels' },
+
   { part: 'labels', label: 'Show labels', path: ['labels', 'show'], control: { kind: 'switch' }, when: (s) => !isParts(s.type), words: 'categories x y axis hide' },
   { part: 'labels', label: 'Names go', path: ['labels', 'place'], control: { kind: 'segment', options: opts(['beside', 'Beside bars'], ['above', 'Above bars']) }, when: (s) => s.type.startsWith('bar') && !s.panels, words: 'position over categories' },
+  { part: 'labels', label: 'Align names', path: ['labels', 'edge'], control: { kind: 'segment', options: opts('Left', 'Right') }, when: (s) => isFlat(s.type) && s.labels.show && s.labels.place === 'beside', words: 'alignment text' },
+  { part: 'labels', label: 'Gridlines', path: ['labels', 'grid'], control: { kind: 'switch' }, when: (s) => (linear(s) && s.type !== 'slope') || s.type.startsWith('column'), words: 'vertical lines' },
   { part: 'labels', label: 'Start at', path: ['labels', 'min'], control: { kind: 'text', placeholder: 'Auto' }, when: (s) => s.type === 'scatter', words: 'minimum range zero x' },
   { part: 'labels', label: 'End at', path: ['labels', 'max'], control: { kind: 'text', placeholder: 'Auto' }, when: (s) => s.type === 'scatter', words: 'maximum range x' },
   { part: 'labels', label: 'Scale', path: ['labels', 'scale'], control: { kind: 'segment', options: opts(['linear', 'Even'], ['log', 'Powers of ten']) }, when: (s) => s.type === 'scatter', words: 'log logarithmic linear x' },
@@ -110,7 +128,7 @@ export const SETTINGS: Setting[] = [
   { part: 'format', label: 'After', path: ['format', 'suffix'], control: { kind: 'text', placeholder: '%' }, words: 'suffix unit percent' },
   { part: 'format', label: 'Shorten large numbers', path: ['format', 'compact'], control: { kind: 'switch' }, words: 'compact 1.2K million' },
 
-  { part: 'legend', label: 'Placement', path: ['legend'], control: { kind: 'segment', options: opts('Auto', 'Top', 'None') }, when: (s) => !isLine(s.type) && !['butterfly', 'histogram', 'column-waterfall', 'scatter'].includes(s.type), words: 'key' },
+  { part: 'legend', label: 'Placement', path: ['legend'], control: { kind: 'segment', options: opts('Auto', 'Top', 'None') }, when: (s) => !isLine(s.type) && !['butterfly', 'histogram', 'column-waterfall', 'scatter', 'table'].includes(s.type) || (hasTint(s.type) && !!s.marks.tint), words: 'key' },
   { part: 'legend', label: 'Placement', path: ['legend'], control: { kind: 'segment', options: opts('Auto', ['direct', 'On lines'], 'Top', 'None') }, when: linear, words: 'key direct labels' },
 
   { part: 'source', label: 'Source', path: ['source'], control: { kind: 'text', placeholder: 'Where the data comes from' }, words: 'credit' },

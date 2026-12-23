@@ -2,7 +2,7 @@ import { scaleLinear } from 'd3-scale'
 import { curveBumpX, line } from 'd3-shape'
 import { mix, onColor } from './color'
 import { isTime, type Data } from './data'
-import type { Spec } from './types'
+import type { Spec, Style } from './types'
 
 type Box = [left: number, top: number, right: number, bottom: number]
 interface TextLook { size?: number; weight?: number; fill?: string; anchor?: string; halo?: boolean; tail?: string }
@@ -10,6 +10,8 @@ interface Column { name: string; color: string; v: (number | null)[] }
 
 /** What a drawing needs from the renderer: the data in drawing order, the space left, and ways to write and draw. */
 export interface Kit {
+  /** Ends of the value axis, as typed or chosen. */
+  dom: [number, number]
   s: Spec; d: Data; thumb: boolean; live: boolean; box: Box; cats: string[]; cols: Column[]
   w: (t: string, size?: number, weight?: number) => number
   text: (x: number, y: number, t: string, a?: TextLook) => string
@@ -27,13 +29,28 @@ export interface Kit {
   thin: (spans: [number, number][], even: boolean) => boolean[]
 }
 
-const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)
-const rect = (x: number, y: number, ww: number, h: number, fill: string, more = '') =>
+export const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)
+export const rect = (x: number, y: number, ww: number, h: number, fill: string, more = '') =>
   `<rect x="${x.toFixed(2)}" y="${y.toFixed(2)}" width="${Math.max(0, ww).toFixed(2)}" height="${Math.max(0, h).toFixed(2)}" fill="${esc(fill)}"${more}/>`
-const real = (list: (number | null)[]) => list.filter((v): v is number => v !== null)
+export const real = (list: (number | null)[]) => list.filter((v): v is number => v !== null)
 const percent = (locale: string, n: number) => {
   const f = new Intl.NumberFormat(locale, { style: 'percent', maximumFractionDigits: 0 })
   return n > 0 && n < 0.005 ? '<' + f.format(0.01) : f.format(n)
+}
+
+/** Two colours that meet at zero, or one that deepens from the smallest to the largest. */
+export function shader(st: Style) {
+  const cool = st.palette[1] ?? st.muted, pale = mix(st.background, st.muted, 0.12)
+  return (v: number, [lo, hi]: number[]) => {
+    if (lo < 0 && hi > 0) return mix(pale, v < 0 ? cool : st.palette[0], Math.abs(v) / Math.max(-lo, hi))
+    return mix(mix(pale, st.palette[0], 0.08), mix(st.palette[0], st.text, 0.2), hi > lo ? (v - lo) / (hi - lo) : 0.5)
+  }
+}
+/** What the shades mean: the smallest and largest value with the colours between them. */
+export function scaleKey(k: Kit, L: number, T: number, R: number, whole: number[], shade: ReturnType<typeof shader>) {
+  const fs = k.s.style.textSize, wide = Math.min(160, (R - L) / 3), stops = Array.from({ length: 24 }, (_, i) => whole[0] + ((whole[1] - whole[0]) * (i + 0.5)) / 24)
+  const a = k.num(whole[0]), at = L + k.w(a) + 8
+  k.put(k.part('legend', k.text(L, T + fs, a) + stops.map((v, i) => rect(at + (wide * i) / 24, T + fs * 0.2, wide / 24 + 0.5, fs * 0.9, shade(v, whole))).join('') + k.text(at + wide + 8, T + fs, k.num(whole[1]))))
 }
 
 /** A table whose cells are shaded by value. */
@@ -41,18 +58,10 @@ export function heatmap(k: Kit) {
   const { s, thumb, cats, cols } = k, { style: st, marks: mk } = s, fs = st.textSize
   let [L, T, R, B] = k.box
   const every = real(cols.flatMap((c) => c.v)), apart = mk.each && !thumb
-  const cool = st.palette[1] ?? st.muted, pale = mix(st.background, st.muted, 0.12)
-  const range = (list: number[]) => [Math.min(...list), Math.max(...list)]
-  /** Two colours that meet at zero, or one that deepens from the smallest to the largest. */
-  const shade = (v: number, [lo, hi]: number[]) => {
-    if (lo < 0 && hi > 0) return mix(pale, v < 0 ? cool : st.palette[0], Math.abs(v) / Math.max(-lo, hi))
-    return mix(mix(pale, st.palette[0], 0.08), mix(st.palette[0], st.text, 0.2), hi > lo ? (v - lo) / (hi - lo) : 0.5)
-  }
+  const shade = shader(st), range = (list: number[]) => [Math.min(...list), Math.max(...list)]
   const whole = range(every)
   if (!thumb && s.legend !== 'none' && !apart && every.length) {
-    const wide = Math.min(160, (R - L) / 3), stops = Array.from({ length: 24 }, (_, i) => whole[0] + ((whole[1] - whole[0]) * (i + 0.5)) / 24)
-    const a = k.num(whole[0]), at = L + k.w(a) + 8
-    k.put(k.part('legend', k.text(L, T + fs, a) + stops.map((v, i) => rect(at + (wide * i) / 24, T + fs * 0.2, wide / 24 + 0.5, fs * 0.9, shade(v, whole))).join('') + k.text(at + wide + 8, T + fs, k.num(whole[1]))))
+    scaleKey(k, L, T, R, whole, shade)
     T += fs * 1.4 + 14
   }
   const lab = thumb || !s.labels.show ? 0 : Math.min(Math.max(...cats.map((c) => k.w(c))) + 12, (R - L) * 0.32)

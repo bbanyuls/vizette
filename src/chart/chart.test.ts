@@ -1,12 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import { runChecks } from './checks'
-import { facing, inOrder, isWeek, nameOf, parseText, readPaste, readTable, readUnit, suggestTypes, timesOf } from './data'
-import { axisEnds, colorOf, formatter, render } from './render'
+import { dataOf, facing, inOrder, isWeek, nameOf, parseText, readPaste, readTable, readUnit, suggestTypes, timesOf } from './data'
+import { axisEnds, colorOf, drawn, entities, formatter, reach, render } from './render'
 import { bins, hundred, places, squarify } from './more'
 import { contrast, onColor } from './color'
 import { newNote, newSpec, readSpec, scaled, sheetScale, THEMES, wear } from './themes'
+import { swarm } from './rows'
 import { toPage } from './page'
-import { TYPES, type Spec } from './types'
+import { KINDS, TYPES, type Spec } from './types'
 
 const values = (csv: string) => readTable(parseText(csv)).series.map((s) => s.values)
 
@@ -514,3 +515,86 @@ describe('what the seventh review found', () => {
   })
 })
 
+
+describe('marks taken from other columns', () => {
+  const base = newSpec()
+  const chart = (type: Spec['type'], csv: string, marks: Partial<Spec['marks']> = {}, patch: Partial<Spec> = {}) => newSpec({ type, table: parseText(csv), marks: { ...base.marks, ...marks }, ...patch })
+  const words = (s: Spec) => [...render(s).matchAll(/<text[^>]*>([^<]*)/g)].map((m) => m[1])
+  const goal = { id: 'a', column: 'Goal', to: '', look: 'shade' as const, label: '', color: '' }
+  const shops = 'Shop,Sales,Goal\nMadrid,40,90\nParis,30,20'
+
+  it('takes a goal out of the bars, names it in the key and keeps it on the axis', () => {
+    const s = chart('bar', shops, {}, { overlays: [goal] })
+    expect(entities(s, dataOf(s)).names).toEqual(['Madrid', 'Paris'])
+    expect(words(s)).toContain('Goal')
+    expect(Math.max(...reach(s, drawn(s)))).toBe(90)
+  })
+  it('fills between lines that are hidden, and keeps them on the axis', () => {
+    const s = chart('line', 'y,Mid,Low,High\n2020,5,1,9\n2021,6,2,40', {}, { series: { Low: { hidden: true }, High: { hidden: true } }, fills: [{ id: 'f', from: 'High', to: 'Low', label: 'Likely', color: '', below: '', strength: 20 }] })
+    expect(words(s)).toContain('Likely')
+    expect(Math.max(...reach(s, drawn(s)))).toBe(40)
+  })
+  it('gathers rows under a heading for each kind, in the order of the table', () => {
+    const list = words(chart('bar', 'c,v,Region\nSpain,3,Europe\nJapan,9,Asia\nItaly,5,Europe', { group: 'Region', sort: 'desc' })).filter((t) => /[A-Z]/.test(t))
+    expect(list.map((t) => ['Europe', 'Italy', 'Spain', 'Asia', 'Japan'].indexOf(t)).filter((i) => i >= 0)).toEqual(expect.arrayContaining([0, 1, 2, 3, 4]))
+    const y = (name: string) => +new RegExp(`y="([\\d.]+)"[^>]*>${name}<`).exec(render(chart('bar', 'c,v,Region\nSpain,3,Europe\nJapan,9,Asia\nItaly,5,Europe', { group: 'Region', sort: 'desc' })))![1]
+    const at = ['Europe', 'Italy', 'Spain', 'Asia', 'Japan'].map(y)
+    expect(at).toEqual([...at].sort((a, b) => a - b))
+  })
+  it('gives each kind one color and explains it', () => {
+    const s = chart('scatter', 'c,a,b,Kind\nx,1,2,Inner\ny,2,3,Outer\nz,3,1,Inner', { tint: 'Kind' }), d = drawn(s)
+    expect(colorOf(s, d, 'x')).toBe(colorOf(s, d, 'z'))
+    expect(colorOf(s, d, 'x')).not.toBe(colorOf(s, d, 'y'))
+    expect(words(s)).toEqual(expect.arrayContaining(['Inner', 'Outer']))
+  })
+  it('reads the new parts of a saved chart and drops what is broken', () => {
+    const s = chart('table', shops, {}, { overlays: [goal], series: { Sales: { show: 'bar' } } })
+    expect(readSpec(JSON.parse(JSON.stringify(s)))).toMatchObject({ overlays: [goal], series: { Sales: { show: 'bar' } } })
+    expect(readSpec({ ...JSON.parse(JSON.stringify(s)), overlays: 'x', fills: [3], series: { Sales: { show: 'fire' } } })).toMatchObject({ overlays: [], fills: [], series: { Sales: {} } })
+  })
+})
+
+it('shows every chart type once in the picker', () => {
+  expect(KINDS.flatMap(([, ids]) => ids).sort()).toEqual(TYPES.map((t) => t.id).sort())
+})
+
+describe('dot spread, calendar and table', () => {
+  const chart = (type: Spec['type'], csv: string, patch: Partial<Spec> = {}) => newSpec({ type, table: parseText(csv), ...patch })
+  const words = (s: Spec) => [...render(s).matchAll(/<text[^>]*>([^<]*)/g)].map((m) => m[1])
+  const day = (i: number) => new Date(Date.UTC(2025, 0, 1) + i * 864e5).toISOString().slice(0, 10)
+  const daily = (n: number) => 'Day,Rain\n' + Array.from({ length: n }, (_, i) => `${day(i)},${(i * 7) % 23}`).join('\n')
+
+  it('moves dots apart until none covers another', () => {
+    const xs = Array.from({ length: 60 }, (_, i) => (i * 13) % 50).sort((a, b) => a - b), ys = swarm(xs, 3, 200)
+    for (let i = 0; i < xs.length; i++) for (let j = 0; j < i; j++) expect(Math.hypot(xs[i] - xs[j], ys[i] - ys[j])).toBeGreaterThan(5.8)
+  })
+  it('draws a dot for every value, and a row for each kind when grouped', () => {
+    const csv = 'p,Pay,Team\na,3,Red\nb,4,Blue\nc,5,Red', base = newSpec()
+    expect(render(chart('strip', csv)).match(/<circle/g)).toHaveLength(3)
+    expect(words(chart('strip', csv, { marks: { ...base.marks, group: 'Team' } }))).toEqual(expect.arrayContaining(['Red', 'Blue']))
+  })
+  it('names every month of a year and asks for dates when there are none', () => {
+    const s = chart('calendar', daily(365))
+    for (const m of ['Jan', 'Feb', 'Mar', 'Jun', 'Jul', 'Dec']) expect(words(s)).toContain(m)
+    expect(runChecks(s).map((c) => c.id)).not.toContain('dates')
+    expect(runChecks(chart('calendar', 'c,v\nParis,3\nRome,4')).map((c) => c.id)).toContain('dates')
+  })
+  it('says when two rows share a day', () => {
+    expect(runChecks(chart('calendar', daily(20) + '\n2025-01-03,9')).find((c) => c.id === 'twice')!.text).toMatch(/^1 row shares/)
+  })
+  it('counts the rows of a table that do not fit, and one step makes room', () => {
+    const s = chart('table', 'c,v\n' + Array.from({ length: 40 }, (_, i) => `Row ${i},${i}`).join('\n'))
+    expect(words(s).some((t) => /^and \d+ more rows$/.test(t))).toBe(true)
+    const taller = runChecks(s).find((c) => c.id === 'rows')!.fix!.apply(s)
+    expect(words(taller)).toContain('Row 39')
+    expect(words(taller).some((t) => /more rows/.test(t))).toBe(false)
+  })
+  it('joins the columns of a table with a line only when they have an order', () => {
+    expect(words(chart('table', 'c,2020,2021,2022\nx,1,2,3\ny,2,3,4'))).toContain('2020 to 2022')
+    expect(words(chart('table', 'c,Madrid,Paris,Rome\nx,1,2,3\ny,2,3,4'))).not.toContain('Madrid to Rome')
+  })
+  it('keeps names and numbers whole in a narrow table', () => {
+    const s = chart('table', 'City,Country,2021,2022,2023,2024\nBarcelona,Spain,1234,2345,3456,4567', { width: 380 })
+    expect(words(s)).toEqual(expect.arrayContaining(['Barcelona', '2021', '2024', '1,234', '4,567']))
+  })
+})

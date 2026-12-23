@@ -2,15 +2,15 @@ import { ArrowLeft, Check, ChevronRight, ClipboardPaste, Copy, Eye, EyeOff, High
 import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { runChecks } from '../chart/checks'
 import { dataOf } from '../chart/data'
-import { axisEnds, colorOf, drawn, entities, formatter, reach, sideways, typedNumber } from '../chart/render'
+import { axisEnds, colorOf, drawn, entities, formatter, reach, sideways, tinted, tintOf, typedNumber } from '../chart/render'
 import { activeSettings, getAt, PARTS, partName, settingId, type Part } from '../chart/settings'
-import { fitSize, newNote, scaled, sheetScale, themeOf } from '../chart/themes'
-import { hasBands, hasLines, isLine, TYPES, type Note, type Spec } from '../chart/types'
-import { edit, jump, openPart, pick, put, styleAll, useChart, useStore } from '../store'
+import { FONTS, fitSize, newNote, scaled, sheetScale, themeOf } from '../chart/themes'
+import { hasBands, hasFills, hasLines, hasOverlays, isLine, KINDS, TYPES, type ChartType, type Fill, type Note, type Overlay, type Spec } from '../chart/types'
+import { edit, isTool, jump, openPart, pick, put, styleAll, useChart, useStore, type Tool } from '../store'
 import { removeBand, removeLine, removeNote, toggleEmphasis } from './Canvas'
 import { Thumb } from './Chart'
 import { ColorButton, Field, Pick, Segment } from './controls'
-import { Colors, Logo } from './Looks'
+import { Colors, Logo, Themes } from './Looks'
 import { useMine } from './mine'
 import { toast } from './toast'
 
@@ -19,6 +19,8 @@ export const pasteStyle = () => {
   const from = useStore.getState().copiedStyle
   if (from) edit((s) => ({ ...s, style: scaled(from.style, sheetScale(s) / from.size) }))
 }
+
+export const TOOLS: Record<Tool, string> = { type: 'Type', theme: 'Theme', size: 'Size' }
 
 /** The settings card. It sits beside the sheet, level with what was picked. */
 export function Inspector({ left, level, onData }: { left: number; level: number; onData: () => void }) {
@@ -61,11 +63,11 @@ export function Inspector({ left, level, onData }: { left: number; level: number
     <aside className="inspector" ref={card} aria-label="Chart settings" style={{ left, top }}>
       <header>
         {part !== 'all' && <button className="icon" aria-label="Back to all settings" onClick={() => openPart('all')}><ArrowLeft /></button>}
-        <h2>{part === 'all' ? 'Settings' : part === 'checks' ? 'Suggestions' : partName(spec, part)}</h2>
+        <h2>{part === 'all' ? 'Settings' : part === 'checks' ? 'Suggestions' : isTool(part) ? TOOLS[part] : partName(spec, part)}</h2>
         <button className="icon" aria-label="Close settings" title="Close" onClick={() => openPart(null)}><X /></button>
       </header>
       <div className="panel" ref={body} key={part}>
-        {part === 'all' ? <Overview spec={spec} /> : part === 'checks' ? <Checks spec={spec} onData={onData} /> : <Detail spec={spec} part={part} flash={flash} />}
+        {part === 'all' ? <Overview spec={spec} /> : part === 'checks' ? <Checks spec={spec} onData={onData} /> : part === 'type' ? <Types spec={spec} /> : part === 'theme' ? <section><Themes spec={spec} /></section> : part === 'size' ? <Sizes spec={spec} /> : <Detail spec={spec} part={part} flash={flash} />}
       </div>
     </aside>
   )
@@ -75,7 +77,7 @@ function summary(s: Spec, part: Part): string {
   const d = dataOf(s)
   const vals = d.series.flatMap((x) => x.values).filter((v): v is number => v !== null)
   switch (part) {
-    case 'chart': return themeOf(s.style, useMine.getState().themes)?.name ?? 'Custom'
+    case 'chart': return FONTS.find((f) => f.value === s.style.font)?.label ?? s.style.font
     case 'logo': return s.style.logo ? 'Shown' : 'None'
     case 'title': return s.title || 'Empty'
     case 'description': return s.description || 'Empty'
@@ -84,32 +86,47 @@ function summary(s: Spec, part: Part): string {
     case 'labels': return s.labels.show ? 'Shown' : 'Hidden'
     case 'format': return vals.length ? formatter(s, [Math.max(...vals)])(Math.max(...vals)) : ''
     case 'legend': return { auto: 'Auto', direct: 'On lines', top: 'Top', none: 'None' }[s.legend]
-    case 'refs': return String((hasLines(s.type) ? s.lines.length : 0) + (hasBands(s.type) ? s.bands.length : 0))
+    case 'refs': return String((hasLines(s.type) ? s.lines.length : 0) + (hasBands(s.type) ? s.bands.length : 0) + (hasOverlays(s.type) ? s.overlays.length : 0) + (hasFills(s.type) ? s.fills.length : 0))
     case 'notes': return String(s.notes.length)
     case 'source': return s.source || 'Empty'
     default: return isLine(s.type) ? `${s.marks.line}px` : { none: 'As typed', desc: 'Largest first', asc: 'Smallest first' }[s.marks.sort]
   }
 }
 
-const GROUPS: Part[][] = [['chart', 'logo'], ['title', 'description', 'source'], ['series', 'marks', 'legend'], ['refs', 'notes'], ['values', 'labels', 'format']]
+const GROUPS: Part[][] = [['title', 'description', 'source'], ['series', 'marks', 'legend'], ['refs', 'notes'], ['values', 'labels', 'format']]
 
 function Overview({ spec }: { spec: Spec }) {
   const settings = activeSettings(spec)
   const checks = runChecks(spec).length
   const has = (p: Part) => p === 'series' || p === 'notes' || p === 'logo' || (p === 'refs' && (hasLines(spec.type) || hasBands(spec.type))) || settings.some((x) => x.part === p)
+  const tool = (t: Tool, now: string) => <button data-part-row={t} className="row" onClick={() => openPart(t)}><span>{TOOLS[t]}</span><em>{now}</em><ChevronRight /></button>
   const row = (p: Part) => <button key={p} data-part-row={p} className="row" onClick={() => openPart(p)}><span>{partName(spec, p)}</span><em>{summary(spec, p)}</em><ChevronRight /></button>
   return <>
+    <section className="rows">
+      {tool('type', nameOfType(spec.type))}
+      {tool('theme', themeOf(spec.style, useMine.getState().themes)?.name ?? 'Custom')}
+      {tool('size', `${spec.width} × ${spec.height}`)}
+      {row('chart')}
+      {row('logo')}
+    </section>
     {GROUPS.map((g, i) => <section key={i} className="rows">{g.filter(has).map(row)}</section>)}
     <section className="rows"><button className="row" data-part-row="checks" onClick={() => openPart('checks')}><span>Suggestions</span><em>{checks || 'None'}</em><ChevronRight /></button></section>
   </>
 }
 
-export function Types({ spec }: { spec: Spec }) {
-  return (
-    <div className="types" role="group" aria-label="Chart type">
-      {TYPES.map((t) => <button key={t.id} aria-label={t.name} aria-pressed={t.id === spec.type} onClick={() => put(['type'], t.id)}><Thumb spec={spec} type={t.id} />{t.name}</button>)}
-    </div>
-  )
+const nameOfType = (id: ChartType) => TYPES.find((t) => t.id === id)!.name
+
+function Types({ spec }: { spec: Spec }) {
+  const now = useRef<HTMLButtonElement>(null)
+  useEffect(() => { now.current?.scrollIntoView({ block: 'nearest' }) }, [])
+  return KINDS.map(([kind, ids]) => (
+    <section key={kind}>
+      <h3>{kind}</h3>
+      <div className="types" role="group" aria-label={kind}>
+        {ids.map((id) => <button key={id} ref={id === spec.type ? now : undefined} aria-label={nameOfType(id)} aria-pressed={id === spec.type} onClick={() => put(['type'], id)}><Thumb spec={spec} type={id} />{nameOfType(id)}</button>)}
+      </div>
+    </section>
+  ))
 }
 
 function Detail({ spec, part, flash }: { spec: Spec; part: Part; flash: string | null }) {
@@ -158,7 +175,7 @@ export function resize(width: number, height: number) {
     }
   })
 }
-export function Sizes({ spec }: { spec: Spec }) {
+function Sizes({ spec }: { spec: Spec }) {
   return (
     <div className="sizes" role="group" aria-label="Sheet size">
       {SIZES.map(([name, w, h]) => (
@@ -189,23 +206,31 @@ function Look({ spec }: { spec: Spec }) {
 function Series({ spec }: { spec: Spec }) {
   const picked = useStore((s) => s.picked)
   const d = dataOf(spec)
-  const { names, byRow } = entities(spec, d)
+  const { names, byRow } = entities(spec, d), tint = byRow ? tinted(spec) : null
   const shown = [...new Set(names)].slice(0, 60)
   const one = picked?.startsWith('series:') ? picked.slice(7) : null
   const color = (n: string) => colorOf({ ...spec, highlight: [] }, d, n)
   const own = one === null ? {} : spec.series[one] ?? {}
   const bright = spec.highlight.filter((h) => names.includes(h)), quiet = (n: string) => bright.length > 0 && !bright.includes(n)
+  const as = own.show ?? (names.length === 1 ? 'bar' : 'number')
   return <>
     {one !== null && names.includes(one) && <div className="one">
       <strong>{one || 'Unnamed'}</strong>
-      <div className="setting"><span>Color</span><Field label={`Color for ${one}`} control={{ kind: 'color' }} value={color(one)} onChange={(c) => put(['series', one, 'color'], c)} /></div>
+      {!(spec.type === 'table' && as === 'number') && <div className="setting"><span>Color</span><Field label={`Color for ${one}`} control={{ kind: 'color' }} value={color(one)} onChange={(c) => put(['series', one, 'color'], c)} /></div>}
       {quiet(one) && <p className="hint">Drawn grey while {bright.length > 1 ? `${bright.length} others are` : `${bright[0]} is`} emphasized</p>}
       <div className="setting"><span>Emphasize</span><Field label={`Emphasize ${one}`} control={{ kind: 'switch' }} value={spec.highlight.includes(one)} onChange={() => toggleEmphasis(one)} /></div>
+      {spec.type === 'table' && <Segment label={`Show ${one} as`} value={as} options={[{ value: 'number', label: 'Numbers' }, { value: 'bar', label: 'Bars' }, { value: 'shade', label: 'Shades' }]} onChange={(v) => put(['series', one, 'show'], v)} />}
       {isLine(spec.type) && spec.type !== 'area-stacked' && <>
         <div className="setting"><span>Width</span><Field label={`Width of ${one}`} control={{ kind: 'slider', min: 1, max: 16, step: 0.5, unit: 'px' }} value={own.width ?? spec.marks.line} onChange={(v) => put(['series', one, 'width'], v)} /></div>
         <Segment label="Dash" value={own.dash ?? 'solid'} options={[{ value: 'solid', label: 'Solid' }, { value: 'dashed', label: 'Dashed' }, { value: 'dotted', label: 'Dotted' }]} onChange={(v) => put(['series', one, 'dash'], v)} />
       </>}
     </div>}
+    {tint && <>
+      <h3>{tint.name}<em>{tint.words.length}</em></h3>
+      <ul className="series">
+        {tint.words.slice(0, 40).map((word) => <li key={word}><div><ColorButton label={`Color for ${word}`} value={tintOf(spec, tint.words, word)} onChange={(c) => put(['series', word, 'color'], c)} /><span className="name">{word}</span></div></li>)}
+      </ul>
+    </>}
     <h3>{byRow ? 'All marks' : 'All series'}<em>{names.length}</em></h3>
     <ul className="series">
       {shown.map((n) => {
@@ -259,7 +284,78 @@ export function addNote() {
   pick('note:' + note.id)
 }
 
+type Listed = 'overlays' | 'fills'
+const patchIn = <K extends Listed>(list: K, id: string, patch: Partial<Spec[K][number]>) => edit((s) => ({ ...s, [list]: (s[list] as { id: string }[]).map((x) => (x.id === id ? { ...x, ...patch } : x)) }), list + id + Object.keys(patch))
+export const dropFrom = (list: Listed, id: string) => { edit((s) => ({ ...s, [list]: (s[list] as { id: string }[]).filter((x) => x.id !== id) })); pick(null) }
+
+/** Marks on the bars that come from other columns. */
+function Overlays({ spec }: { spec: Spec }) {
+  const names = dataOf(spec).series.map((x) => ({ value: x.name, label: x.name }))
+  const set = (id: string, patch: Partial<Overlay>) => patchIn('overlays', id, patch)
+  return <>
+    <h3>Marks on each bar</h3>
+    {names.length < 2 && <p className="hint">Add a second column of numbers, such as a goal or last year, to compare each bar with it</p>}
+    {spec.overlays.map((x, i) => (
+      <div className="extra" key={x.id}>
+        <input className="field" aria-label={`Name of mark ${i + 1}`} value={x.label} placeholder={x.to ? `${x.column} to ${x.to}` : x.column} onChange={(e) => set(x.id, { label: e.target.value })} />
+        <button className="icon" aria-label={`Delete mark ${i + 1}`} onClick={() => dropFrom('overlays', x.id)}><Trash2 /></button>
+        <Pick label={`Column of mark ${i + 1}`} value={x.column} options={names} onChange={(column) => set(x.id, { column })} />
+        <Pick label={`End of mark ${i + 1}`} value={x.to} options={[{ value: '', label: 'One value' }, ...names.filter((n) => n.value !== x.column).map((n) => ({ ...n, label: `to ${n.label}` }))]} onChange={(to) => set(x.id, { to })} />
+        {x.to && <Segment label={`Look of mark ${i + 1}`} value={x.look} options={[{ value: 'shade', label: 'Shade' }, { value: 'error', label: 'Error bar' }]} onChange={(look) => set(x.id, { look })} />}
+        <Field label={`Color of mark ${i + 1}`} control={{ kind: 'color' }} value={x.color || spec.style.text} onChange={(color) => set(x.id, { color })} />
+      </div>
+    ))}
+    {names.length > 1 && <button className="btn" onClick={() => addOverlay(spec)}><Plus />Mark from a column</button>}
+  </>
+}
+export function addOverlay(spec: Spec) {
+  const names = dataOf(spec).series.map((x) => x.name), free = names.filter((n) => !spec.overlays.some((x) => x.column === n || x.to === n))
+  const column = free.length > 1 ? free.at(-1)! : names.at(-1)!
+  edit((s) => ({ ...s, overlays: [...s.overlays, { id: crypto.randomUUID(), column, to: '', look: 'shade', label: '', color: '' }] }))
+  openPart('refs')
+}
+
+/** Areas between two lines, or between a line and zero. */
+function Fills({ spec }: { spec: Spec }) {
+  const names = dataOf(spec).series.map((x) => ({ value: x.name, label: x.name }))
+  const set = (id: string, patch: Partial<Fill>) => patchIn('fills', id, patch)
+  return <>
+    <h3>Filled areas</h3>
+    {spec.fills.length === 0 && <p className="hint">Fill between two lines to show a range of uncertainty or a gap</p>}
+    {spec.fills.map((x, i) => {
+      const ends = [x.from, x.to].filter(Boolean), hidden = ends.every((n) => spec.series[n]?.hidden)
+      return (
+        <div className="extra" key={x.id}>
+          <input className="field" aria-label={`Name of area ${i + 1}`} value={x.label} placeholder="Name, shown in the key" onChange={(e) => set(x.id, { label: e.target.value })} />
+          <button className="icon" aria-label={`Delete area ${i + 1}`} onClick={() => dropFrom('fills', x.id)}><Trash2 /></button>
+          <Pick label={`First line of area ${i + 1}`} value={x.from} options={names} onChange={(from) => set(x.id, { from })} />
+          <Pick label={`Second line of area ${i + 1}`} value={x.to} options={[...names.filter((n) => n.value !== x.from).map((n) => ({ ...n, label: `to ${n.label}` })), { value: '', label: 'to zero' }]} onChange={(to) => set(x.id, { to })} />
+          <div className="setting"><span>Strength</span><Field label={`Strength of area ${i + 1}`} control={{ kind: 'slider', min: 5, max: 100, unit: '%' }} value={x.strength} onChange={(strength) => set(x.id, { strength })} /></div>
+          <div className="setting"><span>Color</span><Field label={`Color of area ${i + 1}`} control={{ kind: 'color' }} value={x.color || colorOf(spec, dataOf(spec), x.from)} onChange={(color) => set(x.id, { color })} /></div>
+          <div className="setting"><span>Other color where lower</span><Field label={`Other color where area ${i + 1} is lower`} control={{ kind: 'switch' }} value={!!x.below} onChange={(on) => set(x.id, { below: on ? spec.style.palette[1] ?? spec.style.muted : '' })} /></div>
+          {x.below && <div className="setting"><span>Lower color</span><Field label={`Lower color of area ${i + 1}`} control={{ kind: 'color' }} value={x.below} onChange={(below) => set(x.id, { below })} /></div>}
+          <div className="setting"><span>Hide its lines</span><Field label={`Hide the lines of area ${i + 1}`} control={{ kind: 'switch' }} value={hidden} disabled={names.length <= ends.length} onChange={(on) => edit((s) => ({ ...s, series: { ...s.series, ...Object.fromEntries(ends.map((n) => [n, { ...s.series[n], hidden: on }])) } }))} /></div>
+        </div>
+      )
+    })}
+    {names.length > 1 && <button className="btn" onClick={() => addFill(spec)}><Plus />Area between lines</button>}
+  </>
+}
+export function addFill(spec: Spec) {
+  const names = dataOf(spec).series.map((x) => x.name), low = names.find((n) => /low|lower|min|from|bajo|inferior/i.test(n)), high = names.find((n) => n !== low && /high|upper|max|to|alto|superior/i.test(n))
+  const [from, to] = low && high ? [high, low] : [names[0], names[1] ?? '']
+  edit((s) => ({ ...s, fills: [...s.fills, { id: crypto.randomUUID(), from, to, label: '', color: '', below: '', strength: 20 }] }))
+  openPart('refs')
+}
+
 function Lines({ spec }: { spec: Spec }) {
+  return <>
+    <Targets spec={spec} />
+    {hasOverlays(spec.type) && <Overlays spec={spec} />}
+    {hasFills(spec.type) && <Fills spec={spec} />}
+  </>
+}
+function Targets({ spec }: { spec: Spec }) {
   if (!hasLines(spec.type)) return hasBands(spec.type) ? <Bands spec={spec} /> : <p className="hint">This chart type has no axis to draw a target on. Try bars, columns or lines.</p>
   const set = (id: string, patch: { value?: string; label?: string }) =>
     edit((s) => ({ ...s, lines: s.lines.map((x) => (x.id === id ? { ...x, ...patch } : x)) }), 'line' + id + Object.keys(patch))

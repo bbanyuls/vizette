@@ -2,12 +2,12 @@ import { Command } from 'cmdk'
 import { useEffect, useState } from 'react'
 import { dataOf, nameOf, transpose } from '../chart/data'
 import { drawn, entities } from '../chart/render'
-import { hasBands, hasLines, isLine, TYPES } from '../chart/types'
+import { hasBands, hasFills, hasLines, hasOverlays, isLine, TYPES } from '../chart/types'
 import { activeSettings, partName, settingId, SETTINGS, wordsOf, worksWith } from '../chart/settings'
 import { THEMES } from '../chart/themes'
 import { copyPng, saveBackup, saveCsv, savePng, saveSvg } from '../export'
 import { duplicate, edit, jump, open as openChart, openPart, pick, put, redo, remove, undo, useChart, useStore } from '../store'
-import { addLine, addBand, addNote, copyStyle, pasteStyle, resize, SIZES } from './Inspector'
+import { addFill, addLine, addBand, addOverlay, addNote, copyStyle, pasteStyle, resize, SIZES } from './Inspector'
 import { applyTheme } from './Looks'
 import { useMine } from './mine'
 import { toggleMode } from './mode'
@@ -40,6 +40,8 @@ export function Palette({ open, onOpen, onNew, onWeb, onData, onAll }: { open: b
     ...(charts.length > 1 ? [['Delete this chart', 'remove trash', () => { remove(spec.id); toast('Chart deleted, ⌘Z to undo') }]] as [string, string, () => unknown][] : []),
     ['See all charts', 'browse overview list grid library shelf shelves folder project', onAll], ['Suggestions', 'check problems advice improve', () => openPart('checks')], ['Add a note', 'annotation text', addNote],
     ...(hasLines(spec.type) ? [['Add a target line', 'goal limit reference threshold', () => addLine('')], ['Add an average line', 'mean reference', () => addLine('average')]] as [string, string, () => unknown][] : []),
+    ...(hasOverlays(spec.type) && dataOf(spec).series.length > 1 ? [['Mark bars from a column', 'overlay goal target comparison last year error bar confidence interval range', () => addOverlay(spec)]] as [string, string, () => unknown][] : []),
+    ...(hasFills(spec.type) && dataOf(spec).series.length > 1 ? [['Fill between lines', 'area confidence interval uncertainty band range difference', () => addFill(spec)]] as [string, string, () => unknown][] : []),
     ...(hasBands(spec.type) ? [['Shade a range', 'band period highlight region', () => addBand(drawn(spec).cats)]] as [string, string, () => unknown][] : []),
     ['See as color blind', 'simulate deutan check', () => useStore.setState({ sight: 'blind' })], ['See as grey print', 'simulate black white check', () => useStore.setState({ sight: 'grey' })], ['See normal colors', '', () => useStore.setState({ sight: 'normal' })],
     ['Put on a website', 'embed html publish interactive iframe phone mobile responsive web', onWeb],

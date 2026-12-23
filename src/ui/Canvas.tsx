@@ -39,7 +39,7 @@ export function Canvas({ onData }: { onData: () => void }) {
   const [boxes, setBoxes] = useState<Box[]>([])
   const [hover, setHover] = useState<Box[]>([])
   const [tip, setTip] = useState<{ x: number; y: number; text: string } | null>(null)
-  const [editing, setEditing] = useState<string | null>(null)
+  const editing = useStore((s) => s.editing), setEditing = (id: string | null) => useStore.setState({ editing: id })
   const sight = useStore((s) => s.sight)
   const last = useRef<string | null>(null)
   const undoText = useRef<ReturnType<typeof mark>>(null)
@@ -158,7 +158,7 @@ export function Canvas({ onData }: { onData: () => void }) {
         {!editing && boxes.map((b, i) => <Mark key={i} box={b} picked />)}
 
         {edBox && (
-          <textarea className="inline-edit" autoFocus aria-label={`Edit ${kind}`} value={textOf(spec, editing)}
+          <textarea className="inline-edit" autoFocus aria-label={`Edit ${kind}`} placeholder={kind === 'title' ? 'What does the chart show?' : undefined} value={textOf(spec, editing)}
             onFocus={(e) => { undoText.current = mark(); e.target.select() }} onChange={(e) => writeText(editing, e.target.value)} onBlur={() => setEditing(null)}
             onKeyDown={(e) => { if (e.key === 'Escape' || (e.key === 'Enter' && !e.shiftKey)) { e.preventDefault(); e.stopPropagation(); if (e.key === 'Escape') rewind(undoText.current!); setEditing(null); paper.current?.focus() } }}
             style={{

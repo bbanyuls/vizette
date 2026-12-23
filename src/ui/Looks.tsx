@@ -41,7 +41,7 @@ export function Themes({ spec }: { spec: Spec }) {
       <h3>Yours</h3>
       {mine.length > 0 && <div className="themes" role="group" aria-label="Your themes">{mine.map((t) => tile(t, true))}</div>}
       <form onSubmit={save}>
-        <input className="field" aria-label="Name for your theme" placeholder="Name this chart’s look to reuse it" value={name} onChange={(e) => setName(e.target.value)} />
+        <input className="field" aria-label="Name for your theme" placeholder="Name this look" value={name} onChange={(e) => setName(e.target.value)} />
         <button className="btn" disabled={!name.trim()}>Save theme</button>
       </form>
     </div>

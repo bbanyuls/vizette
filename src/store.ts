@@ -10,7 +10,10 @@ const KEY = 'datahandle.charts.v2'
 const OLD_KEY = 'datahandle.charts.v1'
 
 /** What the settings card shows. `all` lists every part, null is closed. */
-export type View = Part | 'checks' | 'all' | null
+export type View = Part | Tool | 'checks' | 'all' | null
+/** Choices made by looking. They stay open while going from chart to chart. */
+export type Tool = 'type' | 'theme' | 'size'
+export const isTool = (v: View): v is Tool => v === 'type' || v === 'theme' || v === 'size'
 
 type Snapshot = { charts: Spec[]; current: string }
 interface State extends Snapshot {
@@ -19,6 +22,8 @@ interface State extends Snapshot {
   part: View
   /** The exact thing picked on the canvas, such as `series:Harbour`. */
   picked: string | null
+  /** The text being written on the sheet itself, by its canvas id. */
+  editing: string | null
   /** A setting to flash after jumping to it from search. */
   flash: string | null
   /** With the size of the sheet it came from, so text can be fitted to another. */
@@ -52,7 +57,7 @@ function load(): Snapshot {
 }
 
 export const useStore = create<State>(() => ({
-  ...load(), past: [], future: [], part: 'all', picked: null, flash: null, copiedStyle: null, saveFailed: false, sight: 'normal', aside: null,
+  ...load(), past: [], future: [], part: 'all', picked: null, editing: null, flash: null, copiedStyle: null, saveFailed: false, sight: 'normal', aside: null,
 }))
 const { getState: get, setState: set } = useStore
 
@@ -103,7 +108,7 @@ export const redo = () => travel('future', 'past')
 export const open = (id: string) => set({ current: id, picked: null })
 export function add(spec: Spec) {
   commit({ charts: place(get().charts, spec), current: spec.id })
-  set((s) => ({ picked: null, part: s.part && 'all' }))
+  set((s) => ({ picked: null, part: isTool(s.part) ? s.part : s.part && 'all' }))
 }
 /** A new chart ready to look at, before it is added to the list. */
 export function draft(table: string[][], type: ChartType = suggestTypes(table)[0], mark: Spec['mark'] = 'auto', total = 0): Spec {
@@ -153,8 +158,10 @@ export function remove(id: string) {
 export function pick(id: string | null) {
   if (!id || id === 'chart') return set((s) => ({ picked: null, part: s.part && 'all' }))
   const kind = id.split(':')[0]
-  set({ picked: id, part: ({ note: 'notes', ref: 'refs', band: 'refs' }[kind] ?? kind) as Part })
+  set({ picked: id, part: ({ note: 'notes', ref: 'refs', band: 'refs', overlay: 'refs', fill: 'refs' }[kind] ?? kind) as Part })
 }
+/** Open a text on the sheet for writing. */
+export const write = (id: string) => { pick(id); set({ editing: id }) }
 export const openPart = (part: View) => set({ part, picked: null })
 export function jump(part: Part, settingId: string) {
   set({ part, picked: null, flash: null })

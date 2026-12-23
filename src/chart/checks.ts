@@ -1,8 +1,8 @@
 import { contrast } from './color'
-import { dataOf, inOrder, isTime, unclear, unlike, unread } from './data'
+import { dataOf, wordColumns, inOrder, isTime, daysOf, unclear, unlike, unread } from './data'
 import { axisEnds, colorOf, drawn, entities, reach } from './render'
 import type { Part } from './settings'
-import { isBar, isFlat, isLine, isParts, isShare, isSingle, isStacked, type Spec } from './types'
+import { isBar, isFlat, isLine, isParts, isShare, isSingle, isStacked, SIZE, type Spec } from './types'
 
 export interface Check {
   id: string
@@ -49,7 +49,7 @@ export function runChecks(s: Spec): Check[] {
   if (lost)
     out.push({ id: 'lost', part: 'marks', serious: true, text: `${lost} of ${d.cats.length} rows ${lost === 1 ? 'is' : 'are'} not drawn. A dot needs both ${d.series[0].name} and ${d.series[1].name}.` })
 
-  const both = isBar(s.type) || isLine(s.type) || s.type === 'dots' || s.type === 'butterfly' || (s.type === 'heatmap' && !s.marks.each)
+  const both = isBar(s.type) || isLine(s.type) || s.type === 'dots' || s.type === 'butterfly' || (s.type === 'strip' && !s.marks.group) || (s.type === 'heatmap' && !s.marks.each)
   const apart = both && !(s.panels && s.free) && s.values.scale !== 'log' ? unlike(d) : null
   if (apart)
     out.push({ id: 'unlike', part: 'marks', serious: isStacked(s.type), text: `${apart[0]} is so much larger than ${apart[1]} that one axis cannot show both.`, ...(s.type === 'heatmap' ? { fix: { label: 'Shade each column on its own', apply: as('heatmap', { each: true }) } } : s.panels ? { fix: { label: 'Give each panel its scale', apply: (c: Spec) => ({ ...c, free: true }) } } : d.cats.length > 2 && !isTime(d.cats) && { fix: { label: 'Use a scatter', apply: as('scatter') } }) })
@@ -93,6 +93,20 @@ export function runChecks(s: Spec): Check[] {
     out.push({ id: 'pair', part: 'marks', serious: true, ...(total < 2 ? { text: `A scatter compares two columns of numbers, and the table has one.`, fix: { label: 'Use bars', apply: as('bar') } }
       : { text: `Only ${d.series[0].name} and ${d.series[1].name}${s.marks.size ? `, with ${s.marks.size} as size,` : ''} are shown. A scatter has room for two columns${s.marks.size ? ' and a size' : ''}.`, ...(!s.marks.size && { fix: { label: `Show ${d.series[2].name} as size`, apply: as('scatter', { size: d.series[2].name }) } }) }) })
 
+  if (s.type === 'calendar') {
+    const when = daysOf(d.cats), days = when && new Set(when).size
+    if (!when) out.push({ id: 'dates', part: 'marks', serious: true, text: 'A calendar needs a date with its year in every row, such as 2025-03-09.', fix: { label: 'Use columns', apply: as('column') } })
+    else if (days! < when.length) out.push({ id: 'twice', part: 'marks', serious: true, text: `${when.length - days!} ${when.length - days! > 1 ? 'rows share' : 'row shares'} a day with another row. Only the last one of each day is shown.`, fix: { label: 'Use lines', apply: as('line') } })
+    else if (days! * 5 < Math.max(...when) - Math.min(...when)) out.push({ id: 'sparse', part: 'marks', serious: true, text: 'Most days have no number. A calendar suits numbers for every day.', fix: { label: 'Use lines', apply: as('line') } })
+  }
+  if (s.type === 'strip' && s.marks.group && total > 1)
+    out.push({ id: 'first', part: 'marks', serious: true, text: `Only ${d.series[0].name} is shown, with a row for each ${s.marks.group}.`, fix: { label: 'Show every column', apply: as('strip', { group: '' }) } })
+
+  // A column of words with a few kinds says something the chart does not show yet.
+  const kinds = wordColumns(s).find((x) => x.distinct.length > 1 && x.distinct.length <= 8 && x.distinct.length <= d.cats.length / 2)
+  if (kinds && !s.marks.group && !s.marks.tint && (s.type === 'scatter' || (s.type === 'strip' && total === 1) || (isFlat(s.type) && !s.panels)))
+    out.push({ id: 'kinds', part: 'marks', text: `${kinds.name} sorts the rows into ${kinds.distinct.length} kinds, which the chart does not show.`, fix: s.type === 'scatter' ? { label: `Color by ${kinds.name}`, apply: as('scatter', { tint: kinds.name }) } : { label: `Group by ${kinds.name}`, apply: (c) => ({ ...c, marks: { ...c.marks, group: kinds.name } }) } })
+
   const noAnswer = isShare(s.type) ? d.series.find((x) => NO_ANSWER.test(x.name) && !s.series[x.name]?.color) : undefined
   if (noAnswer)
     out.push({ id: 'answer', part: 'series', text: `“${noAnswer.name}” is not a step on the scale. Grey sets it apart.`, fix: { label: 'Make it grey', apply: (c) => ({ ...c, series: { ...c.series, [noAnswer.name]: { ...c.series[noAnswer.name], color: c.style.muted } } }) } })
@@ -102,6 +116,10 @@ export function runChecks(s: Spec): Check[] {
 
   if ((s.type === 'donut' || s.type === 'waffle') && d.cats.length > 6)
     out.push({ id: 'slices', part: 'marks', text: `${d.cats.length} parts are hard to compare. Sorted bars show the ranking.`, fix: { label: 'Use sorted bars', apply: as('bar', { sort: 'desc' }) } })
+  else if (s.type === 'table' && d.cats.length * s.style.textSize * 1.6 > s.height - 130) {
+    const tall = Math.ceil((d.cats.length * s.style.textSize * 1.8 + 190) / 10) * 10
+    out.push({ id: 'rows', part: 'marks', text: `${d.cats.length} rows are more than fit.`, fix: tall <= SIZE.height[1] ? { label: 'Make the sheet taller', apply: (c) => ({ ...c, height: tall }) } : { label: 'Show the 15 largest', apply: (c) => ({ ...c, marks: { ...c.marks, sort: 'desc', limit: 15 } }) } })
+  }
   else if ((isFlat(s.type) || s.type === 'butterfly' || s.type === 'heatmap') && d.cats.length * s.style.textSize * 1.3 > s.height - 100)
     out.push({ id: 'rows', part: 'marks', text: `${d.cats.length} rows are more than fit, so some names are left out.`, fix: { label: 'Show the 15 largest', apply: (c) => ({ ...c, marks: { ...c.marks, sort: 'desc', limit: 15 } }) } })
   else if (isBar(s.type) && s.type !== 'column-waterfall' && s.marks.sort === 'none' && !ordered && d.series.length === 1 && d.cats.length > 4)
