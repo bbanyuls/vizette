@@ -1,4 +1,4 @@
-import { decimalMark, inOrder, interval, MAX_ROWS, outlier, unitsOf, readTable, readUnit, suggestTypes, wordColumns } from './data'
+import { decimalMark, inOrder, interval, MAX_ROWS, outlier, unitsOf, readTable, readUnit, suggestTypes, unlike, wordColumns } from './data'
 import { mapOfWords } from './maps'
 import { baseFrom } from './places'
 import { newSpec } from './themes'
@@ -26,7 +26,9 @@ export function draft(table: string[][], type: ChartType = mapOfWords(table) ?? 
   else if (isLine(type) && !isStacked(type)) {
     // Only suppress an outlier when it would flatten the other lines on a shared axis.
     const odd = outlier(all.series)
-    if (odd) hide([odd])
+    if (odd && all.series.length > 2) hide([odd])
+    // Of two, both are wanted: a price and how much was sold.
+    else if (all.series.length === 2 && unlike(all)) Object.assign(spec, { panels: true, free: true })
   }
   // Every name needs a line of its own.
   if ((isFlat(type) || type === 'heatmap') && all.cats.length * spec.style.textSize * 1.3 > spec.height - 110) spec.height = Math.min(SIZE.height[1], Math.ceil((all.cats.length * spec.style.textSize * 1.6 + 130) / 10) * 10)

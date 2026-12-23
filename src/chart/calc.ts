@@ -1,5 +1,5 @@
 import { dataOf, decimalMark, headingUnit, isBlank, readUnit, timesOf } from './data'
-import type { Calc, Spec } from './types'
+import { hasAxis, isMap, isParts, type Calc, type Spec } from './types'
 
 /** What can be worked out from a column, alone or with another one. */
 export const CALCS: { kind: Calc['kind']; label: string; two?: true; name: (a: string, b: string, per: number) => string; unit: 'same' | 'percent' | 'none' }[] = [
@@ -63,14 +63,16 @@ export function calculated(s: Spec): Spec {
   return { ...s, table: same ? s.table : table, calcs }
 }
 
+/** A scatter needs its two columns, and parts of a whole are drawn from the first one. There a new column only joins the table. */
+export const canStandAlone = (s: Pick<Spec, 'type'>) => s.type !== 'scatter' && !isParts(s.type)
 /** A chart with one more column. When its unit is not that of the others, it is drawn on its own. */
 export function addCalc(s: Spec, c: Calc, alone: boolean): Spec {
   const heads = new Set(s.table[0].map((h) => h.trim()))
   let name = c.name.trim() || calcOf(c.kind).name(c.of, c.by, c.per)
   for (let i = 2, base = name; heads.has(name); i++) name = `${base} ${i}`
   const next = calculated({ ...s, calcs: [...s.calcs, { ...c, name }] })
-  if (!alone) return next
+  if (!alone || !canStandAlone(s)) return next
   const others = dataOf(next).series.map((x) => x.name).filter((x) => x !== name), unit = readUnit(next.table.map((r) => [r[0], r.at(-1)!]))
-  return { ...next, format: { ...s.format, prefix: unit.prefix, suffix: unit.suffix, compact: false }, series: { ...next.series, ...Object.fromEntries(others.map((x) => [x, { ...next.series[x], hidden: true }])), [name]: {} } }
+  return { ...next, format: { ...s.format, prefix: unit.prefix, suffix: unit.suffix, compact: false }, map: isMap(s.type) ? { ...s.map, value: name } : s.map, values: hasAxis(s.type) && !isMap(s.type) ? { ...s.values, title: s.values.title || name } : s.values, series: { ...next.series, ...Object.fromEntries(others.map((x) => [x, { ...next.series[x], hidden: true }])), [name]: {} } }
 }
 export const emptyIn = (s: Spec, name: string) => { const x = dataOf(s).series.find((q) => q.name === name); return !x || x.values.every((v) => v === null) || s.table.slice(1).every((r) => isBlank(r[x.col] ?? '')) }

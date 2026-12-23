@@ -85,6 +85,12 @@ test('an embed works on another page, on desktop and phone', async ({ editor, pa
   }).toPass({ timeout: 5000 })
   await article.setViewportSize({ width: 390, height: 700 })
   await expect(frame.locator('.w360')).toBeVisible()
+  // A finger that is lifted leaves the value on the screen.
+  const touch = (type: string) => frame.locator('.w360 [data-tip]').last().evaluate((el, type) => { const b = el.getBoundingClientRect(); (type === 'pointerleave' ? document : el).dispatchEvent(new PointerEvent(type, { bubbles: type !== 'pointerleave', pointerType: 'touch', clientX: b.x + b.width / 2, clientY: b.y + b.height / 2 })) }, type)
+  await touch('pointerdown')
+  await touch('pointerup')
+  await touch('pointerleave')
+  await expect(frame.locator('#t')).toContainText('%')
   expect(outside).toEqual([])
 })
 

@@ -7,7 +7,7 @@ import { together } from '../chart/tip'
 import { sparkline } from '../chart/told'
 import { runs } from '../chart/words'
 import { onColor } from '../chart/color'
-import { hasPoints, SIZE, type Note, type Spec } from '../chart/types'
+import { hasPoints, isLine, SIZE, type Note, type Spec } from '../chart/types'
 import { partName, type Part } from '../chart/settings'
 import { guided } from '../chart/guides'
 import { asOpened, edit, mark, openPart, pick, put, rewind, settle, useChart, useStore } from '../store'
@@ -112,7 +112,13 @@ export function Canvas({ onData, onSearch }: { onSearch: () => void; onData: () 
 
   function down(e: React.PointerEvent) {
     if (e.button !== 0) return
-    const id = partAt(e.target)
+    let id = partAt(e.target)
+    // Where lines run close together, the point nearest to the pointer decides, and the picked line keeps its own.
+    if (id?.startsWith('series:') && isLine(spec.type) && !spec.panels) {
+      const p = paper.current!.getBoundingClientRect(), x = (e.clientX - p.x) / scale, y = (e.clientY - p.y) / scale, own = kind === 'series' && nearest(new Map([...spots].filter(([k]) => k.split('\0')[1] === name)), x, y, 8 / scale)
+      const near = own || nearest(spots, x, y, 8 / scale)
+      if (near) id = 'series:' + near.col
+    }
     if (!id?.startsWith('note:')) {
       // The first click picks a series, the next one a value of it.
       if (id === picked && kind === 'series') {
@@ -176,7 +182,7 @@ export function Canvas({ onData, onSearch }: { onSearch: () => void; onData: () 
     const id = partAt(e.target)
     setHover(id && id !== 'chart' && id !== picked ? find(id) : [])
     // The fill of an area may lie over the points of another.
-    const on = document.elementsFromPoint(e.clientX, e.clientY).find((el) => el.matches('.paper-svg circle[data-c]')) ?? (e.target as Element), text = spec.tip.show === 'none' ? null : on.getAttribute('data-tip')
+    const on = document.elementsFromPoint(e.clientX, e.clientY).filter((el) => el.matches('.paper-svg circle[data-c]')).map((el) => { const b = el.getBoundingClientRect(); return { el, far: Math.hypot(b.x + b.width / 2 - e.clientX, b.y + b.height / 2 - e.clientY) } }).sort((a, b) => a.far - b.far)[0]?.el ?? (e.target as Element), text = spec.tip.show === 'none' ? null : on.getAttribute('data-tip')
     const p = paper.current!.getBoundingClientRect()
     setTip(text ? { x: e.clientX - p.x, y: e.clientY - p.y, text, spark: on.getAttribute('data-spark') ?? '', all: together(on) } : null)
   }
@@ -216,8 +222,11 @@ export function Canvas({ onData, onSearch }: { onSearch: () => void; onData: () 
   const at = spot && spots.get(spot.row + '\0' + spot.col), all = at ? [{ x: at[0] * scale - 6, y: at[1] * scale - 6, w: 12, h: 12 }] : boxes
   const edge = all.length ? { l: Math.min(...all.map((b) => b.x)), r: Math.max(...all.map((b) => b.x + b.w)), t: Math.min(...all.map((b) => b.y)), b: Math.max(...all.map((b) => b.y + b.h)) } : null
   // A single value has its tooltip above it.
-  const upward = edge && !at && above + edge.t > 60
-  const beside: React.CSSProperties = edge ? { left: clamp((edge.l + edge.r) / 2, 120, Math.max(120, spec.width * scale - 120)), top: upward ? edge.t - 12 : edge.b + 12, translate: upward ? '-50% -100%' : '-50% 0' } : {}
+  // Nor over the arrow of a note, when that goes up.
+  const upward = edge && !at && above + edge.t > 60 && !(aimed?.to && aimed.to.y < aimed.y - 0.02)
+  /** Texts at the top stand close to each other, so their tools are at the end of their own line. */
+  const inline = edge && (kind === 'description' || (kind === 'title' && !upward))
+  const beside: React.CSSProperties = edge ? inline ? { left: Math.min(edge.r + 12, spec.width * scale - 12), top: (edge.t + edge.b) / 2, translate: edge.r + 180 > spec.width * scale ? '-100% -50%' : '0 -50%' } : { left: clamp((edge.l + edge.r) / 2, 120, Math.max(120, spec.width * scale - 120)), top: upward ? edge.t - 12 : edge.b + 12, translate: upward ? '-50% -100%' : '-50% 0' } : {}
 
   return (
     <div className="desk" ref={area} onPointerDown={(e) => e.target === e.currentTarget && pick(null)}>

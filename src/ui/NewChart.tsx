@@ -29,10 +29,10 @@ export function NewChart({ data, onData, shelf, onMade, onExamples }: { onExampl
   const settled = useDeferredValue(text ?? '')
   /** Which numbers to draw, when the table holds several. */
   const [about, setAbout] = useState<string>()
-  const { raw, table, total, named, ready, turned, by, latest, left, choice: several, topic, source, full } = useMemo(() => {
+  const { raw, table, total, named, ready, turned, by, latest, left, choice: several, topic, source, full, title } = useMemo(() => {
     const read = readPaste(settled), ready = isTable(read.table) && (readTable(read.table, mark).series.length > 0 || mapOfWords(read.table) !== null)
     const seen: Facing = ready ? facing(read.full, about) : { table: read.table, turned: false }
-    return { ...read, by: undefined, ...seen, topic: topicOf(seen), raw: read.table, ready, table: seen.table.slice(0, MAX_ROWS + 1), total: seen.turned ? seen.table.length - 1 : read.total }
+    return { ...read, by: undefined, ...seen, topic: topicOf(seen) || read.about, raw: read.table, ready, table: seen.table.slice(0, MAX_ROWS + 1), total: seen.turned ? seen.table.length - 1 : read.total }
   }, [settled, mark, maps, about])
   /** A table is read as it was pasted. Charts may need it turned. */
   const facingFor = (t: ChartType) => (t === 'table' ? raw : table)
@@ -46,7 +46,7 @@ export function NewChart({ data, onData, shelf, onMade, onExamples }: { onExampl
     // Positions have no other use than a map. A long list of places reads best as one too.
     const best: ChartType[] = isRoutes(table) ? ['route-map', ...(series.length ? [first] : [])] : !series.length ? mapOfWords(table) === 'locator-map' ? ['locator-map', 'region-map'] : ['region-map', 'symbol-map', 'locator-map'] : positions(series) ? series.length > 2 ? ['symbol-map', 'locator-map'] : ['locator-map', 'symbol-map'] : first === 'histogram' && found > cats.length * 0.9 ? [...maps, first, ...others] : [first, ...maps, ...others]
     return [...best.slice(0, 5), ...(series.length ? ['table' as const] : [])].map((type) => {
-      const spec = { ...draft(facingFor(type), type, mark, total), source, description: type === 'table' ? '' : topic }
+      const spec = { ...draft(facingFor(type), type, mark, total), source, title, description: type === 'table' ? '' : topic }
       const bounds = [...spec.fills.flatMap(f => [f.from, f.to]), ...spec.overlays.flatMap(o => [o.column, o.to])].filter(Boolean)
       const optional = Object.keys(spec.series).filter(n => spec.series[n].hidden && !bounds.includes(n))
       if (restored?.table === table && restored.type === type) {

@@ -1,4 +1,4 @@
-import { bare, headingUnit, isRate, isTime, unitOf, unitsOf } from './data'
+import { bare, headingUnit, isRate, isTime, sayCats, unitOf, unitsOf } from './data'
 import { drawn, formatter } from './render'
 import { isMap, isParts, isShare, isStacked, type Spec } from './types'
 
@@ -20,14 +20,16 @@ export function correlation(a: number[], b: number[]): number {
  */
 export function findings(s: Spec): Finding[] {
   const d = drawn(s), out: Finding[] = []
-  if (!d.series.length || !d.cats.length) return out
+  // The rows of a route map are pairs of places, and a moment to the minute reads badly in a sentence.
+  if (!d.series.length || !d.cats.length || s.type === 'route-map' || d.cats.some((c) => /\d{2}:\d{2}/.test(c))) return out
   const all = d.series.flatMap((x) => x.values.filter((v): v is number => v !== null))
   if (all.length < 2) return out
   const format = (x: (typeof d.series)[number]) => {
     const own = unitOf(s, x.name)
     return formatter({ format: own?.prefix || own?.suffix ? { ...s.format, prefix: own.prefix, suffix: own.suffix } : isShare(s.type) ? { ...s.format, prefix: '', suffix: '%' } : s.format }, x.values.filter((v) => v !== null))
   }
-  const row = (i: number) => bare(d.cats[i]), called = (x: { name: string }) => bare(x.name).replace(/\s*[([][^()[\]]*[)\]]\s*$/, '') || bare(x.name)
+  // Dates are written the way the chart writes them.
+  const said = sayCats(d.cats, s.labels.dates, s.format.locale), row = (i: number) => bare(said[i]), called = (x: { name: string }) => bare(x.name).replace(/\s*[([][^()[\]]*[)\]]\s*$/, '') || bare(x.name)
   const heading = (x: { name: string }) => (PLAIN.test(x.name.trim()) ? '' : called(x))
   const one = d.series.length === 1, alike = one || unitsOf(s, d.series.map((x) => x.name)).length < 2
 
@@ -47,7 +49,7 @@ export function findings(s: Spec): Finding[] {
     const fair = alike ? runs.filter((q) => q.i === 0 && q.j === d.cats.length - 1) : []
     if (one || !alike) for (const q of runs.slice(0, 2)) {
       if (Math.abs(q.to - q.from) > spread * 0.1) out.push({ id: 'change' + q.x.name, text: `${heading(q.x) || 'The value'} ${q.to > q.from ? 'rose' : 'fell'} ${moved(q)} between ${row(q.i)} and ${row(q.j)}`, at: { row: d.cats[q.j], col: q.x.name }, note: `${format(q.x)(q.to)} in ${row(q.j)}` })
-      else out.push({ id: 'flat' + q.x.name, text: `${heading(q.x) || 'The value'} was ${format(q.x)(q.to)} in ${row(q.j)}, close to ${format(q.x)(q.from)} in ${row(q.i)}` })
+      else if (Math.abs(q.to - q.from) <= Math.max(Math.abs(q.to), Math.abs(q.from)) * 0.05) out.push({ id: 'flat' + q.x.name, text: `${heading(q.x) || 'The value'} was ${format(q.x)(q.to)} in ${row(q.j)}, close to ${format(q.x)(q.from)} in ${row(q.i)}` })
     }
     else if (fair.length > 1) {
       const by = [...fair].sort((a, b) => b.to - b.from - (a.to - a.from)), most = by[0], least = by.at(-1)!
@@ -79,8 +81,8 @@ export function findings(s: Spec): Finding[] {
   if (count > 1 && (one || isMap(s.type) || isParts(s.type)) && s.type !== 'column-waterfall' && s.type !== 'histogram' && vals[i] !== vals[j]) {
     const ranked = vals.filter((v) => v !== null).sort((a, b) => b - a), sum = ranked.reduce((a, v) => a + v, 0), about = heading(main)
     out.push({ id: 'top', text: `The highest ${about ? lower(about) : 'value'}: ${row(i)}, ${say(vals[i]!)}`, at: { row: d.cats[i], col: main.name }, note: `Highest: ${say(vals[i]!)}` })
-    if (vals[j]! > 0 && vals[i]! / vals[j]! >= 1.5 && !/°/.test(headingUnit(main.name) + s.format.suffix)) { const times = vals[i]! / vals[j]!; out.push({ id: 'times', text: `The highest is ${times < 10 ? times.toLocaleString(s.format.locale, { maximumFractionDigits: 1 }) : Math.round(times).toLocaleString(s.format.locale)} times the lowest: ${row(i)} ${say(vals[i]!)}, ${row(j)} ${say(vals[j]!)}`, at: { row: d.cats[i], col: main.name } }) }
-    if (count > 5 && ranked.at(-1)! >= 0 && !isRate(s, main) && !s.marks.limit) { const part = ((ranked[0] + ranked[1] + ranked[2]) / sum) * 100; if (part > 50) out.push({ id: 'three', text: `The top three make up ${Math.round(part)}% of the total` }) }
+    if (vals[j]! > 0 && vals[i]! / vals[j]! >= 1.5 && vals[i]! / vals[j]! <= 100 && !/°/.test(headingUnit(main.name) + s.format.suffix)) { const times = vals[i]! / vals[j]!; out.push({ id: 'times', text: `The highest is ${times < 10 ? times.toLocaleString(s.format.locale, { maximumFractionDigits: 1 }) : Math.round(times).toLocaleString(s.format.locale)} times the lowest: ${row(i)} ${say(vals[i]!)}, ${row(j)} ${say(vals[j]!)}`, at: { row: d.cats[i], col: main.name } }) }
+    if (count > 5 && ranked.at(-1)! >= 0 && !isRate(s, main) && (isParts(s.type) || ranked.every(Number.isInteger)) && !s.marks.limit) { const part = ((ranked[0] + ranked[1] + ranked[2]) / sum) * 100; if (part > 50) out.push({ id: 'three', text: `The top three make up ${Math.round(part)}% of the total` }) }
     // Far above the rest, by the usual rule of boxplots.
     if (count > 7) { const q = (t: number) => ranked[Math.round((1 - t) * (count - 1))], far = q(0.75) + 3 * (q(0.75) - q(0.25)); if (ranked[0] > far && ranked[1] <= far && ranked[0] > ranked[1] * 1.3) out.push({ id: 'apart', text: `One stands far above the rest: ${row(i)}, ${say(vals[i]!)}`, at: { row: d.cats[i], col: main.name }, note: 'Far above the rest' }) }
     out.push({ id: 'least', text: `The lowest ${about ? lower(about) : 'value'}: ${row(j)}, ${say(vals[j]!)}`, at: { row: d.cats[j], col: main.name }, note: `Lowest: ${say(vals[j]!)}` })

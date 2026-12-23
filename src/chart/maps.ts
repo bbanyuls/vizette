@@ -227,11 +227,12 @@ function one(k: Kit, look: Look) {
   /** Lines are as thick as their numbers, up to the chosen width three times over. */
   const thick = (v: number | null) => (thumb ? 1 : plain || v === null ? s.marks.line * 0.8 : Math.max(0.8, (s.marks.line * 3 * v) / big))
 
-  // ---- the key
+  // ---- the key, which does not say again what stands right above it
+  const heading = [s.title, s.description].includes(cols[0].name) ? '' : cols[0].name
   if (!thumb && words && s.legend !== 'none' && s.map.tally !== 'off') T = tally(k, route ? links.map((q) => q.i) : spots ? spots.map((q) => q.i) : [...rows.values()], [L, T, R, B])
   else if (shown && !words && !alike && bubbles) {
-    const name = k.clip(cols[0].name, (R - L) * 0.45, 600), { ticks, say } = k.ticksFor(scaleLinear().domain([0, big]).range([0, 200]), 3, true), round = ticks.filter((v) => v > 0).slice(-3), marks = round.length ? round : [big], tall = route ? fs * 1.4 : Math.max(fs * 1.4, radius(marks.at(-1)!) * 2), mid = T + tall / 2
-    let x = L + k.w(name, fs, 600) + fs, g = k.text(L, mid + fs * 0.35, name, { fill: st.text, weight: 600 })
+    const name = k.clip(heading, (R - L) * 0.45, 600), { ticks, say } = k.ticksFor(scaleLinear().domain([0, big]).range([0, 200]), 3, true), round = ticks.filter((v) => v > 0).slice(-3), marks = round.length ? round : [big], tall = route ? fs * 1.4 : Math.max(fs * 1.4, radius(marks.at(-1)!) * 2), mid = T + tall / 2
+    let x = name ? L + k.w(name, fs, 600) + fs : L, g = name && k.text(L, mid + fs * 0.35, name, { fill: st.text, weight: 600 })
     for (const v of marks) {
       const r = route ? fs * 0.9 : radius(v), t = say(v)
       g += (route ? `<path d="M${x.toFixed(1)},${mid.toFixed(1)}h${(r * 2).toFixed(1)}" stroke="${esc(st.muted)}" stroke-width="${thick(v).toFixed(1)}"/>` : `<circle cx="${(x + r).toFixed(1)}" cy="${mid.toFixed(1)}" r="${r.toFixed(1)}" fill="none" stroke="${esc(st.muted)}"/>`) + k.text(x + r * 2 + 5, mid + fs * 0.35, t)
@@ -239,7 +240,7 @@ function one(k: Kit, look: Look) {
     }
     T += tall + fs * 0.6
     k.put(k.part('legend', g))
-  } else if (shown && !words && !bubbles) T = regionKey(k, scale, [s.title, s.description].includes(cols[0].name) ? '' : cols[0].name, hasGaps(s, k.all, (c) => value(cats.indexOf(c)) !== null), [L, T, R, B])
+  } else if (shown && !words && !bubbles) T = regionKey(k, scale, heading, hasGaps(s, k.all, (c) => value(cats.indexOf(c)) !== null), [L, T, R, B])
 
   // ---- the land
   const view = viewOf(base, (R - L) / Math.max(1, B - T), zoom)

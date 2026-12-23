@@ -1,3 +1,4 @@
+import { isRoutes } from './maps'
 import { totalRow } from './render'
 import { decimalMark, isBlank, isTime, readTable, shortens, timesOf, toNumber, transpose, WHEN } from './data'
 
@@ -147,7 +148,7 @@ function unranked(table: string[][]): string[][] {
   // Codes with letters in them, such as 2A or E06000001, beside the names they stand for.
   if (head.length > 2 && rows.length > 1 && rows.every((r) => /^(?=.*\d)[\p{L}\d._-]{1,14}$/u.test((r[0] ?? '').trim())) && rows.some((r) => /\p{L}/u.test(r[0] ?? '')) && !isTime(rows.map((r) => r[0] ?? '')) && names.every((n) => /\p{L}{2}/u.test(n) && toNumber(n, '.') === null) && kinds(names) === names.length) return table.map((r) => r.slice(1))
   // Regions beside their provinces: the column that never repeats is what the rows are.
-  if (head.length > 2 && rows.length > 2 && kinds(rows.map((r) => (r[0] ?? '').trim())) < rows.length && names.every((n) => /\p{L}{2}/u.test(n) && toNumber(n, '.') === null) && kinds(names) === names.length && !isTime(names)) return table.map(([a, b, ...more]) => [b, a, ...more])
+  if (head.length > 2 && rows.length > 2 && !isRoutes(table) && kinds(rows.map((r) => (r[0] ?? '').trim())) < rows.length && names.every((n) => /\p{L}{2}/u.test(n) && toNumber(n, '.') === null) && kinds(names) === names.length && !isTime(names)) return table.map(([a, b, ...more]) => [b, a, ...more])
   const counts = rows.length > 1 && head.length > 2 && /^(rank(ing)?|pos(ition|ici[oó]n)?|no|n[º°]|nr|#|puesto|rang|place|index)?\.?$/i.test(head[0].trim()) && places.every((n, i) => Number.isInteger(n) && (i ? n >= places[i - 1] && n <= i + 1 : n === 0 || n === 1))
   return counts && names.every((n) => /\p{L}/u.test(n)) && kinds(names) === names.length ? table.map((r) => r.slice(1)) : table
 }

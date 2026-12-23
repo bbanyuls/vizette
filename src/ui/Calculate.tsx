@@ -1,7 +1,7 @@
 import { Popover } from '@base-ui/react/popover'
 import { Calculator } from 'lucide-react'
 import { useState } from 'react'
-import { addCalc, calcOf, CALCS, emptyIn } from '../chart/calc'
+import { addCalc, canStandAlone, calcOf, CALCS, emptyIn } from '../chart/calc'
 import { bare, dataOf } from '../chart/data'
 import type { Calc } from '../chart/types'
 import { edit, useChart } from '../store'
@@ -39,7 +39,7 @@ function Make({ names, onDone }: { names: string[]; onDone: () => void }) {
       {about.two && <div className="setting"><span>Second</span><Pick label="Second column" value={by} onChange={setBy} options={options} /></div>}
       {kind === 'per' && <div className="setting"><span>Per</span><Pick label="Per how many" value={per} onChange={setPer} options={['1', '100', '1000', '100000', '1000000'].map((v) => ({ value: v, label: Number(v).toLocaleString('en-US') }))} /></div>}
       <div className="setting"><span>Name</span><input className="field" aria-label="Name of the new column" value={typed ?? usual} onChange={(e) => setTyped(e.target.value)} /></div>
-      <div className="setting"><span>Draw only this column</span><Field label="Draw only this column" control={{ kind: 'switch' }} value={own} onChange={setAlone} /></div>
+      {canStandAlone(spec) && <div className="setting"><span>Draw only this column</span><Field label="Draw only this column" control={{ kind: 'switch' }} value={own} onChange={setAlone} /></div>}
       {empty && <p className="error" role="status">Nothing to show. {about.two && of === by ? 'Choose two different columns' : 'These columns have no numbers this works with'}</p>}
       <button className="btn primary" disabled={empty}>Add column</button>
     </form>

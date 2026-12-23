@@ -853,8 +853,10 @@ export function render(input: Spec, o: Options = {}): string {
   function labelRoom() {
     return thumb || !s.labels.show || above ? 0 : Math.min(Math.max(...cats.map((c) => w(sayCat(c), fs, strong(c) ? 700 : 400))) + mast + 12 * unit, (R - L) * 0.38)
   }
+  /** The values of the panel being drawn when it stands on its own, and of the whole chart otherwise. */
+  function scaleVals() { return split && s.free ? cols.flatMap((c) => c.v.filter((v) => v !== null)) : flatVals }
   function barNumbers() {
-    return showNumbers() && !isStacked(s.type) ? Math.max(...flatVals.map((v) => w(num(v), fs, 700))) + 10 * unit + (s.type === 'bar-lollipop' ? mk.dot : 0) : 0
+    return showNumbers() && !isStacked(s.type) ? Math.max(0, ...scaleVals().map((v) => w(num(v), fs, 700))) + 10 * unit + (s.type === 'bar-lollipop' ? mk.dot : 0) : 0
   }
 
   /** One chart per series on a shared scale. The title of each panel replaces the legend. */
@@ -878,14 +880,6 @@ export function render(input: Spec, o: Options = {}): string {
       }
       box[1] += fs * 2
     }
-    const wide = box[2] - box[0] - lab, tall = box[3] - box[1], n = every.length
-    const gap = thumb ? 2 : horizontal ? 28 : 20, slim = thumb ? 8 : horizontal ? 90 + barNumbers() : 100
-    const most = Math.max(1, Math.min(n, Math.floor((wide + gap) / (slim + gap))))
-    /** Size of the largest 3:2 plot that fits when this many panels share a row. */
-    const plot = (k: number) => Math.min((wide - gap * (k - 1)) / k, (tall / Math.ceil(n / k) - fs * 4) * 1.5)
-    const across = s.across && !thumb ? Math.min(s.across, n) : horizontal ? most : Array.from({ length: most }, (_, i) => i + 1).reduce((a, k) => (plot(k) > plot(a) ? k : a))
-    const down = Math.ceil(n / across), pw = (wide - gap * (across - 1)) / across, ph = (tall - (thumb ? 2 : 12) * (down - 1)) / down
-    const titles = every.map((c) => fitted(c.name, pw, 2)), head = thumb ? 0 : fs * (0.55 + 1.15 * Math.max(...titles.map((t) => t.length)))
     const usual = { format, num }
     /** With a scale of its own, a panel has the unit and decimals of its own column too. */
     const units = (c: (typeof cols)[number]): typeof usual => {
@@ -894,6 +888,15 @@ export function render(input: Spec, o: Options = {}): string {
       const own = { ...s.format, ...(none && (u?.prefix || u?.suffix ? { prefix: u.prefix, suffix: u.suffix } : said === '%' ? { suffix: '%' } : /^[€$£¥]$/.test(said) ? { prefix: said } : {})) }
       return { format: own, num: formatter({ format: own }, c.v.filter((v) => v !== null)) }
     }
+    const widestNumber = () => Math.max(...every.map((c) => { cols = [c]; ({ format, num } = units(c)); const n = barNumbers(), both = c.v.some((v) => v !== null && v < 0) ? 2 : 1; cols = every; ({ format, num } = usual); return n * both }))
+    const wide = box[2] - box[0] - lab, tall = box[3] - box[1], n = every.length
+    const gap = thumb ? 2 : horizontal ? 28 : 20, slim = thumb ? 8 : horizontal ? 90 + widestNumber() : 100
+    const most = Math.max(1, Math.min(n, Math.floor((wide + gap) / (slim + gap))))
+    /** Size of the largest 3:2 plot that fits when this many panels share a row. */
+    const plot = (k: number) => Math.min((wide - gap * (k - 1)) / k, (tall / Math.ceil(n / k) - fs * 4) * 1.5)
+    const across = s.across && !thumb ? Math.min(s.across, n) : horizontal ? most : Array.from({ length: most }, (_, i) => i + 1).reduce((a, k) => (plot(k) > plot(a) ? k : a))
+    const down = Math.ceil(n / across), pw = (wide - gap * (across - 1)) / across, ph = (tall - (thumb ? 2 : 12) * (down - 1)) / down
+    const titles = every.map((c) => fitted(c.name, pw, 2)), head = thumb ? 0 : fs * (0.55 + 1.15 * Math.max(...titles.map((t) => t.length)))
     every.forEach((c, i) => {
       ({ format, num } = units(c))
       const col = i % across, row = Math.floor(i / across)
@@ -922,9 +925,11 @@ export function render(input: Spec, o: Options = {}): string {
     if (named) T += fs * (1.4 + (named - 1) * 1.3)
     const head = above ? fs * 1.5 : 0, slot = (B - T) / cats.length - head
     if (isBar(s.type) && !isStacked(s.type)) roomy = cols.length > 1 ? (slot * mk.thickness) / 100 / cols.length > fs * 0.9 : slot > fs * 1.05
-    const axisShown = showAxis()
-    const m = barNumbers()
-    if (m) { r -= flatVals.some((v) => v >= 0) ? m : 0; l += flatVals.some((v) => v < 0) ? m : 0 }
+    const seen = scaleVals(), after = seen.some((v) => v >= 0), before = seen.some((v) => v < 0)
+    // Bars need a width of their own. When their numbers would take it, the axis says the values instead.
+    if (barNumbers() * (+after + +before) > (r - l) * 0.7) roomy = false
+    const axisShown = showAxis(), m = barNumbers()
+    if (m) { r -= after ? m : 0; l += before ? m : 0 }
     /** The last value less the first, with its sign. A difference of shares is in points, not percent. */
     const gapOf = (k: number) => { const n = +(cols.at(-1)!.v[k]! - cols[0].v[k]!).toPrecision(12); return (n > 0 ? '+' : '') + formatter({ format: { ...format, suffix: format.suffix.trim() === '%' ? '' : format.suffix } }, flatVals)(n) }
     const gapRoom = s.type === 'dots' && mk.gap && !thumb && cols.length > 1 ? Math.max(w(mk.gapName, fs), ...cats.map((_, k) => (cols[0].v[k] === null || cols.at(-1)!.v[k] === null ? 0 : w(gapOf(k), fs, 700)))) + 18 * unit : 0
