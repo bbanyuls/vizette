@@ -3,9 +3,6 @@ import type { Feature, Geometry } from 'geojson'
 import { feature } from 'topojson-client'
 import type { GeometryCollection, Topology } from 'topojson-specification'
 import regionNames from './atlas/regions.json'
-import spainFile from './atlas/spain.json'
-import statesFile from './atlas/states.json'
-import worldFile from './atlas/world.json'
 
 /** Maps to draw on. `auto` finds the one the places belong to. */
 export const BASES = [
@@ -38,7 +35,8 @@ const read = (file: unknown, name: string): Features => {
   const t = file as Topology
   return feature(t, t.objects[name] as GeometryCollection<Props>).features
 }
-const FILES = { world: () => read(worldFile, 'world'), states: () => read(statesFile, 'states'), spain: () => read(spainFile, 'provinces'), 'spain-regions': () => read(spainFile, 'regions') }
+/** The maps that names are looked up in, with the part of their file they are in. */
+const FILES = { world: ['world', 'world'], states: ['states', 'states'], spain: ['spain', 'provinces'], 'spain-regions': ['spain', 'regions'] } as const
 type Ready = keyof typeof FILES
 type File = Ready | 'municipalities' | Land | `own:${string}`
 const inApp = (f: File): f is Ready => f in FILES
@@ -61,8 +59,16 @@ let ownMaps: { id: string; name: string }[] = [], fetchOwn: (id: string) => Prom
 export function useOwnMaps(list: typeof ownMaps, get: typeof fetchOwn) { ownMaps = list; fetchOwn = get; for (const f of lost) if (f.startsWith('own:')) { lost.delete(f); asked.delete(f) } changed() }
 export const labelOf = (b: Base): string => MAPS.find((m) => m.value === b)?.label ?? ownMaps.find((m) => 'own:' + m.id === b)?.name ?? 'Your own map'
 
+type Atlas = Record<(typeof FILES)[Ready][0], unknown> & { flags: Record<string, [box: string, body: string]> }
+let atlas: Atlas | null = null, opening: Promise<void> | null = null
+/** These files are larger than the rest of the app, so a page can show its first charts before them. Until then no name is a place. */
+export const loadAtlas = (): Promise<void> => (opening ??= Promise.all([import('./atlas/world.json'), import('./atlas/states.json'), import('./atlas/spain.json'), import('./atlas/flags.json')])
+  .then(([world, states, spain, flags]) => { atlas = { world: world.default, states: states.default, spain: spain.default, flags: flags.default as unknown as Atlas['flags'] }; changed() }, () => { opening = null }))
+export const flagOf = (code: string) => atlas?.flags[code]
+
 function load(f: File): Promise<void> {
-  if (inApp(f) || held.has(f)) return Promise.resolve()
+  if (inApp(f)) return loadAtlas()
+  if (held.has(f)) return Promise.resolve()
   if (!asked.has(f)) asked.set(f, (f.startsWith('own:') ? fetchOwn(f.slice(4)) : LAZY[`./atlas/regions/${f}.json`]()).then((t) => { held.set(f, read(t, 'places')) }, () => {
     lost.add(f)
     // A lost connection may come back.
@@ -71,10 +77,10 @@ function load(f: File): Promise<void> {
   return asked.get(f)!
 }
 /** Whether a map can be drawn now. One that is not here yet is sent for. */
-export function mapState(b: Known): 'here' | 'coming' | 'lost' { const f = fileOf(b); if (inApp(f) || held.has(f)) return 'here'; if (lost.has(f)) return 'lost'; void load(f); return 'coming' }
+export function mapState(b: Known): 'here' | 'coming' | 'lost' { const f = fileOf(b); if (inApp(f) ? atlas : held.has(f)) return 'here'; if (lost.has(f)) return 'lost'; void load(f); return 'coming' }
 /** Waits for the map of a chart before it is exported. */
 export const loadMap = (b: Known) => load(fileOf(b))
-const inside = cache((f: Ready) => FILES[f]())
+const inside = cache((f: Ready) => { const [file, part] = FILES[f]; return atlas ? read(atlas[file], part) : [] })
 const features = (f: File): Features => { if (inApp(f)) return inside(f); void load(f); return held.get(f) ?? [] }
 
 // ---- names

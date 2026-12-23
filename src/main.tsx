@@ -7,6 +7,7 @@ import '@fontsource-variable/figtree'
 import '@fontsource-variable/ibm-plex-sans'
 import '@fontsource-variable/newsreader'
 import '@fontsource-variable/bricolage-grotesque'
+import { loadAtlas } from './chart/places'
 import { FONTS } from './chart/themes'
 import { bring } from './start'
 import { add } from './store'
@@ -18,8 +19,8 @@ import './ui/mode'
 const begun = bring()
 if (begun) add(begun)
 
-// Text is measured while drawing, so the chart fonts must be ready first.
+// Text is measured while drawing, so the chart fonts must be ready first. Places in a table are looked up in the maps.
 const fonts = Promise.all(FONTS.map((f) => document.fonts.load(`400 16px "${f.value}"`)))
-Promise.race([fonts, new Promise((r) => setTimeout(r, 2500))])
+Promise.all([Promise.race([fonts, new Promise((r) => setTimeout(r, 2500))]), loadAtlas()])
   .catch(() => {})
   .then(() => createRoot(document.getElementById('root')!).render(<App />))

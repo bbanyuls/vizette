@@ -3,7 +3,7 @@ import { mix, onColor } from './color'
 import { bare, dataOf, readTable, wordColumns, type Data } from './data'
 import { esc, real, rect, saying, type Kit } from './more'
 import ICONS from './atlas/icons.json'
-import { aboutOf, baseFor, baseFrom, citiesHere, citiesKnown, focusOf, globeAt, homeMap, isPosition, loadCities, loadMap, mapState, matchPlaces, positions, viewOf, whereAre, type Known } from './places'
+import { aboutOf, baseFor, baseFrom, citiesHere, citiesKnown, focusOf, globeAt, homeMap, isPosition, loadAtlas, loadCities, loadMap, mapState, matchPlaces, positions, viewOf, whereAre, type Known } from './places'
 import { tintOf } from './render'
 import { isMap, type Marker, type Spec } from './types'
 
@@ -107,6 +107,7 @@ export function mapOfWords(table: string[][]): 'region-map' | 'locator-map' | 'r
 /** Exports wait until the map they show has been loaded. */
 export const mapReady = async (s: Spec) => {
   if (!isMap(s.type)) return
+  await loadAtlas()
   if (siteOf(s, dataOf(s)).coming) await loadCities()
   await loadMap(baseOf(s, dataOf(s)))
 }

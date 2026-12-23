@@ -8,6 +8,7 @@ import '@fontsource-variable/figtree'
 import '@fontsource-variable/ibm-plex-sans'
 import '@fontsource-variable/newsreader'
 import '@fontsource-variable/bricolage-grotesque'
+import { loadAtlas } from '../chart/places'
 import { Checks } from './Checks'
 import { End } from './End'
 import { Hero } from './Hero'
@@ -18,11 +19,11 @@ import { Sizes } from './Sizes'
 const at = (id: string) => document.getElementById(id)!
 createRoot(at('hero')).render(<Hero />)
 
-/** Charts further down are drawn when they come close, or one by one while nothing else happens. */
+/** Charts further down are drawn when they come close, or one by one while nothing else happens. Some of them are maps. */
 const later = new Map<Element, () => void>()
 const now = (el: Element) => { near.unobserve(el); later.get(el)?.(); later.delete(el) }
 const near = new IntersectionObserver((all) => { for (const e of all) if (e.isIntersecting) now(e.target) }, { rootMargin: '800px' })
-const when = (el: HTMLElement, into: HTMLElement, node: ReactNode) => { later.set(el, () => createRoot(into).render(node)); near.observe(el) }
+const when = (el: HTMLElement, into: HTMLElement, node: ReactNode) => { later.set(el, () => void loadAtlas().then(() => createRoot(into).render(node))); near.observe(el) }
 when(at('paste'), at('paste'), <Paste />)
 const looks = at('looks')
 when(looks, looks.appendChild(document.createElement('div')), <Looks band={looks} />)
