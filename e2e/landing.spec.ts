@@ -446,3 +446,12 @@ test('all export formats fit beside a phone chart without covering its handle', 
   await stage.getByRole('button', { name: 'Save page' }).click()
   expect((await file).suggestedFilename()).toMatch(/\.html$/)
 })
+
+test('pasted chart titles preserve place names and omit unused text columns', async ({ page }) => {
+  await page.locator('#paste').scrollIntoViewIfNeeded()
+  await page.getByRole('button', { name: 'Paste your own' }).click()
+  const table = page.getByLabel('Your table')
+  await table.fill('Year\tRome\tParis\tNotes\n2019\t8\t8\tApple\n2020\t10\t10\tPear')
+  await table.blur()
+  await expect(page.locator('.made .sheet')).toContainText('Rome and Paris by year')
+})

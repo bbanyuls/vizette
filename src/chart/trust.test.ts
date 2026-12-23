@@ -79,7 +79,7 @@ test('a semicolon table keeps its decimal commas below a title', () => {
   const rows = parseText('Ventas por región\nRegión;T1;T2;Total;Notas\nNorte;12,5;13,4;25,9;ok\nSur;9,1;8,7;17,8;')
   expect(rows.map((r) => r.length)).toEqual([5, 5, 5, 5])
   expect(rows[2].slice(0, 4)).toEqual(['Norte', '12,5', '13,4', '25,9'])
-  expect(parseText('Name,Note\nA,one; two\nB,three')[1]).toEqual(['A', 'one; two'])
+  expect(parseText('Name,Note\nA,one; two\nB,three; four')[1]).toEqual(['A', 'one; two'])
 })
 
 test('a total is found although most of its rows have a gap', () => {

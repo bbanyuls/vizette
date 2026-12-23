@@ -25,18 +25,20 @@ const TABLES = [
 const SEEN = 40
 type Tag = { row: number; columns?: number[]; /** Only this one is meant, not its whole row. */ cell?: string; kind: 'said' | 'read' | 'out'; label: string }
 
-/** Price, units and VAT: only a heading that is one plain word is written small. */
-const listed = (all: string[]) => all.map((x, i) => (i && /^\p{Lu}\p{Ll}+$/u.test(x) ? x.toLowerCase() : x)).reduce((a, b, i) => `${a}${i < all.length - 1 ? ',' : ' and'} ${b}`)
+const list = new Intl.ListFormat('en-GB')
 
 /** The chart of a pasted table, and what was understood of its lines. */
 function read(text: string, rows: string[][]): { spec: Spec; tags: Tag[] } | null {
   const p = readPaste(text)
   if (p.table.length < 2 || (!readTable(p.table).series.length && !mapOfWords(p.table))) return null
   const seen = facing(p.full), cells = p.table.slice(1).flatMap((r) => r.slice(1)), swapped = decimalMark(cells) === ',' ? cells.find((c) => /\d,\d/.test(c)) : undefined
-  const base = sampleSize(seen.table), sum = totalColumn(readTable(seen.table)), plain = draft(seen.table), drawn = sum ? { ...plain, series: { ...plain.series, [sum]: { hidden: true } } } : plain
+  const base = sampleSize(seen.table), data = readTable(seen.table), sum = totalColumn(data), plain = draft(seen.table), drawn = sum ? { ...plain, series: { ...plain.series, [sum]: { hidden: true } } } : plain
   // A table without a name gets what stands out in it.
-  const said = p.title || findings(drawn)[0]?.text, [by, ...heads] = seen.table[0], what = heads.filter((x) => x !== sum && x !== base)
-  const spec: Spec = { ...drawn, title: said || (drawn.type === 'histogram' ? `How ${/^values?$/i.test(what[0]) ? 'the values' : what[0].toLowerCase()} spread out` : (what.length > 3 ? `${what[0]} to ${what[what.length - 1]}` : listed(what)) + (by && ` by ${by.toLowerCase()}`)), description: said ? aboutOf(seen, p) : '', source: p.source }
+  const said = p.title || findings(drawn)[0]?.text, [by, ...heads] = seen.table[0], names = data.series.map((s) => s.name).filter((x) => x !== sum && x !== base)
+  const what = names.length && !isMap(drawn.type) && drawn.type !== 'table' ? names : heads.filter((x) => x !== sum && x !== base)
+  const topic = what.length > 3 ? `${what[0]} to ${what[what.length - 1]}` : list.format(what)
+  const fallback = drawn.type === 'histogram' ? `How ${!what[0] || /^values?$/i.test(what[0]) ? 'the values' : what[0].toLowerCase()} spread out` : topic && by ? `${topic} by ${by.toLowerCase()}` : topic || by
+  const spec: Spec = { ...drawn, title: said || fallback, description: said ? aboutOf(seen, p) : '', source: p.source }
   const head = rows.findIndex((r) => p.table[0].filter(Boolean).every((c) => r.includes(c)))
   // A table with its years across is turned to be drawn, and then a sum is one of its lines.
   const at = (what?: string | null | false) => (what ? rows.findIndex((r) => r.join(' ').toLowerCase().includes(what.toLowerCase())) : -1), column = (name: string | null): Partial<Tag> => { const j = name ? (rows[head]?.indexOf(name) ?? -1) : -1; return j < 0 ? { row: name ? rows.findIndex((r) => r[0].trim() === name) : -1 } : { row: head, columns: [j] } }

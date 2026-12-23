@@ -209,10 +209,24 @@ export function skipped(s: { table: string[][]; mark: Mark | 'auto' }): { name: 
   return null
 }
 
-/** Whether most lines have the same number of semicolons. A title above them has none, and the commas are then for decimals. */
+/** A title can throw off delimiter detection when the numbers below use decimal commas.
+ * Only override the CSV reader when semicolons give a more consistent column count. */
 function bySemicolon(lines: string[]) {
-  const full = lines.filter(Boolean), counts = full.map((l) => l.replace(/"[^"]*"/g, '').split(';').length - 1), same = Math.max(0, ...counts.filter(Boolean).map((n) => counts.filter((c) => c === n).length))
-  return same > 1 && same * 2 > full.length
+  const full = lines.filter(Boolean).map((l) => l.replace(/"[^"]*"/g, ''))
+  const consistent = (separator: string) => {
+    const counts = new Map<number, number>()
+    let most = 0
+    for (const line of full) {
+      const n = line.split(separator).length - 1
+      if (!n) continue
+      const rows = (counts.get(n) ?? 0) + 1
+      counts.set(n, rows)
+      most = Math.max(most, rows)
+    }
+    return most
+  }
+  const same = consistent(';')
+  return same > 1 && same * 2 > full.length && same > consistent(',')
 }
 
 export function parseText(text: string): string[][] {
@@ -223,7 +237,7 @@ export function parseText(text: string): string[][] {
     return square([row(lines[under - 1]), ...lines.slice(under + 1, end < 0 ? undefined : end).map(row)])
   }
   const { data } = Papa.parse<string[]>(text.replace(/^\ufeff?[^\S\t]*/, '').trimEnd(), {
-    delimiter: text.includes('\t') ? '\t' : bySemicolon(lines) ? ';' : '', skipEmptyLines: 'greedy',
+    delimiter: text.includes('\t') ? '\t' : text.includes(';') && bySemicolon(lines) ? ';' : '', skipEmptyLines: 'greedy',
   })
   return square(data)
 }
