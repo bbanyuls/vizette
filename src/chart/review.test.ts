@@ -481,3 +481,10 @@ describe('totals, units and years as people write them', () => {
     expect(readPaste('#\tMen\tWomen\n1\t30\t12\n2\t24\t18').table[0]).toHaveLength(3)
   })
 })
+
+test('a loss without its currency does not split a table of money into panels with scales of their own', () => {
+  const t = parseText('Region\tQ1\tQ2\tQ3\nNorth\t$1,200.50\t$1,310\tn/a\nEurope\t$900\t(120)\t$950\nAsia\t–\t$450\t$470')
+  expect(readUnit(t)).toMatchObject({ prefix: '$' })
+  expect(mixedUnit(t, 2)).toBeNull()
+  expect(draft(t).free).toBeFalsy()
+})

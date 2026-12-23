@@ -121,7 +121,10 @@ const isKelvin = (cells: string[], heading: string) => {
 const isNothing = (p: Parts) => !p.unit && !p.money && !/[1-9]/.test(p.digits)
 function columnParts(cells: string[], heading = '') {
   const short = shortens(cells), kelvin = isKelvin(cells, heading)
-  const parsed = cells.map(c => { const p = parts(c, short); return p && kelvin ? { ...p, power: p.power - 3, unit: 'K' } : p })
+  const read = cells.map(c => { const p = parts(c, short); return p && kelvin ? { ...p, power: p.power - 3, unit: 'K' } : p })
+  // Where most of a column is in one currency, a number without it is too, such as the loss in $900, (120), $950.
+  const paid = read.flatMap((p) => (p?.money ? [p.money] : [])), bare = read.filter((p) => p && !p.money && !p.unit).length
+  const parsed = paid.length > bare && new Set(paid).size === 1 ? read.map((p) => (p && !p.money && !p.unit ? { ...p, money: paid[0] } : p)) : read
   const some = parsed.filter((p) => p && !isNothing(p)), units = [...new Set((some.length ? some : parsed).flatMap(p => p ? [p.money + p.unit] : []))]
   const family = units.length > 1 && families.find(f => units.every(u => Object.hasOwn(f, u)))
   const base = family ? Object.keys(family)[0] : null
