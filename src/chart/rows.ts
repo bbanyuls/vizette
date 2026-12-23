@@ -1,7 +1,7 @@
 import { scaleLinear } from 'd3-scale'
 import { mix, onColor } from './color'
 import { flag, hasFlag } from './flags'
-import { inOrder, daysOf, unitOf, wordColumns, isYears } from './data'
+import { inOrder, isTime, daysOf, unitOf, wordColumns, isYears } from './data'
 import { esc, real, rect, saying, rowsIn, scaleKey, shader, stacked, type Kit } from './more'
 
 const middle = (list: number[]) => { const s = [...list].sort((a, b) => a - b), h = s.length >> 1; return s.length % 2 ? s[h] : (s[h - 1] + s[h]) / 2 }
@@ -126,7 +126,7 @@ export function table(k: Kit) {
     }
     return
   }
-  const pad = fs * 1.3, trend = mk.spark && cols.length > 1 && inOrder(cols.map((c) => c.name))
+  const pad = fs * 1.3, trend = mk.spark && cols.length > 1 && (isTime(cols.map((c) => c.name)) || (inOrder(cols.map((c) => c.name)) && new Set(cols.map((c) => c.name.replace(/\d+/g, ''))).size === 1))
   const fair = (t: string) => Math.max(...t.split(/\s+/).map((q) => k.w(q, fs, 600)))
   /** Room for a flag before each name. */
   const mast = s.labels.flags && cats.some(hasFlag) ? fs * 1.9 : 0

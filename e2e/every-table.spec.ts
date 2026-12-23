@@ -25,7 +25,7 @@ for (const [name, text] of Object.entries(TABLES)) test(`a table of ${name} can 
   const wrong = await page.evaluate(async ([name, text]) => {
     // Loaded by address from the development server, so nothing extra ends up in the app.
     const load = (m: string) => import(/* @vite-ignore */ `/src/chart/${m}.ts`)
-    const [{ draft }, { render }, { readPaste }, { facing }, { TYPES, isMap }, { mapReady }, { heightAt }] = await Promise.all(['draft', 'render', 'data', 'long', 'types', 'maps', 'page'].map(load))
+    const [{ draft }, { drawn, render }, { readPaste }, { facing }, { TYPES, isMap }, { mapReady }, { heightAt }] = await Promise.all(['draft', 'render', 'data', 'long', 'types', 'maps', 'page'].map(load))
     const out: string[] = [], host = document.body.appendChild(document.createElement('div'))
     host.style.cssText = 'position:fixed;left:0;top:0;z-index:99'
     for (const { id: type } of TYPES) for (const width of [300, 360, 720, 1080]) for (const panels of [false, true]) {
@@ -37,9 +37,12 @@ for (const [name, text] of Object.entries(TABLES)) test(`a table of ${name} can 
       if (/(width|height|\br)="-\d|NaN|Infinity|undefined/.test(svg)) say('A size that is not one')
       if (type === 'table') continue
       host.innerHTML = svg
-      const words = [...host.querySelectorAll('text')].filter((t) => t.textContent!.trim()).map((t) => ({ r: t.getBoundingClientRect(), t: t.textContent! }))
+      const words = [...host.querySelectorAll('text')].filter((t) => t.textContent!.trim()).map((t) => ({ r: t.getBoundingClientRect(), t: t.textContent!.replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, '') }))
       const off = words.find(({ r }) => r.left < -1.5 || r.right > width + 1.5 || r.top < -2 || r.bottom > height + 2)
       if (off) say(`“${off.t}” runs off the sheet`)
+      // Bars without a name say nothing, also when a phone shows them in panels.
+      const bars = drawn(s).cats
+      if (type === 'bar' && !s.marks.group && bars.length <= 6 && height > 400 && bars.length > 1 && [bars[0], bars.at(-1)].some((c: string) => !words.some((q) => c.startsWith(q.t.replace(/…$/, '').split(' ')[0])))) say('A bar without a name')
       const pair = words.flatMap((a, i) => words.slice(i + 1).filter((b) => Math.min(a.r.right, b.r.right) - Math.max(a.r.left, b.r.left) > 2 && Math.min(a.r.bottom, b.r.bottom) - Math.max(a.r.top, b.r.top) > Math.min(a.r.height, b.r.height) * 0.4).map((b) => `“${a.t}” over “${b.t}”`))[0]
       if (pair) say(pair)
       // Bars start at zero: to the right or up is more, to the left or down is less.

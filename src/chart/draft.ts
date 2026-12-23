@@ -1,4 +1,4 @@
-import { changeOf, decimalMark, inOrder, interval, MAX_ROWS, outlier, unitsOf, readTable, readUnit, suggestTypes, unlike, wordColumns } from './data'
+import { changeOf, decimalMark, inOrder, interval, MAX_ROWS, outlier, unitsOf, readTable, readUnit, sampleSize, suggestTypes, unlike, wordColumns } from './data'
 import { mapOfWords } from './maps'
 import { baseFrom } from './places'
 import { newSpec } from './themes'
@@ -7,6 +7,11 @@ import { isFlat, isLine, isMap, isStacked, SIZE, type ChartType, type Spec } fro
 
 /** A new chart ready to look at, before it is added to the list. */
 export function draft(table: string[][], type: ChartType = mapOfWords(table) ?? suggestTypes(table)[0], mark: Spec['mark'] = 'auto', rows = 0): Spec {
+  const base = type === 'table' || isMap(type) ? null : sampleSize(table)
+  if (base !== null) {
+    const at = readTable(table, mark).series.find((x) => x.name === base)!.col, rest = draft(table.map((r) => r.filter((_, i) => i !== at)), type, mark, rows)
+    return { ...rest, table, series: { ...rest.series, [base]: { hidden: true } } }
+  }
   const spec = newSpec({ table, type, mark, cut: Math.max(0, rows - MAX_ROWS) })
   if ((type === 'bar' || type === 'bar-lollipop') && !inOrder(readTable(table).cats)) spec.marks.sort = 'desc'
   spec.map.base = baseFrom(table[0][0])

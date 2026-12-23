@@ -5,7 +5,7 @@ import { dataOf, mixedUnit, parseText, readPaste, readTable, readUnit, unitsOf }
 import { draft } from './draft'
 import { findings } from './findings'
 import { facing } from './long'
-import { mapReady } from './maps'
+import { mapReady, siteOf } from './maps'
 import { loadCities } from './places'
 import { drawn, render } from './render'
 import { makeSet } from './reuse'
@@ -288,4 +288,33 @@ test('a city that may be another one is asked about', async () => {
   const spain = newSpec({ type: 'symbol-map', table: parseText('City,Shops\nMadrid,12\nBarcelona,18\nValencia,9\nSevilla,2\nParis,7') })
   await mapReady(spain)
   expect(runChecks(spain).some((c) => c.id === 'which')).toBe(false)
+})
+
+describe('a poll', () => {
+  const POLL = "\tVery satisfied\tFairly satisfied\tNeither\tFairly dissatisfied\tVery dissatisfied\tDon't know\tBase (n)\nAll adults\t12%\t34%\t18%\t21%\t13%\t2%\t2,014\n18–34\t9%\t31%\t22%\t23%\t14%\t1%\t512\n55+\t17%\t38%\t13%\t18%\t11%\t3%\t801"
+  test('opens as parts of a hundred, without the number of people asked', () => {
+    const s = draft(parseText(POLL))
+    expect(s.type).toBe('bar-share')
+    expect(drawn(s).series.map((x) => x.name)).not.toContain('Base (n)')
+    expect(s.table[0]).toContain('Base (n)')
+    expect(s.format.suffix).toBe('%')
+  })
+})
+test('an axis names the low end it has, and nothing is minus zero', () => {
+  const s = draft(parseText('Month\tRent (€)\tInflation (%)\nJan 2024\t1,120\t3.4\nFeb 2024\t1,135\t2.8\nMar 2024\t1,150\t3.2\nApr 2024\t1,149\t-0.3\nMay 2024\t1,190\t3.6\nJun 2024\t1,210\t3.4')), svg = render(s)
+  expect(svg).not.toContain('−0%')
+  expect(svg).toContain('−0.3%')
+})
+test('the country beside a city says which one it is', async () => {
+  const s = newSpec({ type: 'symbol-map', table: parseText('City,Country,Visitors\nMadrid,Spain,5\nValencia,Venezuela,2\nSevilla,Spain,1') })
+  await loadCities(); await mapReady(s)
+  expect(siteOf(s, dataOf(s)).spots!.find((q) => q.name === 'Valencia')!.lon).toBeLessThan(-60)
+  expect(runChecks(s).some((c) => c.id === 'which')).toBe(false)
+})
+test('footnotes that are left out are told', () => {
+  expect(readPaste('Type\t2023\t2024\nCulture*\t1\t2\nSport\t2\t3\n* Includes museums\nNote: Rounded').left).toEqual(['* Includes museums', 'Note: Rounded'])
+})
+test('a table draws a trend only through moments of one thing', () => {
+  expect(render(newSpec({ type: 'table', table: parseText('Dept,Budget 2024,Actual 2024,Variance\nA,5,6,1\nB,7,6,-1') }))).not.toContain('Budget 2024 to')
+  expect(render(newSpec({ type: 'table', table: parseText('Dept,2022,2023,2024\nA,5,6,1\nB,7,6,1') }))).toContain('2022 to 2024')
 })

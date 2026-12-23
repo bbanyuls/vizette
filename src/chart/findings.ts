@@ -1,4 +1,5 @@
 import { bare, dataOf, headingUnit, isRate, isTime, sayCats, timesOf, unitOf, unitsOf } from './data'
+import { siteOf } from './maps'
 import { isPosition } from './places'
 import { drawn, formatter, parentRow } from './render'
 import { isMap, isParts, isShare, isStacked, type Spec } from './types'
@@ -6,7 +7,7 @@ import { isMap, isParts, isShare, isStacked, type Spec } from './types'
 /** Something the numbers say, as a sentence that can be a title. With `at`, it is about one value. */
 export interface Finding { id: string; text: string; at?: { row: string; col: string }; note?: string }
 
-const PLAIN = /^(value|valor|total|all\b.*|todos|number|count|amount|column \d+|series \d+)?$/i
+const PLAIN = /^(value|valor|all\b.*|todos|number|count|amount|column \d+|series \d+)?$/i
 /** Correlation of two lists of the same length. */
 export function correlation(a: number[], b: number[]): number {
   const n = a.length, ma = a.reduce((x, y) => x + y, 0) / n, mb = b.reduce((x, y) => x + y, 0) / n
@@ -20,10 +21,15 @@ export function correlation(a: number[], b: number[]): number {
  * about differences too small to see. Empty when nothing does.
  */
 export function findings(s: Spec): Finding[] {
-  const shown = drawn(s), out: Finding[] = []
+  const shown = { ...drawn(s) }, out: Finding[] = []
   // A chart of shares says how large each part is, so its sentences do too.
   // Where a part is missing nobody knows the shares of the others.
   const sums = shown.cats.map((_, i) => (shown.series.some((x) => x.values[i] === null) ? 0 : shown.series.reduce((a, x) => a + Math.abs(x.values[i]!), 0)))
+  // A place that is not on the map is not named above it.
+  if (s.type === 'region-map' || s.type === 'symbol-map') {
+    const off = new Set(siteOf(s, dataOf(s), false).missing), on = shown.cats.flatMap((c, i) => (off.has(c) || off.has(bare(c)) ? [] : [i]))
+    if (on.length) Object.assign(shown, { cats: on.map((i) => shown.cats[i]), series: shown.series.map((x) => ({ ...x, values: on.map((i) => x.values[i]) })) })
+  }
   const d = isShare(s.type) ? { cats: shown.cats, series: shown.series.map((x) => ({ ...x, values: x.values.map((v, i) => (v === null || !sums[i] ? null : (v / sums[i]) * 100)) })) } : { ...shown, series: shown.series.filter((x) => !isPosition(x.name)) }
   // Sentences about time follow the dates, in whatever order the bars stand.
   if (isTime(d.cats)) {
@@ -37,7 +43,8 @@ export function findings(s: Spec): Finding[] {
   if (all.length < 2) return out
   const format = (x: (typeof d.series)[number]) => {
     if (isShare(s.type)) return formatter({ format: { ...s.format, prefix: '', suffix: '%', compact: false, decimals: '0' } }, [100])
-    const own = unitOf(s, x.name)
+    // The heading may say the unit, as in Inflation (%).
+    const said = headingUnit(x.name), own = unitOf(s, x.name) ?? (s.format.prefix || s.format.suffix ? null : said === '%' ? { prefix: '', suffix: '%' } : /^\p{Sc}$/u.test(said) ? { prefix: said, suffix: '' } : null)
     return formatter({ format: own?.prefix || own?.suffix ? { ...s.format, prefix: own.prefix, suffix: own.suffix } : s.format }, x.values.filter((v) => v !== null))
   }
   // Dates are written the way the chart writes them.

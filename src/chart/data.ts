@@ -220,7 +220,7 @@ export const MAX_ROWS = 2000
 /** (p) provisional, [note 2] Definition changed, .. not available. */
 const FOOT = /^([([](\p{L}|\d{1,2}|notes?\b[^)\]]*)[)\]]|\.{2,3}|\*+)\s*\p{L}{3}/iu
 /** Pasted or imported text as a table with a header row, no longer than a chart can use. */
-export function readPaste(text: string): { table: string[][]; total: number; named: boolean; source: string; full: string[][]; title: string; about: string } {
+export function readPaste(text: string): { left: string[]; table: string[][]; total: number; named: boolean; source: string; full: string[][]; title: string; about: string } {
   const rows = parseText(text)
   // Published tables often end with where they come from. That is not a row of data.
   let source = ''
@@ -228,11 +228,13 @@ export function readPaste(text: string): { table: string[][]; total: number; nam
   const signs = rows.findIndex((r) => /^special values?:?$/i.test(r[0].trim()))
   if (signs > 1) rows.splice(signs)
   // Neither is an explanation of its signs, such as : = not available, nor its footnotes, such as (p) provisional. They come in any order.
+  const notes: string[] = []
   const alone = (r: string[]) => r.length > 1 && r.slice(1).every((c) => !c.trim())
   while (rows.length > 2) {
     const last = rows.at(-1)!, first = last[0].trim(), said = /^(?:source|sources|fuente|quelle|fonte|data from database)\s*[:.]\s*(.+)/i.exec(first)
     if (alone(last) && said) source = said[1]
     else if (!(alone(last) && /^(note|notes|nota|notas|last updated)\s*[:.]|^\S{1,3}\s*=\s*\p{L}/iu.test(first)) && !(FOOT.test(first) && last.slice(1).every((c) => toNumber(c, '.') === null))) break
+    else notes.unshift(first)
     rows.pop()
   }
   // Skip titles and empty rows above the table: only their first cell is filled.
@@ -253,7 +255,7 @@ export function readPaste(text: string): { table: string[][]; total: number; nam
   // Numbers over numbers are data, not names. Years are the exception: they often head columns.
   const unnamed = head.length > 0 && head.every((c) => toNumber(c, mark) !== null && !/[a-z]/i.test(c)) && !head.every(year)
   const table = unnamed ? [['', ...head.map((_, i) => (head.length === 1 ? 'Value' : `Series ${i + 1}`))], ...all] : all
-  return { table: table.slice(0, MAX_ROWS + 1), total: Math.max(0, table.length - 1), named: unnamed, source, full: table, title, about: unit }
+  return { left: notes, table: table.slice(0, MAX_ROWS + 1), total: Math.max(0, table.length - 1), named: unnamed, source, full: table, title, about: unit }
 }
 
 /** Some tables have two rows of headings: a unit under each name, or names that span several columns. Charts have room for one. */
@@ -544,7 +546,14 @@ export function changeOf(d: Data): string | null {
 }
 /** Two temperatures or two prices do not add up to anything. */
 const MEASURED = /\b(temp\w*|min|max|high|low|rate|average|avg|mean|median|index|price|open|close|tasa|media|precio|índice)\b/i
-export function suggestTypes(table: string[][]): ChartType[] {
+/** How many people were asked, beside the shares of what they said. It is no answer. */
+export function sampleSize(table: string[][]): string | null {
+  const { series } = readTable(table), at = series.filter((x) => /^((un)?weighted\s+)?(bases?|n|sample( size)?|respondents|sample base)\s*(\((n|(un)?weighted|=?\s*100%)\))?$/i.test(x.name.trim()))
+  const rest = series.filter((x) => !at.includes(x))
+  return at.length === 1 && rest.length > 1 && readUnit(table.map((r) => [r[0], ...rest.map((x) => r[x.col] ?? '')])).suffix.startsWith('%') ? at[0].name : null
+}
+export function suggestTypes(pasted: string[][]): ChartType[] {
+  const base = sampleSize(pasted), at = base === null ? -1 : readTable(pasted).series.find((x) => x.name === base)!.col, table = at < 0 ? pasted : pasted.map((r) => r.filter((_, i) => i !== at))
   const { cats, series } = readTable(table)
   const n = series.length, rows = cats.length
   // Shares of separate groups add up to more than a whole, so stacking them says nothing.

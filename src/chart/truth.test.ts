@@ -1,5 +1,6 @@
 import { expect, test, vi } from 'vitest'
 import { parseText, readTable } from './data'
+import { draft } from './draft'
 import { findings } from './findings'
 import { render } from './render'
 import { newSpec } from './themes'
@@ -132,4 +133,38 @@ test('numbers come back as they were written, in the style of any country', () =
       if (off >= 0) bad.push(`${locale}, ${name}: “${cells[off]}” became ${got[off]}`)
     }
   expect(bad).toEqual([])
+})
+
+test('every number on an axis stands where that number is, in panels too', () => {
+  let checked = 0
+  const bad = new Map<string, string>()
+  for (let i = 0; i < 2500; i++) {
+    const made = make(), s = newSpec({ type: 'line', table: parseText([['', ...made.cols], ...made.cats.map((c, r) => [c, ...made.cells[r].map((v) => (v === null ? '' : String(v)))])].map((r) => r.join('\t')).join('\n')) })
+    if (made.cols.some((_, c) => made.cells.every((r) => r[c] === null))) continue
+    Object.assign(s, { panels: rnd() < 0.7, free: rnd() < 0.7 })
+    const svg = render(s, { tips: true, edit: true }), marks = [...svg.matchAll(/<circle cx="[\d.-]+" cy="([\d.-]+)"[^>]*data-tip="[^"]*?(\w+): (−?[\d.,]+)"/g)].map(([, y, col, v]) => ({ y: +y, col, v: num(v) }))
+    const axes = [...svg.matchAll(/<g data-part="values"[^>]*>(.*?)<\/g>/gs)].map(([, g]) => [...g.matchAll(/<text x="[\d.-]+" y="([\d.-]+)"[^>]*text-anchor="end"[^>]*>([^<]*)</g)].map(([, y, t]) => ({ y: +y - s.style.textSize * 0.35, v: num(t), t })))
+    // One axis for each panel, or for each row of panels when they share a scale.
+    axes.forEach((all, k) => {
+      const own = axes.length === made.cols.length ? marks.filter((q) => q.col === made.cols[k]) : axes.length === 1 ? marks : []
+      if (all.length < 2 || !own.length || (axes.length === 1 && s.panels && made.cols.length > 1)) return
+      checked++
+      const lo = all.reduce((a, q) => (q.y > a.y ? q : a)), hi = all.reduce((a, q) => (q.y < a.y ? q : a)), said = (y: number) => lo.v + ((hi.v - lo.v) * (lo.y - y)) / (lo.y - hi.y)
+      const off = own.find((q) => Math.abs(said(q.y) - q.v) > (hi.v - lo.v) * 0.02 + 1e-9)
+      if ((off || all.some((q) => q.v === 0 && /−/.test(q.t))) && !bad.has('axis')) bad.set('axis', `${all.map((q) => `${q.t} at ${q.y}`).join(', ')}, but ${off?.v} stands at ${off?.y}\n${s.table.map((x) => x.join('\t')).join('\n')}`)
+    })
+  }
+  expect([...bad.values()]).toEqual([])
+  expect(checked).toBeGreaterThan(1000)
+})
+
+test('a longer bar is a larger number wherever the unit is the same', () => {
+  for (let i = 0; i < 400; i++) {
+    const cats = NAMES.slice(0, 3 + Math.floor(rnd() * 3)), rows = cats.map((c) => [c, ...[30, 12, 60].map((m) => `${(rnd() * m + 1).toFixed(1)}%`), String(Math.round(rnd() * 900 + 100))])
+    const s = draft(parseText([['Group', 'North', 'South', 'East', 'People'], ...rows].map((r) => r.join('\t')).join('\n')), 'bar')
+    expect(s.panels).toBe(true)
+    const bars = [...render(s, { tips: true }).matchAll(/<path d="M([\d.-]+),[\d.-]+H[\d.-]+Q([\d.-]+),[^>]*data-tip="([^"]*)"/g)].filter(([, , , tip]) => tip.includes('%')).map(([, a, b, tip]) => ({ long: +b - +a, v: num(/: ([\d.]+)%/.exec(tip)![1]) })).sort((a, b) => a.v - b.v)
+    expect(bars).toHaveLength(cats.length * 3)
+    bars.forEach((q, k) => k && expect(q.long + 0.02).toBeGreaterThanOrEqual(bars[k - 1].long))
+  }
 })
