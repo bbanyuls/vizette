@@ -19,7 +19,7 @@ export const samples = (): Spec[] => {
       table: parseText(`Place,Visits\nArt museum,318\nLibraries,412\nZoo,274\nScience centre,191\nCity museum,126\nTheatre,88`),
     }),
     newSpec({
-      type: 'dots', shelf: 'Getting around', title: 'Commutes got shorter almost everywhere', description: 'Average one-way commute in minutes', source: SAMPLE_SOURCE, style: theme('journal'),
+      type: 'dots', shelf: 'Getting around', title: 'Commutes got shorter almost everywhere', description: 'Average one-way commute in minutes', source: SAMPLE_SOURCE, style: theme('journal'), marks: { ...base.marks, gap: true },
       table: parseText(`District,2015,2025\nWest,48,37\nNorth,41,35\nHarbour,39,24\nSouth,33,36\nCentre,22,18`),
     }),
     newSpec({

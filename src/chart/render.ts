@@ -1,13 +1,14 @@
 import { scaleLinear, scaleLog } from 'd3-scale'
 import { arc, area, curveLinear, curveMonotoneX, curveStep, line } from 'd3-shape'
 import { mix, onColor } from './color'
-import { calendar, decimalMark, dataOf, isTime, timesOf, wordColumns, writeDates, toNumber, type Data } from './data'
+import { calendar, decimalMark, dataOf, isTime, timesOf, wordColumns, momentIn, writeDates, toNumber, type Data } from './data'
 import { bump, butterfly, heatmap, histogram, treemap, waffle, type Kit } from './more'
 import { baseOf, geographic, regionColor } from './maps'
 import { isPosition, placeName } from './places'
 import { days, strip, table } from './rows'
+import { flag, hasFlag } from './flags'
 import { runs } from './words'
-import { isMap, canSort, canSplit, hasBands, hasFills, hasLines, hasOverlays, hasTint, isBar, isFlat, isLine, isParts, isShare, isSingle, isStacked, type Spec, type Style } from './types'
+import { isMap, canSort, canSplit, hasBands, hasFills, hasLines, hasOverlays, hasPoints, hasTint, isBar, isFlat, isLine, isParts, isShare, isSingle, isStacked, type Note, type Spec, type Style } from './types'
 
 interface Options {
   /** Marks only, for the chart type picker. */
@@ -22,6 +23,23 @@ interface Options {
   tips?: boolean
   width?: number
   height?: number
+  /** Filled with where every value is drawn, by `spotKey`. */
+  spots?: Spots
+}
+export type Spots = Map<string, [number, number]>
+export const spotKey = (row: string, col: string) => row + '\0' + col
+/** Where a value is drawn. Charts that show one column answer for any. */
+export function spotOf(spots: Spots, on: { row: string; col: string }): [number, number] | undefined {
+  return spots.get(spotKey(on.row, on.col)) ?? [...spots].find(([key]) => key.startsWith(on.row + '\0'))?.[1]
+}
+/** Where every value of a chart is drawn. */
+export function spotsOf(s: Spec): Spots { const spots: Spots = new Map(); render(s, { spots }); return spots }
+/** A tied note with its places brought up to date, ready to be moved by hand. */
+export function settled(n: Note, spots: Spots, s: Pick<Spec, 'width' | 'height'>): Note {
+  const spot = n.on && spotOf(spots, n.on)
+  if (!spot || !n.to) return n
+  const x = spot[0] / s.width, y = spot[1] / s.height
+  return { ...n, x: n.x + x - n.to.x, y: n.y + y - n.to.y, to: { ...n.to, x, y } }
 }
 
 const esc = (s: unknown) =>
@@ -275,6 +293,7 @@ export function render(input: Spec, o: Options = {}): string {
   if (thumb && isBar(s.type)) d.series = d.series.slice(0, 3)
   const { byRow } = entities(s, d)
   const out: string[] = []
+  const spots: Spots = o.spots ?? new Map()
   /** Bar values, held back so target lines pass behind them. */
   const late: string[] = []
   /** Boxes of words already placed inside the plot: left, right, top, bottom. */
@@ -451,6 +470,9 @@ export function render(input: Spec, o: Options = {}): string {
   /** Names over their bars leave the full width to the bars, when there is room for both. */
   const above = !thumb && s.labels.show && s.labels.place === 'above' && s.type.startsWith('bar') && !split && (B - T) / cats.length > fs * 2.5
 
+  /** Room for a flag before each name. */
+  const mast = !thumb && s.labels.flags && isFlat(s.type) && cats.some(hasFlag) ? fs * 1.9 : 0
+
   /** Off when a column is too narrow for its number, so the axis takes over. */
   let roomy = true
 
@@ -502,7 +524,7 @@ export function render(input: Spec, o: Options = {}): string {
   }
 
   const own = { 'region-map': geographic, 'symbol-map': geographic, butterfly, histogram, bump, heatmap, treemap, waffle, strip, calendar: days, table }[s.type as 'bump']
-  if (own) own({ s, d, dom, all, words: tinted(s)?.words ?? null, wordOf: (row) => tinted(s)?.of.get(row) ?? '', title: placeName(s.format.locale), thumb, live: !!live, box: [L, T, R, B], cats, cols, w, text, fitted, clip, part, num, writer: (values) => formatter(s, values), gridline, thin,
+  if (own) own({ s, d, dom, all, words: tinted(s)?.words ?? null, wordOf: (row) => tinted(s)?.of.get(row) ?? '', title: placeName(s.format.locale), spot: (row, x, y) => { spots.set(spotKey(row, cols[0]?.name ?? ''), [x, y]) }, thumb, live: !!live, box: [L, T, R, B], cats, cols, w, text, fitted, clip, part, num, writer: (values) => formatter(s, values), gridline, thin,
     put: (...x) => { out.push(...x) }, tip: tipAttr, paint: (name) => colorOf(s, d, name),
     ticksFor: (scale, count, across, plain) => ticksFor(scale, count, across, plain ? { ...s.format, prefix: '', suffix: '', decimals: 'auto' } : format, !plain) } satisfies Kit)
   else if (split) panels()
@@ -512,7 +534,8 @@ export function render(input: Spec, o: Options = {}): string {
   else upright()
   out.push(...late)
 
-  if (!thumb && !o.listed) for (const n of s.notes) {
+  if (!thumb && !o.listed) for (const raw of s.notes) {
+    const n = settled(raw, spots, { width: W, height: H })
     const weight = n.bold ? 700 : 500, fill = n.color || st.text
     const lines = wrap(n.text || 'New note', W * n.wide * slack, fs, weight, false), wide = Math.max(...lines.map((l) => w(l, fs, weight)))
     // Notes stay on the sheet, whatever their length or the size of the sheet.
@@ -717,6 +740,7 @@ export function render(input: Spec, o: Options = {}): string {
         const path = horizontal
           ? `M${p0},${q}H${p1 - sg * r}Q${p1},${q} ${p1},${q + r}V${q + th - r}Q${p1},${q + th} ${p1 - sg * r},${q + th}H${p0}Z`
           : `M${q},${p0}V${p1 - sg * r}Q${q},${p1} ${q + r},${p1}H${q + th - r}Q${q + th},${p1} ${q + th},${p1 - sg * r}V${p0}Z`
+        spots.set(spotKey(cat, c.name), horizontal ? [p1, q + th / 2] : [q + th / 2, p1])
         const tip = tipAttr(`${cat}\n${c.name}: ${num(val)}`), ball = Math.min(thumb ? 2 : mk.dot, th / 2 + 2)
         let g = stick ? `<line x1="${p0}" y1="${q + th / 2}" x2="${p1}" y2="${q + th / 2}" stroke="${esc(color)}" stroke-width="${thumb ? 1 : mk.line}"/><circle cx="${p1}" cy="${q + th / 2}" r="${ball}" fill="${esc(color)}"${tip}/>` + (thumb ? '' : hit(Math.min(p0, p1), q, Math.abs(p1 - p0), th))
           : `<path d="${path}" fill="${esc(color)}"${tip}/>`
@@ -726,6 +750,7 @@ export function render(input: Spec, o: Options = {}): string {
           const within = mk.place === 'inside' && !stacked && !stick && (horizontal ? len > lw + 16 && th > fs * 1.05 : len > fs + 10 && th > lw + 4)
           // Where the number would start and end along the values, and how far a target line pushes it.
           const inner = horizontal ? (sg > 0 ? [p1 - 8 - lw, p1 - 8] : [p1 + 8, p1 + 8 + lw]) : sg < 0 ? [p1 + 4, p1 + fs + 4] : [p1 - fs - 8, p1 - 8]
+          if (!within && !stacked) spots.set(spotKey(cat, c.name), horizontal ? [p1 + sg * (lw + 14 * unit), q + th / 2] : [q + th / 2, p1 + sg * (fs + 8 * unit)])
           const back = within ? clear(inner[0], inner[1], -sg) : 0, dodge = Math.abs(back) + inner[1] - inner[0] + 12 < len ? back : 0
           if (within) late.push(part('series:' + name, text(horizontal ? p1 - sg * 8 + dodge : q + th / 2, horizontal ? q + th / 2 + fs * 0.35 : (sg < 0 ? p1 + fs + 4 : p1 - 8) + dodge, label, { anchor: !horizontal ? 'middle' : sg > 0 ? 'end' : 'start', weight: 600, fill: onColor(color) })))
           else if (stacked) {
@@ -741,7 +766,7 @@ export function render(input: Spec, o: Options = {}): string {
   }
 
   function labelRoom() {
-    return thumb || !s.labels.show || above ? 0 : Math.min(Math.max(...cats.map((c) => w(c, fs, strong(c) ? 700 : 400))) + 12 * unit, (R - L) * 0.38)
+    return thumb || !s.labels.show || above ? 0 : Math.min(Math.max(...cats.map((c) => w(c, fs, strong(c) ? 700 : 400))) + mast + 12 * unit, (R - L) * 0.38)
   }
   function barNumbers() {
     return showNumbers() && !isStacked(s.type) ? Math.max(...flatVals.map((v) => w(num(v), fs, 700))) + 10 * unit + (s.type === 'bar-lollipop' ? mk.dot : 0) : 0
@@ -805,12 +830,16 @@ export function render(input: Spec, o: Options = {}): string {
     const axisShown = showAxis()
     const m = barNumbers()
     if (m) { r -= flatVals.some((v) => v >= 0) ? m : 0; l += flatVals.some((v) => v < 0) ? m : 0 }
+    /** The last value less the first, with its sign. A difference of shares is in points, not percent. */
+    const gapOf = (k: number) => { const n = +(cols.at(-1)!.v[k]! - cols[0].v[k]!).toPrecision(12); return (n > 0 ? '+' : '') + formatter({ format: { ...format, suffix: format.suffix.trim() === '%' ? '' : format.suffix } }, flatVals)(n) }
+    const gapRoom = s.type === 'dots' && mk.gap && !thumb && cols.length > 1 ? Math.max(w(mk.gapName, fs), ...cats.map((_, k) => (cols[0].v[k] === null || cols.at(-1)!.v[k] === null ? 0 : w(gapOf(k), fs, 700)))) + 18 * unit : 0
+    if (gapRoom) { r -= gapRoom; if (mk.gapName) { out.push(part('marks', text(R, T + fs, mk.gapName, { anchor: 'end' }))); if (!named) T += fs * 1.6 } }
     if (s.type === 'dots' && !thumb) { l += mk.dot; r -= Math.max(mk.dot, 10) }
     if (axisShown) {
       // The last number is centred on its line, so it needs half its width beside the plot.
       const all = scaleLinear().domain(dom).ticks(s.values.ticks), last = all[all.length - 1] ?? dom[1], half = w(tickFormatter(format, all)(last)) / 2
       const share = (last - dom[0]) / (dom[1] - dom[0])
-      if (share > 0) r = Math.min(r, l + ((split ? R + 8 : W - Math.max(4, pad / 2)) - half - l) / share)
+      if (share > 0) r = Math.min(r, l + ((split ? R + 8 : gapRoom ? r : W - Math.max(4, pad / 2)) - half - l) / share)
     }
     const v = scaleLinear().domain(dom).range([l, r]).clamp(isBar(s.type))
     const line = scaleLinear().domain(dom).range([l, r])
@@ -840,16 +869,19 @@ export function render(input: Spec, o: Options = {}): string {
     const every = Math.ceil((fs * 1.15) / band)
     if (lab) out.push(part('labels', hit(L, T, lab, b - T) + cats.map((c, k) => {
       if (k % every) return ''
-      const lines = fitted(c, lab - 10, Math.max(1, Math.min(3, Math.floor(band / (fs * 1.1)))))
-      return lines.map((t, i) => text(s.labels.edge === 'right' ? L + lab - 10 : L, place(k) + band / 2 + fs * 0.35 + (i - (lines.length - 1) / 2) * fs * 1.1, t, { fill: st.text, weight: strong(c) ? 700 : 400, anchor: s.labels.edge === 'right' ? 'end' : 'start' })).join('')
+      const lines = fitted(c, lab - 10 - mast, Math.max(1, Math.min(3, Math.floor(band / (fs * 1.1)))))
+      const right = s.labels.edge === 'right', y = place(k) + band / 2
+      return (mast ? flag(c, right ? L + lab - 10 - fs * 1.4 : L, y - fs * 0.47, fs * 1.4, st.muted) : '') + lines.map((t, i) => text(right ? L + lab - 10 - mast : L + mast, place(k) + band / 2 + fs * 0.35 + (i - (lines.length - 1) / 2) * fs * 1.1, t, { fill: st.text, weight: strong(c) ? 700 : 400, anchor: s.labels.edge === 'right' ? 'end' : 'start' })).join('')
     }).join('')))
-    if (above) out.push(part('labels', cats.map((c, k) => text(L, place(k) + head * 0.85, clip(c, R - L), { fill: st.text, weight: strong(c) ? 700 : 500 })).join('')))
+    if (above) out.push(part('labels', cats.map((c, k) => (mast ? flag(c, L, place(k) + head * 0.85 - fs * 0.82, fs * 1.4, st.muted) : '') + text(L + mast, place(k) + head * 0.85, clip(c, R - L - mast), { fill: st.text, weight: strong(c) ? 700 : 500 })).join('')))
     if (isBar(s.type)) { bars(v, dom, band, place, true, head); return refs(line, [l, T, r, b], false, averaged()) }
 
     cats.forEach((cat, k) => {
       const y = place(k) + band / 2
       const xs = cols.flatMap((c) => (c.v[k] === null ? [] : [v(c.v[k]!)]))
       if (!xs.length) return
+      for (const c of cols) if (c.v[k] !== null) spots.set(spotKey(cat, c.name), [v(c.v[k]!), y])
+      if (gapRoom && cols[0].v[k] !== null && cols.at(-1)!.v[k] !== null && k % every === 0) out.push(text(R, y + fs * 0.35, gapOf(k), { anchor: 'end', fill: st.text, weight: 700 }))
       // Many rows get smaller dots, so none covers the row next to it.
       const dot = thumb ? 2 : Math.max(1, Math.min(mk.dot, band * 0.42)), ring = thumb ? 0.5 : Math.min(2, dot * 0.3)
       const ends = mk.arrow && cols.length > 1 ? [cols[0].v[k], cols.at(-1)!.v[k]] : [null, null]
@@ -932,7 +964,7 @@ export function render(input: Spec, o: Options = {}): string {
         return colsType || k === 0 || at[k] === t ? pos(k) : pos(k - 1) + ((pos(k) - pos(k - 1)) * (t - at[k - 1])) / (at[k] - at[k - 1])
       }
       return calendar(cats, at, s.labels.dates, s.format.locale)
-        .map((list) => list.map((q) => ({ x: place(q.t), text: q.text })).filter((q, i, all) => !i || q.x > all[i - 1].x).map((q) => ({ ...q, span: span(q.x, w(q.text)) })))
+        .map((list) => list.map((q) => ({ x: place(q.t), text: q.text, year: q.year })).filter((q, i, all) => !i || q.x > all[i - 1].x).map((q) => ({ ...q, span: span(q.x, Math.max(w(q.text), w(q.year ?? '', fs, 600))) })))
         .find((list) => list.length > 1 && list.every((q, i) => !i || q.span[0] - list[i - 1].span[1] >= fs)) ?? null
     }
     if (!thumb && s.labels.show) {
@@ -946,17 +978,19 @@ export function render(input: Spec, o: Options = {}): string {
       const stack = turned ? Math.max(1, Math.min(3, Math.floor((step - 4) / (fs * 1.15)))) : 1
       const shown = lines ?? names.map((c) => (turned ? fitted(c, Math.min(130, (B - T) * 0.42), stack) : [clip(c, 130)]))
       const deep = turned ? Math.max(...shown.flat().map((t) => w(t))) + fs * 0.6 : Math.max(...shown.map((x) => x.length)) * fs * 1.25
-      b -= deep + 8
-      if (s.labels.title && !split) b -= fs * 1.5
       const spanAt = (x: number, wide: number): [number, number, string] => {
         if (x - wide / 2 < L - 2) return [x, x + wide, 'start']
         return x + wide / 2 > Math.min(W - 4, R + (split ? 8 : pad)) ? [x - wide, x, 'end'] : [x - wide / 2, x + wide / 2, 'middle']
       }
       const spans = cats.map((_, k): [number, number, string] => turned ? [pos(k) - fs / 2, pos(k) + fs / 2, 'end'] : spanAt(pos(k), Math.max(...shown[k].map((t) => w(t, fs, strong(cats[k]) ? 700 : 400)))))
       const keep = lines ? cats.map(() => true) : thin(spans.map(([a, z]) => [a, z]), !scaled, turned ? 2 : 10)
-      // A short series names its first and last date instead.
-      const plan = (keep.includes(false) && cats.length > 20) || (said && new Set(said).size < said.length) ? byCalendar(spanAt) : null
-      const g = plan ? plan.map((q) => rule(q.x, b, q.x, b + 4, mix(st.muted, st.background, 0.4)) + text(q.x, b + fs * 1.45, q.text, { anchor: q.span[2] })).join('') : cats.map((c, k) => {
+      // A short series names its first and last date instead, unless its dates are written for computers.
+      const plan = (keep.includes(false) && (cats.length > 20 || (!said && cats.every((c) => /^\d{4}-\d\d/.test(c))))) || (said && new Set(said).size < said.length) ? byCalendar(spanAt) : null
+      // Years stand in a row of their own under the months.
+      const years = plan?.some((q) => q.year), tick = mix(st.muted, st.background, 0.4)
+      b -= (plan ? fs * (years ? 2.55 : 1.25) : deep) + 8
+      if (s.labels.title && !split) b -= fs * 1.5
+      const g = plan ? plan.map((q, i) => rule(q.x, b, q.x, b + (q.year && i ? fs * 0.6 : 4), tick) + text(q.x, b + fs * 1.45, q.text, { anchor: q.span[2] }) + (q.year ? text(q.x, b + fs * 2.7, q.year, { anchor: q.span[2], weight: 600, fill: st.text }) : '')).join('') : cats.map((c, k) => {
         if (!keep[k] || (said && k > 0 && said[k - 1] === said[k])) return ''
         const style = { fill: strong(c) ? st.text : st.muted, weight: strong(c) ? 700 : 400, anchor: spans[k][2] }
         if (turned) return shown[k].map((t, i) => text(pos(k) + fs * 0.35 + (i - (shown[k].length - 1) / 2) * fs * 1.15, b + 8, t, { ...style, turn: true })).join('')
@@ -988,6 +1022,29 @@ export function render(input: Spec, o: Options = {}): string {
         const need = w(x.label, fs, 500) + 1, left = need > after && before > after
         late.push(part('band:' + x.id, fitted(x.label, Math.max(wide - 12, Math.min(need, left ? before : after)), 3).map((t, q) =>
           text(left ? from + wide - 6 : from + 6, T + fs * (1.1 + q * 1.15), t, { fill: st.muted, weight: 500, halo: need > wide - 12 ? true : mix(st.background, mix(st.muted, st.background, 0.55), 0.35), anchor: left ? 'end' : 'start' })).join('')))
+      }
+    }
+    if (!thumb && !split && hasBands(s.type)) {
+      const time = timesOf(cats)
+      const at = (typed: string) => {
+        const k = cats.indexOf(typed)
+        // In columns, a moment is where its column begins.
+        if (k >= 0) return colsType ? l + step * k : pos(k)
+        const t = time && typed.trim() ? momentIn(cats, typed) : null, j = t === null ? -1 : time!.findIndex((q) => q >= t)
+        return j < 1 ? null : pos(j - 1) + ((pos(j) - pos(j - 1)) * (t! - time![j - 1])) / (time![j] - time![j - 1])
+      }
+      const boxes: number[][] = [], events = s.bands.flatMap((e) => { const x = e.to ? null : at(e.from); return x === null ? [] : [{ x, e }] }).sort((p, q) => p.x - q.x)
+      for (const [i, { x, e }] of events.entries()) {
+        const most = (r - l) * 0.28, word = Math.max(0, ...e.label.split(/\s+/).map((t) => w(t, fs, 600)))
+        // Right of its line, or left where the next line or the end of the sheet is too near. Under other words when both are.
+        const right = Math.min(events[i + 1]?.x ?? r + (direct ? 0 : pad / 2), r + pad / 2) - x - 12, before = x - (events[i - 1]?.x ?? l) - 12
+        const left = right < word && before > right, near = left ? before : right, room = Math.min(most, near < word ? fs * 9 : near)
+        const lines = e.label ? wrap(e.label, room, fs, 500) : [], ww = Math.max(0, ...lines.map((t) => w(t, fs, 600))), tall = lines.length * fs * 1.2, from = left ? x - 7 - ww : x + 7
+        let y = T
+        for (const q of boxes) if (from < q[1] + 6 && from + ww > q[0] - 6 && y < q[3] + 2 && y + tall > q[2]) y = q[3] + 4
+        boxes.push([from, from + ww, y, y + tall])
+        taken.push([from, from + ww, y, y + tall])
+        late.push(part('band:' + e.id, `<line x1="${x.toFixed(1)}" y1="${T}" x2="${x.toFixed(1)}" y2="${b.toFixed(1)}" stroke="${esc(st.text)}" stroke-width="${unit}" stroke-dasharray="${2 * unit} ${3 * unit}"/>` + hit(x - 5, T, 10, b - T) + styled(left ? x - 7 : x + 7, (i) => y + fs * (0.85 + i * 1.2), lines, { fill: st.text, weight: 500, anchor: left ? 'end' : 'start', halo: true })))
       }
     }
     if (slope && !thumb) out.push(rule(l, T, l, b) + rule(r, T, r, b))
@@ -1023,6 +1080,7 @@ export function render(input: Spec, o: Options = {}): string {
         return { k, y0, y1: val === null ? null : pile[k], val }
       })
       const ok = (p: (typeof pts)[number]) => p.y1 !== null
+      for (const p of pts) if (p.y1 !== null && p.val !== null) spots.set(spotKey(cats[p.k], c.name), [pos(p.k), v(p.y1)])
       const own = s.series[c.name] ?? {}
       const lw = thumb ? 1.5 : (own.width ?? mk.line) + (strong(c.name) ? 0.75 : 0)
       let g = ''
@@ -1066,20 +1124,23 @@ export function render(input: Spec, o: Options = {}): string {
     // Lower layers last, so an empty layer above does not hide their edge.
     out.push(...strokes, ...front, ...edges.reverse())
     refs(line0, [l, T, r, b], true, averaged())
-    for (const c of peaked) {
-      const [hi] = peaksOf(c)
-      out.push(part('series:' + c.name, peaksOf(c).map((n) => {
-        const k = c.v.indexOf(n), label = num(n), half = w(label, fs, 700) / 2, x = Math.max(l + half - 4, Math.min(pos(k), W - 4 - half)), y = v(n), top = n === hi
-        const dot = columns.includes(c) ? '' : symbol(pos(k), y, (s.series[c.name]?.width ?? mk.line) + 2, c.color, { hollow: mk.hollow, edge: 1.5 })
-        // The name at the end of the line has its number already.
-        if (direct && k === c.v.length - 1) return dot
-        const over = y - fs * 0.8, under = y + fs * 1.5, room = (q: number) => q - fs * 0.8 > T - fs && q < b - 2 && !taken.some((t) => x + half + 3 > t[0] && x - half - 3 < t[1] && q > t[2] - 1 && q - fs * 0.8 < t[3] + 1)
-        const spot = (top ? [over, under] : [under, over]).find(room)
-        if (spot === undefined) return dot
-        taken.push([x - half, x + half, spot - fs * 0.8, spot])
-        return dot + text(x, spot, label, { anchor: 'middle', weight: 700, fill: cols.length > 1 ? mix(c.color, st.text, 0.25) : st.text, halo: true })
-      }).join('')))
+    /** A dot on a line with its value, over or under it. */
+    const tagged = (c: (typeof cols)[number], k: number, over: boolean, own = '') => {
+      const n = c.v[k]!, label = own || num(n), y = v(n), dot = columns.includes(c) ? '' : symbol(pos(k), y, (s.series[c.name]?.width ?? mk.line) + 2, c.color, { hollow: mk.hollow, edge: 1.5 })
+      // The name at the end of the line has its number already.
+      if (!own && direct && k === c.v.length - 1) return dot
+      const lines = wrap(label, Math.max(fs * 9, (r - l) * 0.25), fs, 700), half = Math.max(...lines.map((t) => w(t, fs, 700))) / 2, x = Math.max(l + half - 4, Math.min(pos(k), W - 4 - half)), more = (lines.length - 1) * fs * 1.15
+      const free = (q: number) => q - more - fs * 0.8 > T - fs * 1.6 && q < b - 2 && !taken.some((t) => x + half + 3 > t[0] && x - half - 3 < t[1] && q > t[2] - 1 && q - more - fs * 0.8 < t[3] + 1)
+      const up = y - fs * 0.8, down = y + fs * 1.5 + more, spot = (over ? [up, down] : [down, up]).find(free) ?? (own ? up : undefined)
+      if (spot === undefined) return dot
+      taken.push([x - half, x + half, spot - more - fs * 0.8, spot])
+      return dot + lines.map((t, i) => text(x, spot - more + i * fs * 1.15, t, { anchor: 'middle', weight: 700, fill: cols.length > 1 ? mix(c.color, st.text, 0.25) : st.text, halo: true })).join('')
     }
+    if (!thumb && !split && hasPoints(s.type)) for (const p of s.points) {
+      const c = cols.find((q) => q.name === p.col), k = cats.indexOf(p.row)
+      if (c && k >= 0 && c.v[k] !== null) out.push(part('series:' + c.name, tagged(c, k, !((c.v[k - 1] ?? -Infinity) > c.v[k]! && (c.v[k + 1] ?? -Infinity) > c.v[k]!), p.text)))
+    }
+    for (const c of peaked) out.push(part('series:' + c.name, peaksOf(c).map((n, i) => (s.points.some((p) => p.col === c.name && p.row === cats[c.v.indexOf(n)]) ? '' : tagged(c, c.v.indexOf(n), !i))).join('')))
     if (!thumb && mk.numbers === 'on' && (s.type === 'line' || s.type === 'area') && (mk.all || !direct)) {
       // Emphasized series first, so theirs are kept where there is no room for all.
       for (const c of [...cols].sort((p, q) => +strong(q.name) - +strong(p.name))) out.push(part('series:' + c.name, c.v.map((n, k) => {
@@ -1187,6 +1248,7 @@ export function render(input: Spec, o: Options = {}): string {
       const size = cr?.v[k] ?? 0, hollow = !!cr && size <= 0
       const rad = (thumb ? (cr ? 0.2 : 0.3) : 1) * (hollow ? 3 : cr ? radius(size) : mk.dot)
       const p = { k, cat, hollow, X: x(vx), Y: y(vy), rad, tip: `${cat}\n${cx.name}: ${fx(vx)}\n${cy.name}: ${fy(vy)}${cr && cr.v[k] !== null ? `\n${cr.name}: ${num(cr.v[k]!)}` : ''}` }
+      spots.set(spotKey(cat, cy.name), [p.X, p.Y])
       taken.push([p.X - rad, p.Y - rad, p.X + rad, p.Y + rad])
       return [p]
     }).sort((p, q) => q.rad - p.rad)

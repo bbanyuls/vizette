@@ -1,5 +1,6 @@
 import { inOrder, isTime, dataOf, wordColumns } from './data'
 import { canLog } from './render'
+import { hasFlag } from './flags'
 import { BASES } from './places'
 import { FONTS } from './themes'
 import { isMap, SIZE, TYPES, canSort, canSplit, hasAxis, hasTint, isBar, isFlat, isLine, isParts, isShare, isStacked, type ChartType, type Spec } from './types'
@@ -109,6 +110,8 @@ export const SETTINGS: Setting[] = [
   { part: 'marks', label: 'Small line of all columns', path: ['marks', 'spark'], control: { kind: 'switch' }, when: (s) => s.type === 'table' && inOrder(dataOf(s).series.map((x) => x.name)), words: 'sparkline trend tiny chart' },
   { part: 'marks', label: 'Join dots in table order', path: ['marks', 'path'], control: { kind: 'switch' }, when: (s) => s.type === 'scatter', words: 'connected scatter path line time' },
   { part: 'marks', label: 'Arrows', path: ['marks', 'arrow'], control: { kind: 'switch' }, when: (s) => s.type === 'dots' && dataOf(s).series.length > 1, words: 'arrow plot direction change before after' },
+  { part: 'marks', label: 'Column with the difference', path: ['marks', 'gap'], control: { kind: 'switch' }, when: (s) => s.type === 'dots' && dataOf(s).series.length > 1, words: 'gap change delta plus minus' },
+  { part: 'marks', label: 'Its heading', path: ['marks', 'gapName'], control: { kind: 'text', placeholder: 'None' }, when: (s) => s.type === 'dots' && s.marks.gap && dataOf(s).series.length > 1, words: 'difference title' },
   { part: 'marks', label: 'Value labels', path: ['marks', 'numbers'], control: { kind: 'segment', options: tri }, when: (s) => !isMap(s.type) && !['slope', 'strip', 'table'].includes(s.type), words: 'numbers data labels' },
   { part: 'marks', label: 'At every point', path: ['marks', 'all'], control: { kind: 'switch' }, when: (s) => (s.type === 'line' || s.type === 'area') && s.marks.numbers === 'on' && dataOf(s).series.length > 1, words: 'value labels numbers all' },
   { part: 'marks', label: 'Numbers go', path: ['marks', 'place'], control: { kind: 'segment', options: opts(['outside', 'Beside bars'], ['inside', 'Inside bars']) }, when: (s) => solid(s) && !isStacked(s.type), words: 'value labels position' },
@@ -142,6 +145,7 @@ export const SETTINGS: Setting[] = [
   { part: 'values', label: 'Mark these numbers', path: ['values', 'at'], control: { kind: 'text', placeholder: '0, 50, 100' }, when: (s) => hasAxis(s.type) && !s.panels && s.type !== 'butterfly' && s.type !== 'histogram', words: 'custom ticks axis labels' },
 
   { part: 'labels', label: 'Show labels', path: ['labels', 'show'], control: { kind: 'switch' }, when: (s) => !isMap(s.type) && !isParts(s.type), words: 'categories x y axis hide' },
+  { part: 'labels', label: 'Flags', path: ['labels', 'flags'], control: { kind: 'switch' }, when: (s) => (isFlat(s.type) || s.type === 'table') && s.labels.show && dataOf(s).cats.some(hasFlag), words: 'country countries emoji icon' },
   { part: 'labels', label: 'Names go', path: ['labels', 'place'], control: { kind: 'segment', options: opts(['beside', 'Beside bars'], ['above', 'Above bars']) }, when: (s) => s.type.startsWith('bar') && !s.panels, words: 'position over categories' },
   { part: 'labels', label: 'Align names', path: ['labels', 'edge'], control: { kind: 'segment', options: opts('Left', 'Right') }, when: (s) => isFlat(s.type) && s.labels.show && s.labels.place === 'beside', words: 'alignment text' },
   { part: 'labels', label: 'Gridlines', path: ['labels', 'grid'], control: { kind: 'switch' }, when: (s) => (linear(s) && s.type !== 'slope') || s.type.startsWith('column'), words: 'vertical lines' },

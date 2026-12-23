@@ -315,6 +315,10 @@ textarea.field { resize: vertical; display: block; }
 
 [aria-invalid] { box-shadow: inset 0 0 0 1px var(--bad); }
 .ref { display: grid; grid-template-columns: minmax(0, 1fr) 72px 32px; gap: 4px; align-items: center; }
+.ref.event { grid-template-columns: minmax(0, 1fr) 104px 32px; }
+.ref.point { grid-template-columns: minmax(0, 1fr) 128px 32px; }
+.ref.point > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 16px; }
+.ref.point small { display: block; color: var(--t3); font-size: 12px; }
 .ref > .hint { text-align: center; }
 
 /* Layers */
@@ -400,3 +404,4 @@ textarea.field { resize: vertical; display: block; }
 
 /* In a short window the table takes the place of the strip, so the sheet stays readable. */
 @media (max-height: 800px) { .work:not([data-tall]):has(.dock) ~ .strip { display: none; } }
+.field[list]::-webkit-calendar-picker-indicator { display: none !important; }

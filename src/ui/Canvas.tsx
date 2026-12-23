@@ -1,10 +1,10 @@
 import { TriangleAlert } from 'lucide-react'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { runChecks } from '../chart/checks'
-import { render } from '../chart/render'
+import { render, settled, type Spots } from '../chart/render'
 import { runs } from '../chart/words'
 import { onColor } from '../chart/color'
-import { SIZE, type Spec } from '../chart/types'
+import { hasPoints, SIZE, type Note, type Spec } from '../chart/types'
 import { partName, type Part } from '../chart/settings'
 import { edit, mark, openPart, pick, put, rewind, settle, useChart, useStore } from '../store'
 import { Inspector } from './Inspector'
@@ -30,6 +30,13 @@ function writeText(id: string, value: string) {
   edit((s) => ({ ...s, notes: s.notes.map((n) => ('note:' + n.id === id ? { ...n, text: value } : n)) }), id)
 }
 
+/** The value drawn closest to a place on the sheet. */
+function nearest(spots: Spots, x: number, y: number, most: number) {
+  let best: { row: string; col: string; at: [number, number] } | null = null, least = most
+  for (const [key, at] of spots) { const far = Math.hypot(at[0] - x, at[1] - y); if (far < least) { const [row, col] = key.split('\0'); least = far; best = { row, col, at } } }
+  return best
+}
+
 /** Space beside the sheet for the settings card and the height label. */
 const CARD = 296, GAP = 56
 
@@ -47,7 +54,7 @@ export function Canvas({ onData, onSearch }: { onSearch: () => void; onData: () 
   const last = useRef<string | null>(null)
   const undoText = useRef<ReturnType<typeof mark>>(null)
   const warning = useMemo(() => runChecks(spec).find((c) => c.serious), [spec])
-  const html = useMemo(() => ({ __html: render(spec, { edit: true }) }), [spec])
+  const [html, spots] = useMemo(() => { const spots: Spots = new Map(); return [{ __html: render(spec, { edit: true, spots }) }, spots] }, [spec])
   const carded = useStore((s) => s.part !== null)
   // The zoom always leaves room for the card, so the chart keeps its size when the card opens.
   const fit = Math.min(1.6, (room.w - CARD - GAP - 48) / spec.width, (room.h - 104) / spec.height)
@@ -90,9 +97,9 @@ export function Canvas({ onData, onSearch }: { onSearch: () => void; onData: () 
     if (!id?.startsWith('note:')) return pick(id)
     // Opening the card moves the sheet, so a closed card waits until the note is dropped.
     if (carded) pick(id); else useStore.setState({ picked: id })
-    const note = spec.notes.find((n) => 'note:' + n.id === id)!
+    const note = settled(spec.notes.find((n) => 'note:' + n.id === id)!, spots, spec)
     drag(e, (dx, dy) => edit((s) => ({
-      ...s, notes: s.notes.map((n) => (n.id === note.id ? { ...n, x: clamp(note.x + dx / spec.width, 0, 0.98), y: clamp(note.y + dy / spec.height, 0.03, 0.99) } : n)),
+      ...s, notes: s.notes.map((n) => (n.id === note.id ? { ...note, x: clamp(note.x + dx / spec.width, 0, 0.98), y: clamp(note.y + dy / spec.height, 0.03, 0.99) } : n)),
     }), 'drag' + id), () => { if (!carded) pick(id) })
   }
   /** Arrow keys walk through the parts of the chart, and move a note once it is picked. */
@@ -102,7 +109,7 @@ export function Canvas({ onData, onSearch }: { onSearch: () => void; onData: () 
     if (dir && picked?.startsWith('note:')) {
       e.preventDefault()
       const far = e.shiftKey ? 10 : 1
-      return edit((s) => ({ ...s, notes: s.notes.map((n) => ('note:' + n.id === picked ? { ...n, x: clamp(n.x + (dir[0] * far) / s.width, 0, 0.98), y: clamp(n.y + (dir[1] * far) / s.height, 0.03, 0.99) } : n)) }), 'nudge' + picked)
+      return edit((s) => ({ ...s, notes: s.notes.map((old) => { if ('note:' + old.id !== picked) return old; const n = settled(old, spots, s); return { ...n, x: clamp(n.x + (dir[0] * far) / s.width, 0, 0.98), y: clamp(n.y + (dir[1] * far) / s.height, 0.03, 0.99) } }) }), 'nudge' + picked)
     }
     if (dir) {
       e.preventDefault()
@@ -157,15 +164,27 @@ export function Canvas({ onData, onSearch }: { onSearch: () => void; onData: () 
     left: edBox.x - 7, top: edBox.y - 7, width: wide, height: high,
     fontFamily: `'${size.font}'`, fontSize: (kind === 'title' ? size.titleSize : size.textSize + 1) * scale, fontWeight: kind === 'title' ? size.titleWeight : 400, lineHeight: kind === 'title' ? 1.16 : 1.4,
   } : {}
-  const aimed = kind === 'note' ? spec.notes.find((n) => n.id === name) : undefined
-  const aim = (x: number, y: number, key: string) => edit((s) => ({ ...s, notes: s.notes.map((n) => (n.id === name && n.to ? { ...n, to: { ...n.to, x: clamp(x, 0, 1), y: clamp(y, 0, 1) } } : n)) }), key + name)
+  const aimed = useMemo(() => { const n = kind === 'note' ? spec.notes.find((n) => n.id === name) : undefined; return n && settled(n, spots, spec) }, [spec, spots, kind, name])
+  /** Point the arrow of a note somewhere. It sticks to a value it comes close to. */
+  const aim = (from: Note, x: number, y: number, key: string, stick = true) => edit((s) => {
+    const near = stick && nearest(spots, x * s.width, y * s.height, 9)
+    const to = { ...from.to!, x: near ? near.at[0] / s.width : clamp(x, 0, 1), y: near ? near.at[1] / s.height : clamp(y, 0, 1) }
+    return { ...s, notes: s.notes.map((n) => (n.id === from.id ? { ...from, to, on: near ? { row: near.row, col: near.col } : null } : n)) }
+  }, key + name)
+  /** Label a point of a line with its value, or take the label away. */
+  function label(e: React.MouseEvent) {
+    const p = paper.current!.getBoundingClientRect(), near = nearest(spots, (e.clientX - p.x) / scale, (e.clientY - p.y) / scale, 12)
+    if (!near) return
+    const { row, col } = near, same = (q: { row: string; col: string }) => q.row === row && q.col === col
+    edit((s) => ({ ...s, points: s.points.some(same) ? s.points.filter((q) => !same(q)) : [...s.points, { row, col, text: '' }] }))
+  }
 
   return (
     <div className="desk" ref={area} onPointerDown={(e) => e.target === e.currentTarget && pick(null)}>
       {room.w > 0 && <div className="paper" style={{ width: spec.width * scale, height: spec.height * scale, translate: `${-shift}px ${held ? held.y - above : 0}px`, transition: held ? 'none' : undefined }}>
         <div ref={paper} className="paper-svg" data-sight={sight} tabIndex={0} role="group" aria-roledescription="chart editor" aria-label="Chart. Arrow keys pick a part, Enter changes it" onKeyDown={key} onPointerDown={down} onPointerMove={over} onPointerLeave={() => { setHover([]); setTip(null) }}
           onClick={(e) => { const id = partAt(e.target); if (id && (e.target as Element).closest('[data-prompt]')) setEditing(id) }}
-          onDoubleClick={() => EDITABLE.includes(kind) && setEditing(picked)} dangerouslySetInnerHTML={html} />
+          onDoubleClick={(e) => (EDITABLE.includes(kind) ? setEditing(picked) : hasPoints(spec.type) && !spec.panels && label(e))} dangerouslySetInnerHTML={html} />
         {hover.map((b, i) => <Mark key={i} box={b} />)}
         {!editing && boxes.map((b, i) => <Mark key={i} box={b} picked />)}
 
@@ -184,10 +203,10 @@ export function Canvas({ onData, onSearch }: { onSearch: () => void; onData: () 
         </>}
         {tip && <div className="tip" style={{ left: tip.x, top: tip.y - 14 }}>{tip.text}</div>}
         {aimed?.to && !editing && <button className="aim" aria-label="Arrow tip. Arrow keys move it" style={{ left: aimed.to.x * spec.width * scale, top: aimed.to.y * spec.height * scale }}
-          onPointerDown={(e) => { const from = aimed.to!; drag(e, (dx, dy) => aim(from.x + dx / spec.width, from.y + dy / spec.height, 'aim'), () => {}) }}
+          onPointerDown={(e) => { const from = aimed.to!; drag(e, (dx, dy) => aim(aimed, from.x + dx / spec.width, from.y + dy / spec.height, 'aim'), () => {}) }}
           onKeyDown={(e) => {
             const dir = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key], far = e.shiftKey ? 10 : 1
-            if (dir) { e.preventDefault(); aim(aimed.to!.x + (dir[0] * far) / spec.width, aimed.to!.y + (dir[1] * far) / spec.height, 'aim-key') }
+            if (dir) { e.preventDefault(); aim(aimed, aimed.to!.x + (dir[0] * far) / spec.width, aimed.to!.y + (dir[1] * far) / spec.height, 'aim-key', false) }
           }} />}
         <i className="grip e" onPointerDown={(e) => resize(e, 1, 0)} />
         <i className="grip s" onPointerDown={(e) => resize(e, 0, 1)} />

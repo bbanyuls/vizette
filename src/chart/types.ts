@@ -57,9 +57,12 @@ export interface Fill { id: string; from: string; to: string; label: string; col
 /** A look for a phrase, wherever it stands in the title, the description and the notes. `mark` puts the color behind it. */
 export interface Word { text: string; color: string; bold: boolean; mark: boolean }
 
+/** A point of a line that says its value, or something else. */
+export interface Point { row: string; col: string; text: string }
+
 export type Shape = 'circle' | 'square' | 'diamond' | 'triangle'
 
-/** A stretch of the label axis with a shade behind it, from one label to another. */
+/** A stretch of the label axis with a shade behind it, from one label to another. Without an end it is a moment, drawn as a line. */
 export interface Band { id: string; from: string; to: string; label: string }
 
 /** Words on the sheet. Places are shares of its width and height. */
@@ -73,6 +76,8 @@ export interface Note {
   bold: boolean
   /** What an arrow from the note points at. */
   to: { x: number; y: number; bend: boolean } | null
+  /** The value it is tied to. `to` keeps where that value was, so the note moves along when the value does. */
+  on: { row: string; col: string } | null
 }
 
 /** A chart is a plain JSON document. Everything drawn comes from here. */
@@ -101,7 +106,7 @@ export interface Spec {
   highlight: string[]
   values: { axis: Tri; grid: boolean; title: string; min: string; max: string; ticks: number; scale: Scale; line: 'solid' | 'dashed' | 'dotted'; /** Numbers to mark, as typed. Empty chooses. */ at: string }
   /** `spacing` places dates by when they happened, or evenly. A scatter has numbers here, so it can set the ends and the scale. */
-  labels: { place: 'beside' | 'above'; min: string; max: string; scale: Scale; show: boolean; title: string; line: boolean; spacing: 'auto' | 'even'; dates: 'typed' | 'year' | 'month' | 'day' | 'full'; grid: boolean; edge: 'left' | 'right' }
+  labels: { place: 'beside' | 'above'; min: string; max: string; scale: Scale; show: boolean; title: string; line: boolean; spacing: 'auto' | 'even'; dates: 'typed' | 'year' | 'month' | 'day' | 'full'; grid: boolean; edge: 'left' | 'right'; /** Flags before the names of countries. */ flags: boolean }
   format: { locale: string; decimals: string; prefix: string; suffix: string; compact: boolean }
   marks: {
     thickness: number
@@ -145,6 +150,9 @@ export interface Spec {
     track: boolean
     /** Dot ranges point from the first column to the last. */
     arrow: boolean
+    /** Dot ranges end in a column with the difference between the first and last value. */
+    gap: boolean
+    gapName: string
     /** Lines run on across missing values. */
     join: boolean
     /** A dot spread marks the middle value of each row. */
@@ -179,6 +187,7 @@ export interface Spec {
   free: boolean
   notes: Note[]
   words: Word[]
+  points: Point[]
   lines: RefLine[]
   bands: Band[]
   overlays: Overlay[]
@@ -243,6 +252,8 @@ export const isShare = (t: ChartType) => t.endsWith('share')
 export const isLine = (t: ChartType) => t === 'line' || t.startsWith('area') || t === 'slope'
 /** Types whose bars can carry marks from another column. */
 export const hasOverlays = (t: ChartType) => isBar(t) && !isShare(t) && t !== 'column-waterfall'
+/** Types with points that can be labelled one by one. */
+export const hasPoints = (t: ChartType) => t === 'line' || t === 'area'
 /** Types with lines that can be filled between. */
 export const hasFills = (t: ChartType) => t === 'line' || t === 'area'
 /** Types that give every row a color, so a column of words can choose it. */

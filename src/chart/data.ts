@@ -219,9 +219,9 @@ const STEPS: [number, number][] = [...[1 / 96, 1 / 24, 1 / 8, 1 / 4, 1 / 2].map(
 
 /**
  * Ticks at the start of days, weeks, months or years, finest step first. The year is written
- * where it changes, so it is always known without being repeated.
+ * apart where it changes, so it is always known without being repeated.
  */
-export function calendar(cats: string[], ts: number[], as: 'typed' | 'year' | 'month' | 'day' | 'full', locale: string): { t: number; text: string }[][] {
+export function calendar(cats: string[], ts: number[], as: 'typed' | 'year' | 'month' | 'day' | 'full', locale: string): { t: number; text: string; year?: string }[][] {
   const from = Math.min(...ts), to = Math.max(...ts), undated = !writeDates(cats, 'year', locale), quarters = cats.every((c) => /q[1-4]/i.test(c))
   const write = (t: number, o: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat(locale === 'en-US' ? 'en-GB' : locale, { ...o, timeZone: 'UTC' }).format(t)
   // Rows a month apart have no days to show, and rows a year apart no months.
@@ -247,10 +247,21 @@ export function calendar(cats: string[], ts: number[], as: 'typed' | 'year' | 'm
       }
       if (as !== 'typed') return { t, text: write(t, { ...(as !== 'year' && { month: 'short' }), ...((as === 'day' || as === 'full') && { day: 'numeric' }), ...(as !== 'day' && !undated && { year: 'numeric' }) }) }
       if (m >= 12) return { t, text: String(y) }
-      if (quarters && !d) return { t, text: `Q${Math.floor(new Date(t).getUTCMonth() / 3) + 1}${fresh ? ' ' + y : ''}` }
-      return { t, text: write(t, { month: 'short', ...(d && { day: 'numeric' }), ...(fresh && { year: 'numeric' }) }) }
+      if (quarters && !d) return { t, text: `Q${Math.floor(new Date(t).getUTCMonth() / 3) + 1}`, ...(fresh && { year: String(y) }) }
+      return { t, text: write(t, { month: 'short', ...(d && { day: 'numeric' }) }), ...(fresh && { year: String(y) }) }
     })
   })
+}
+/** When something typed happened, read the way the labels are. */
+export function momentIn(cats: string[], typed: string): number | null {
+  const all = moments([...cats, typed])
+  return all && isTime(cats) ? all.at(-1)! : null
+}
+/** Whether an event can be placed: on a label, or on a date between the first and the last. */
+export function canPlace(cats: string[], typed: string): boolean {
+  if (cats.includes(typed)) return true
+  const at = typed.trim() ? momentIn(cats, typed) : null, all = timesOf(cats)
+  return at !== null && !!all && at > Math.min(...all) && at <= Math.max(...all)
 }
 export const isTime = (cats: string[]) => moments(cats) !== null
 

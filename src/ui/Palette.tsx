@@ -7,7 +7,7 @@ import { activeSettings, partName, settingId, SETTINGS, wordsOf, worksWith } fro
 import { THEMES } from '../chart/themes'
 import { copyPng, saveBackup, saveCsv, savePng, saveSvg } from '../export'
 import { duplicate, edit, jump, open as openChart, openPart, pick, put, redo, remove, undo, useChart, useStore } from '../store'
-import { addFill, addLine, addBand, addOverlay, addNote, copyStyle, pasteStyle, resize, SIZES } from './Inspector'
+import { addFill, addLine, addBand, addEvent, addOverlay, addNote, copyStyle, pasteStyle, resize, SIZES } from './Inspector'
 import { applyTheme } from './Looks'
 import { useMine } from './mine'
 import { toggleMode } from './mode'
@@ -42,7 +42,7 @@ export function Palette({ open, onOpen, onNew, onWeb, onData, onAll }: { open: b
     ...(hasLines(spec.type) ? [['Add a target line', 'goal limit reference threshold', () => addLine('')], ['Add an average line', 'mean reference', () => addLine('average')]] as [string, string, () => unknown][] : []),
     ...(hasOverlays(spec.type) && dataOf(spec).series.length > 1 ? [['Mark bars from a column', 'overlay goal target comparison last year error bar confidence interval range', () => addOverlay(spec)]] as [string, string, () => unknown][] : []),
     ...(hasFills(spec.type) && dataOf(spec).series.length > 1 ? [['Fill between lines', 'area confidence interval uncertainty band range difference', () => addFill(spec)]] as [string, string, () => unknown][] : []),
-    ...(hasBands(spec.type) ? [['Shade a range', 'band period highlight region', () => addBand(drawn(spec).cats)]] as [string, string, () => unknown][] : []),
+    ...(hasBands(spec.type) ? [['Mark an event', 'moment date vertical line annotation', () => addEvent(drawn(spec).cats)], ['Shade a range', 'band period highlight region', () => addBand(drawn(spec).cats)]] as [string, string, () => unknown][] : []),
     ['See as color blind', 'simulate deutan check', () => useStore.setState({ sight: 'blind' })], ['See as grey print', 'simulate black white check', () => useStore.setState({ sight: 'grey' })], ['See normal colors', '', () => useStore.setState({ sight: 'normal' })],
     ['Put on a website', 'embed html publish interactive iframe phone mobile responsive web', onWeb],
     ['Copy style', 'theme', () => copyStyle(spec)], ['Paste style', 'theme', pasteStyle],

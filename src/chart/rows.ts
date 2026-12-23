@@ -1,5 +1,6 @@
 import { scaleLinear } from 'd3-scale'
 import { mix, onColor } from './color'
+import { flag, hasFlag } from './flags'
 import { inOrder, daysOf, wordColumns } from './data'
 import { esc, real, rect, scaleKey, shader, type Kit } from './more'
 
@@ -122,10 +123,13 @@ export function table(k: Kit) {
   }
   const pad = fs * 1.3, trend = mk.spark && inOrder(cols.map((c) => c.name))
   const fair = (t: string) => Math.max(...t.split(/\s+/).map((q) => k.w(q, fs, 600)))
+  /** Room for a flag before each name. */
+  const mast = s.labels.flags && cats.some(hasFlag) ? fs * 1.9 : 0
   type Col = { kind: 'name' | 'word' | 'number' | 'bar' | 'shade' | 'trend'; head: string; id: string; cells: string[]; v: (number | null)[]; color: string; need: number; grow: number; at: number; wide: number }
   const make = (kind: Col['kind'], head: string, id: string, cells: string[], v: Col['v'] = [], color = ''): Col => {
     const most = Math.max(0, ...cells.map((c) => k.w(c, fs, kind === 'name' ? 600 : 400)))
     const need = { name: Math.min(most, wide * 0.34), word: Math.min(most, wide * 0.24), number: most, shade: most + fs, bar: most + fs * 5, trend: fs * 8 }[kind]
+    if (kind === 'name') return { kind, head, id, cells, v, color, need: Math.max(need + mast, Math.min(fair(head), wide * 0.2)), grow: 0.4, at: 0, wide: 0 }
     return { kind, head, id, cells, v, color, need: Math.max(need, Math.min(fair(head), wide * 0.2)), grow: { name: 0.4, word: 0.3, number: 0.4, shade: 0.8, bar: 3, trend: 2 }[kind], at: 0, wide: 0 }
   }
   const list = [
@@ -164,7 +168,7 @@ export function table(k: Kit) {
     for (const c of list) {
       const v = c.v[i] ?? null, own = s.highlight.includes(c.head) ? 700 : 400
       let body = ''
-      if (c.kind === 'name') body = k.text(c.at, mid, k.clip(c.cells[i], c.wide, 600), { fill: st.text, weight: 600 })
+      if (c.kind === 'name') body = (mast && flag(c.cells[i], c.at, y + h / 2 - fs * 0.47, fs * 1.4, st.muted)) + k.text(c.at + mast, mid, k.clip(c.cells[i], c.wide - mast, 600), { fill: st.text, weight: 600 })
       else if (c.kind === 'word') body = k.text(c.at, mid, k.clip(c.cells[i], c.wide), { fill: st.text })
       else if (c.kind === 'trend') {
         const row = lines.map((q) => q[i]), some = real(row), sy = scaleLinear().domain(some.length ? [Math.min(...some), Math.max(...some)] : [0, 1]).range([y + h * 0.8, y + h * 0.2]), sx = (j: number) => c.at + 3 + ((c.wide - 8) * j) / (row.length - 1)
