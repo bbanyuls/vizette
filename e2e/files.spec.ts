@@ -95,7 +95,7 @@ test('an embed works on another page, on desktop and phone', async ({ editor, pa
 })
 
 test('a backup brings back what is missing and nothing twice', async ({ editor, page }, info) => {
-  await page.getByRole('button', { name: 'DataHandle menu' }).click()
+  await page.getByRole('button', { name: 'Vizette menu' }).click()
   const [file] = await Promise.all([page.waitForEvent('download'), page.getByRole('menuitem', { name: 'Download a backup' }).click()])
   const path = info.outputPath('backup.json')
   await file.saveAs(path)
@@ -111,7 +111,7 @@ test('a backup brings back what is missing and nothing twice', async ({ editor, 
   const other = info.outputPath('other.json')
   await writeFile(other, '{"hello":1}')
   await page.getByLabel('Backup file').setInputFiles(other)
-  await expect(page.locator('.toast')).toHaveText('That file is not a DataHandle backup')
+  await expect(page.locator('.toast')).toHaveText('That file is not a Vizette backup')
 })
 
 test('units and missing headers are understood when pasting', async ({ editor }) => {

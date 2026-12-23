@@ -173,5 +173,5 @@ export async function savePictures(list: { name: string; spec: Spec; scale: numb
   for (const [i, p] of list.entries()) { step(i); files[as(p.name)] = await bytes(draw(p)) }
   await zip(files, base)
 }
-export const saveBackup = async (charts: Spec[], themes: Theme[], templates: Template[]) => save(new Blob([JSON.stringify({ app: 'datahandle', charts, themes, templates, maps: await allMaps(), versions: await versionsFor(charts) })], { type: 'application/json' }), `datahandle-${new Date().toISOString().slice(0, 10)}.json`)
+export const saveBackup = async (charts: Spec[], themes: Theme[], templates: Template[]) => save(new Blob([JSON.stringify({ app: 'datahandle', charts, themes, templates, maps: await allMaps(), versions: await versionsFor(charts) })], { type: 'application/json' }), `vizette-${new Date().toISOString().slice(0, 10)}.json`)
 export const copyPng = (s: Spec) => navigator.clipboard.write([new ClipboardItem({ 'image/png': toPng(s) })])

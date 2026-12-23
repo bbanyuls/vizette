@@ -56,7 +56,7 @@ kbd + kbd { margin-left: -4px; }
 .bar h1 { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--t2); font-weight: 400; }
 .brand { display: flex; align-items: center; gap: 4px; height: 32px; padding: 0 8px; margin-right: 4px; border-radius: 8px; flex: none; }
 .brand:hover, .brand[data-popup-open], .bar .icon:hover:not(:disabled) { background: color-mix(in srgb, var(--t1) 9%, transparent); }
-.brand > svg:first-child { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.1; }
+.brand > svg:first-child { width: 20px; height: 20px; fill: currentColor; }
 .app .brand svg.ph { width: 12px; height: 12px; color: var(--t3); }
 .tools { display: flex; gap: 2px; padding: 3px; border-radius: 12px; background: var(--panel); box-shadow: var(--edge); }
 .tool { display: flex; align-items: center; gap: 6px; height: 30px; padding: 0 12px 0 9px; border-radius: 9px; color: var(--t2); transition: background-color .14s var(--ease), color .14s var(--ease); }

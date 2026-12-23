@@ -6,6 +6,7 @@ import type { Spec, Style } from './chart/types'
 import { SAMPLE_SOURCE, samples } from './samples'
 import { moveChart, moveShelf, place, renameShelf } from './shelves'
 
+// Everything that is stored keeps the first name of the app, or charts saved under it would be lost.
 const KEY = 'datahandle.charts.v2'
 const OLD_KEY = 'datahandle.charts.v1'
 

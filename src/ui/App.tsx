@@ -213,12 +213,12 @@ function Brand({ onKeys, onNew, onAll, onDeleted }: { onKeys: () => void; onDele
     if (!f) return
     let n = { read: 0, added: 0, lost: 0, now: new Map<string, string>() }, looks = 0
     try { const raw = JSON.parse(await f.text()); looks = addThemes(raw?.themes) + addTemplates(raw?.templates) + (await addMaps(raw?.maps)); n = restore(raw); await addVersions(raw?.versions, n.now) } catch { /* reported below */ }
-    toast(n.added ? `${n.added} ${n.added === 1 ? 'chart' : 'charts'} restored${n.lost ? `, ${n.lost} could not be read` : ''}` : looks ? `${looks} ${looks === 1 ? 'theme, template or map' : 'themes, templates and maps'} restored` : n.read ? 'Those charts are already here' : 'That file is not a DataHandle backup')
+    toast(n.added ? `${n.added} ${n.added === 1 ? 'chart' : 'charts'} restored${n.lost ? `, ${n.lost} could not be read` : ''}` : looks ? `${looks} ${looks === 1 ? 'theme, template or map' : 'themes, templates and maps'} restored` : n.read ? 'Those charts are already here' : 'That file is not a Vizette backup')
   }
   return <>
     <input ref={file} type="file" accept=".json" hidden aria-label="Backup file" onChange={(e) => { void read(e.target.files?.[0]); e.target.value = '' }} />
     <Menu.Root>
-      <Menu.Trigger className="brand" aria-label="DataHandle menu"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden><circle cx="8" cy="8" r="4.25" /><path d="M8 .5v15M.5 8h15" /></svg><CaretDown /></Menu.Trigger>
+      <Menu.Trigger className="brand" aria-label="Vizette menu"><svg viewBox="0 0 32 32" width="16" height="16" aria-hidden><path d="M11.07 13.12v10.56a2.6 2.6 0 0 1-4.73 1.49 11.8 11.8 0 0 1 0-13.54 2.6 2.6 0 0 1 4.73 1.49zM12.57 9.24a2.6 2.6 0 0 1 2.36-2.59 11.8 11.8 0 0 1 2.14 0 2.6 2.6 0 0 1 2.36 2.59v18.32a2.6 2.6 0 0 1-2.36 2.59 11.8 11.8 0 0 1-2.14 0 2.6 2.6 0 0 1-2.36-2.59zM20.93 5a2.6 2.6 0 0 1 2.6-2.6h1.67a2.6 2.6 0 0 1 2.6 2.6v13.4a11.8 11.8 0 0 1-2.14 6.77 2.6 2.6 0 0 1-4.73-1.49z" /></svg><CaretDown /></Menu.Trigger>
       <Menu.Portal><Menu.Positioner className="layer" sideOffset={8} align="start"><Menu.Popup className="popup menu">
         <Menu.Item className="menu-item" onClick={onNew}>New chart</Menu.Item>
         <Menu.Item className="menu-item" onClick={onAll}>Your charts</Menu.Item>
