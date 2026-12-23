@@ -250,6 +250,19 @@ test('a new chart asks for its title, on the chart', async ({ editor, page }) =>
   await editor.expectChart({ title: 'Paris costs most' })
 })
 
+test('color a word of the title where it is written, and take it back', async ({ editor, page }) => {
+  await editor.sheet.locator('[data-part=title]').dblclick()
+  await page.keyboard.press('Home')
+  for (let i = 0; i < 'Cycling'.length; i++) await page.keyboard.press('Shift+ArrowRight')
+  const bar = page.getByRole('toolbar', { name: 'Style Cycling' })
+  await bar.getByRole('button', { name: /^Color/ }).nth(1).click()
+  await bar.getByRole('button', { name: 'Bold Cycling' }).click()
+  await page.keyboard.press('Enter')
+  await expect(editor.sheet.locator('tspan', { hasText: /^Cycling$/ })).toHaveAttribute('font-weight', '700')
+  await editor.panel.getByRole('button', { name: 'Remove the style of Cycling' }).click()
+  await expect(editor.sheet.locator('tspan', { hasText: /^Cycling$/ })).toHaveCount(0)
+})
+
 test('the type picker leaves the chart in view and follows to the next chart', async ({ editor, page }) => {
   await editor.tool('Type')
   await expect(page.locator('.types').getByRole('button', { name: 'Lines', exact: true })).toBeInViewport()

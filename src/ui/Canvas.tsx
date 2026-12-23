@@ -2,10 +2,13 @@ import { TriangleAlert } from 'lucide-react'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { runChecks } from '../chart/checks'
 import { render } from '../chart/render'
+import { runs } from '../chart/words'
+import { onColor } from '../chart/color'
 import { SIZE, type Spec } from '../chart/types'
 import { partName, type Part } from '../chart/settings'
 import { edit, mark, openPart, pick, put, rewind, settle, useChart, useStore } from '../store'
 import { Inspector } from './Inspector'
+import { WordBar } from './Words'
 import { toast } from './toast'
 
 type Box = { x: number; y: number; w: number; h: number; point?: boolean }
@@ -145,6 +148,15 @@ export function Canvas({ onData, onSearch }: { onSearch: () => void; onData: () 
   const first = boxes.length ? boxes.reduce((a, b) => (b.y < a.y ? b : a)) : null
   const edBox = editing && first
   const size = spec.style
+  /** The words selected in the text being written. All of it is a job for the settings of the text. */
+  const [chosen, setChosen] = useState('')
+  const mirror = useRef<HTMLDivElement>(null)
+  const written = editing ? textOf(spec, editing) : '', phrase = editing && editing !== 'source' && chosen !== written.trim() && written.includes(chosen) ? chosen : ''
+  const wide = kind === 'note' && edBox ? Math.max(200, edBox.w + 40) : (spec.width - size.padding * 2) * scale + 14, high = edBox ? Math.max(edBox.h, 20) + 16 : 0
+  const typing: React.CSSProperties = edBox ? {
+    left: edBox.x - 7, top: edBox.y - 7, width: wide, height: high,
+    fontFamily: `'${size.font}'`, fontSize: (kind === 'title' ? size.titleSize : size.textSize + 1) * scale, fontWeight: kind === 'title' ? size.titleWeight : 400, lineHeight: kind === 'title' ? 1.16 : 1.4,
+  } : {}
   const aimed = kind === 'note' ? spec.notes.find((n) => n.id === name) : undefined
   const aim = (x: number, y: number, key: string) => edit((s) => ({ ...s, notes: s.notes.map((n) => (n.id === name && n.to ? { ...n, to: { ...n.to, x: clamp(x, 0, 1), y: clamp(y, 0, 1) } } : n)) }), key + name)
 
@@ -157,16 +169,19 @@ export function Canvas({ onData, onSearch }: { onSearch: () => void; onData: () 
         {hover.map((b, i) => <Mark key={i} box={b} />)}
         {!editing && boxes.map((b, i) => <Mark key={i} box={b} picked />)}
 
-        {edBox && (
-          <textarea className="inline-edit" autoFocus aria-label={`Edit ${kind}`} placeholder={kind === 'title' ? 'What does the chart show?' : undefined} value={textOf(spec, editing)}
-            onFocus={(e) => { undoText.current = mark(); e.target.select() }} onChange={(e) => writeText(editing, e.target.value)} onBlur={() => setEditing(null)}
+        {edBox && <>
+          {/* A field cannot color its words, so they are drawn right behind it. */}
+          <div className="inline-edit mirror" ref={mirror} aria-hidden style={{ ...typing, color: size.text, background: size.background }}>
+            {runs([written], editing === 'source' ? [] : spec.words)[0].map((r, i) => <span key={i} style={r.word && { color: r.word.mark ? onColor(r.word.color || size.palette[0]) : r.word.color || undefined, background: r.word.mark ? r.word.color || size.palette[0] : undefined, WebkitTextStroke: r.word.bold ? '0.03em' : undefined }}>{r.text}</span>)}
+          </div>
+          <textarea className="inline-edit" autoFocus aria-label={`Edit ${kind}`} placeholder={kind === 'title' ? 'What does the chart show?' : undefined} value={written}
+            onFocus={(e) => { if (e.relatedTarget?.closest('.word-bar')) return; undoText.current = mark(); e.target.select() }} onChange={(e) => writeText(editing, e.target.value)}
+            onSelect={(e) => { const el = e.currentTarget; setChosen(el.value.slice(el.selectionStart, el.selectionEnd).trim()) }} onScroll={(e) => { mirror.current!.scrollTop = e.currentTarget.scrollTop }}
+            onBlur={(e) => { if (!e.relatedTarget?.closest('.word-bar')) setEditing(null) }}
             onKeyDown={(e) => { if (e.key === 'Escape' || (e.key === 'Enter' && !e.shiftKey)) { e.preventDefault(); e.stopPropagation(); if (e.key === 'Escape') rewind(undoText.current!); setEditing(null); paper.current?.focus() } }}
-            style={{
-              left: edBox.x - 7, top: edBox.y - 7, width: kind === 'note' ? Math.max(200, edBox.w + 40) : (spec.width - size.padding * 2) * scale + 14, height: Math.max(edBox.h, 20) + 16,
-              fontFamily: `'${size.font}'`, fontSize: (kind === 'title' ? size.titleSize : size.textSize + 1) * scale, fontWeight: kind === 'title' ? size.titleWeight : 400,
-              lineHeight: kind === 'title' ? 1.16 : 1.4, color: size.text, background: size.background,
-            }} />
-        )}
+            style={{ ...typing, caretColor: size.text, color: written ? 'transparent' : size.text }} />
+          {phrase && <WordBar spec={spec} text={phrase} left={edBox.x - 7} top={edBox.y - 7 + high + 8} onDone={() => { setEditing(null); paper.current?.focus() }} />}
+        </>}
         {tip && <div className="tip" style={{ left: tip.x, top: tip.y - 14 }}>{tip.text}</div>}
         {aimed?.to && !editing && <button className="aim" aria-label="Arrow tip. Arrow keys move it" style={{ left: aimed.to.x * spec.width * scale, top: aimed.to.y * spec.height * scale }}
           onPointerDown={(e) => { const from = aimed.to!; drag(e, (dx, dy) => aim(from.x + dx / spec.width, from.y + dy / spec.height, 'aim'), () => {}) }}

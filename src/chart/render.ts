@@ -6,6 +6,7 @@ import { bump, butterfly, heatmap, histogram, treemap, waffle, type Kit } from '
 import { baseOf, geographic, regionColor } from './maps'
 import { isPosition, placeName } from './places'
 import { days, strip, table } from './rows'
+import { runs } from './words'
 import { isMap, canSort, canSplit, hasBands, hasFills, hasLines, hasOverlays, hasTint, isBar, isFlat, isLine, isParts, isShare, isSingle, isStacked, type Spec, type Style } from './types'
 
 interface Options {
@@ -284,6 +285,23 @@ export function render(input: Spec, o: Options = {}): string {
   /** `tail` is a number after a name, set apart by weight so the two never read as one. */
   const text = (x: number, y: number, t: string, a: { turn?: boolean; size?: number; weight?: number; fill?: string; anchor?: string; halo?: boolean | string; tail?: string } = {}) =>
     `<text x="${x.toFixed(1)}" y="${y.toFixed(1)}" font-size="${a.size ?? fs}" font-weight="${a.weight ?? 400}" fill="${esc(a.fill ?? st.muted)}" text-anchor="${a.anchor ?? 'start'}"${a.turn ? ` transform="rotate(-90 ${x.toFixed(1)} ${y.toFixed(1)})"` : ''}${a.halo ? ` stroke="${esc(typeof a.halo === 'string' ? a.halo : st.background)}" stroke-width="4" stroke-linejoin="round" paint-order="stroke"` : ''}>${esc(t)}${a.tail ? `<tspan${t ? ` dx="${(fs * 0.4).toFixed(1)}"` : ''} font-weight="700">${esc(a.tail)}</tspan>` : ''}</text>`
+  /** Lines of a text with the looks its words were given. */
+  const styled = (at: number, y: (i: number) => number, lines: string[], a: { size?: number; weight?: number; fill: string; anchor: string; halo?: boolean }) => runs(lines, s.words).map((list, i) => {
+    if (!list.some((r) => r.word)) return text(at, y(i), lines[i], a)
+    const size = a.size ?? fs, bold = Math.max(700, (a.weight ?? 400) + 100), wide = list.map((r) => w(r.text, size, r.word?.bold ? bold : a.weight))
+    let x = at - wide.reduce((p, n) => p + n, 0) * { start: 0, middle: 0.5, end: 1 }[a.anchor as 'start'], back = ''
+    const body = list.map((r, j) => {
+      const { word } = r, from = x
+      x += wide[j]
+      if (!word) return esc(r.text)
+      const color = word.color || (word.mark ? st.palette[0] : a.fill)
+      if (word.mark) back += `<rect x="${(from - size * 0.08).toFixed(1)}" y="${(y(i) - size * 0.86).toFixed(1)}" width="${(wide[j] + size * 0.16).toFixed(1)}" height="${(size * 1.12).toFixed(1)}" rx="${(size * 0.12).toFixed(1)}" fill="${esc(color)}"/>`
+      return `<tspan fill="${esc(word.mark ? onColor(color) : color)}"${word.mark && a.halo ? ' stroke="none"' : ''}${word.bold ? ` font-weight="${bold}"` : ''}>${esc(r.text)}</tspan>`
+    }).join('')
+    return back + text(at, y(i), '', a).replace('></text>', `>${body}</text>`)
+  }).join('')
+  /** Bold words are wider, so lines that hold them break a little sooner. */
+  const slack = s.words.some((x) => x.bold) ? 0.95 : 1
   const wrap = (t: string, max: number, size = fs, weight = 400, whole = true) => {
     const lines: string[] = []
     // In titles and notes a word wider than the space is cut, or it would run off the sheet.
@@ -352,8 +370,8 @@ export function render(input: Spec, o: Options = {}): string {
     let after: [number, number] | null = null
     const block = (id: string, t: string, size: number, weight: number, fill: string, ghost: string, lh: number) => {
       if (!t) return after && after[0] + fs + w(ghost) < L + topRoom ? prompt(id, ghost, after[1], after[0] + fs) : prompt(id, ghost, Math.max(fs, pad - fs * 0.75))
-      const lines = wrap(t, topRoom, size, weight, false), mid = st.align === 'center'
-      out.push(part(id, hit(L, T, topRoom, lines.length * size * lh) + lines.map((l, i) => text(mid ? L + topRoom / 2 : L, T + size * 0.86 + i * size * lh, l, { size, weight, fill, anchor: mid ? 'middle' : 'start' })).join('')))
+      const lines = wrap(t, topRoom * slack, size, weight, false), mid = st.align === 'center'
+      out.push(part(id, hit(L, T, topRoom, lines.length * size * lh) + styled(mid ? L + topRoom / 2 : L, (i) => T + size * 0.86 + i * size * lh, lines, { size, weight, fill, anchor: mid ? 'middle' : 'start' })))
       const long = w(lines.at(-1)!, size, weight)
       after = [mid ? L + (topRoom + long) / 2 : L + long, T + size * 0.86 + (lines.length - 1) * size * lh]
       T += lines.length * size * lh + size * 0.2
@@ -366,10 +384,10 @@ export function render(input: Spec, o: Options = {}): string {
     const credit = [s.source && `Source: ${s.source}`, isSpain && 'Map: IGN España, CC BY 4.0', some && `Showing ${mk.limit} of ${rows}`].filter(Boolean).join('. ')
     const credits = credit ? wrap(credit, footRoom, fs - 1, 400, false) : [], creditH = credits.length ? fs * (1.4 + (credits.length - 1) * 1.25) : 0
     if (o.listed) {
-      const notes = s.notes.filter((n) => n.text.trim()).map((n) => wrap(n.text, R - L)).reverse()
+      const notes = s.notes.filter((n) => n.text.trim()).map((n) => wrap(n.text, (R - L) * slack)).reverse()
       const foot = creditH ? creditH + 6 : 0
       for (const lines of notes) {
-        out.push(lines.map((l, i) => text(L, B - foot - (lines.length - 1 - i) * fs * 1.3, l, { fill: st.text })).join(''))
+        out.push(styled(L, (i) => B - foot - (lines.length - 1 - i) * fs * 1.3, lines, { fill: st.text, anchor: 'start' }))
         B -= lines.length * fs * 1.3 + 4
       }
       if (notes.length) B -= 6
@@ -496,13 +514,13 @@ export function render(input: Spec, o: Options = {}): string {
 
   if (!thumb && !o.listed) for (const n of s.notes) {
     const weight = n.bold ? 700 : 500, fill = n.color || st.text
-    const lines = wrap(n.text || 'New note', W * n.wide, fs, weight, false), wide = Math.max(...lines.map((l) => w(l, fs, weight)))
+    const lines = wrap(n.text || 'New note', W * n.wide * slack, fs, weight, false), wide = Math.max(...lines.map((l) => w(l, fs, weight)))
     // Notes stay on the sheet, whatever their length or the size of the sheet.
     const x = Math.max(4, Math.min(n.x * W, W - 4 - wide))
     const y = Math.max(fs, Math.min(n.y * H, H - 6 - (lines.length - 1) * fs * 1.3))
     if (n.to) out.push(arrow([x - 6, y - fs, x + wide + 6, y + (lines.length - 1) * fs * 1.3 + fs * 0.4], [n.to.x * W, n.to.y * H], n.to.bend, fill))
     const at = { left: x, center: x + wide / 2, right: x + wide }[n.align], anchor = { left: 'start', center: 'middle', right: 'end' }[n.align]
-    out.push(part('note:' + n.id, lines.map((l, i) => text(at, y + i * fs * 1.3, l, { fill, weight, anchor, halo: true })).join('')))
+    out.push(part('note:' + n.id, styled(at, (i) => y + i * fs * 1.3, lines, { fill, weight, anchor, halo: true })))
   }
   return close()
 
@@ -879,7 +897,10 @@ export function render(input: Spec, o: Options = {}): string {
     const axis = showAxis() && !(slope && s.values.axis === 'auto')
     if (axis) l += Math.max(...ticks.map((t) => w(say(t)))) + 10
     // A series that stops early is named at the edge, but no value is made up for it.
-    const endLabel = (c: (typeof cols)[number]) => { const last = c.v[c.v.length - 1]; return [c.name, (slope || mk.numbers === 'on') && last !== null ? num(last) : ''] }
+    /** Lines whose highest and lowest value are written: the emphasized ones, or all. */
+    const peaked = thumb || split || !mk.peaks || mk.numbers === 'on' || (s.type !== 'line' && s.type !== 'area') ? [] : cols.some((c) => strong(c.name)) ? cols.filter((c) => strong(c.name)) : cols
+    const peaksOf = (c: (typeof cols)[number]) => { const own = c.v.filter((n) => n !== null), hi = Math.max(...own), lo = Math.min(...own); return hi > lo ? [hi, lo] : [] }
+    const endLabel = (c: (typeof cols)[number]) => { const last = c.v[c.v.length - 1]; return [c.name, (slope || mk.numbers === 'on' || (peaked.includes(c) && peaksOf(c).some((n) => c.v.indexOf(n) === c.v.length - 1))) && last !== null ? num(last) : ''] }
     if (direct) r -= Math.min(Math.max(...cols.map((c) => w(endLabel(c).join(' '), fs, 700))) + 18, (R - L) * 0.35)
     if (slope && !thumb) l += Math.max(0, ...cols.map((c) => (c.v[0] === null ? 0 : w(num(c.v[0]))))) + 14
     if (colsType && showNumbers() && !isStacked(s.type)) T += fs + 6
@@ -1045,6 +1066,20 @@ export function render(input: Spec, o: Options = {}): string {
     // Lower layers last, so an empty layer above does not hide their edge.
     out.push(...strokes, ...front, ...edges.reverse())
     refs(line0, [l, T, r, b], true, averaged())
+    for (const c of peaked) {
+      const [hi] = peaksOf(c)
+      out.push(part('series:' + c.name, peaksOf(c).map((n) => {
+        const k = c.v.indexOf(n), label = num(n), half = w(label, fs, 700) / 2, x = Math.max(l + half - 4, Math.min(pos(k), W - 4 - half)), y = v(n), top = n === hi
+        const dot = columns.includes(c) ? '' : symbol(pos(k), y, (s.series[c.name]?.width ?? mk.line) + 2, c.color, { hollow: mk.hollow, edge: 1.5 })
+        // The name at the end of the line has its number already.
+        if (direct && k === c.v.length - 1) return dot
+        const over = y - fs * 0.8, under = y + fs * 1.5, room = (q: number) => q - fs * 0.8 > T - fs && q < b - 2 && !taken.some((t) => x + half + 3 > t[0] && x - half - 3 < t[1] && q > t[2] - 1 && q - fs * 0.8 < t[3] + 1)
+        const spot = (top ? [over, under] : [under, over]).find(room)
+        if (spot === undefined) return dot
+        taken.push([x - half, x + half, spot - fs * 0.8, spot])
+        return dot + text(x, spot, label, { anchor: 'middle', weight: 700, fill: cols.length > 1 ? mix(c.color, st.text, 0.25) : st.text, halo: true })
+      }).join('')))
+    }
     if (!thumb && mk.numbers === 'on' && (s.type === 'line' || s.type === 'area') && (mk.all || !direct)) {
       // Emphasized series first, so theirs are kept where there is no room for all.
       for (const c of [...cols].sort((p, q) => +strong(q.name) - +strong(p.name))) out.push(part('series:' + c.name, c.v.map((n, k) => {

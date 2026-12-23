@@ -68,8 +68,8 @@ export function newSpec(patch: Partial<Spec> = {}): Spec {
     values: { axis: 'auto', grid: true, title: '', min: '', max: '', ticks: 5, scale: 'linear', line: 'solid', at: '' },
     labels: { place: 'beside', min: '', max: '', scale: 'linear', show: true, title: '', line: true, spacing: 'auto', dates: 'typed', grid: false, edge: 'left' },
     format: { locale: 'en-US', decimals: 'auto', prefix: '', suffix: '', compact: false },
-    marks: { thickness: 68, radius: 3, sort: 'none', numbers: 'auto', line: 2.5, curve: 'straight', points: false, fill: 14, hole: 58, dot: 6, limit: 0, size: '', trend: false, place: 'outside', split: false, ends: false, all: false, total: 'Total', bins: 0, each: false, group: '', tint: '', rules: false, track: false, arrow: false, join: false, middle: true, spark: true, path: false, symbol: 'circle', hollow: false, solid: 90 },
-    map: { base: 'auto', value: '', color: '', steps: 0, even: false, names: 'auto' }, legend: 'auto', panels: false, across: 0, free: false, notes: [], lines: [], bands: [], overlays: [], fills: [], ...patch,
+    marks: { thickness: 68, radius: 3, sort: 'none', numbers: 'auto', line: 2.5, curve: 'straight', points: false, fill: 14, hole: 58, dot: 6, limit: 0, size: '', trend: false, place: 'outside', split: false, ends: false, peaks: false, all: false, total: 'Total', bins: 0, each: false, group: '', tint: '', rules: false, track: false, arrow: false, join: false, middle: true, spark: true, path: false, symbol: 'circle', hollow: false, solid: 90 },
+    map: { base: 'auto', value: '', color: '', steps: 0, even: false, names: 'auto' }, legend: 'auto', panels: false, across: 0, free: false, notes: [], words: [], lines: [], bands: [], overlays: [], fills: [], ...patch,
   }
 }
 
@@ -123,6 +123,7 @@ export function readSpec(raw: unknown): Spec | null {
       align: n.align === 'center' || n.align === 'right' ? n.align : 'left', color: HEX.test(str(n.color)) ? n.color : '', bold: n.bold === true,
       to: isObj(n.to) ? { x: num(n.to.x, 0.5), y: num(n.to.y, 0.5), bend: n.to.bend !== false } : null,
     })),
+    words: list(raw.words, (n) => ({ text: str(n.text), color: HEX.test(str(n.color)) ? n.color : '', bold: n.bold === true, mark: n.mark === true })).filter((n, i, all) => n.text.trim() && all.findIndex((x) => x.text === n.text) === i),
     lines: list(raw.lines, (n) => ({ id: str(n.id) || crypto.randomUUID(), value: str(n.value), label: str(n.label) })),
     overlays: list(raw.overlays, (n) => ({ id: str(n.id) || crypto.randomUUID(), column: str(n.column), to: str(n.to), look: n.look === 'error' ? 'error' : 'shade', label: str(n.label), color: HEX.test(str(n.color)) ? n.color : '' })),
     fills: list(raw.fills, (n) => ({ id: str(n.id) || crypto.randomUUID(), from: str(n.from), to: str(n.to), label: str(n.label), color: HEX.test(str(n.color)) ? n.color : '', below: HEX.test(str(n.below)) ? n.below : '', strength: Math.min(100, Math.max(0, num(n.strength, 20))) })),

@@ -9,7 +9,7 @@ export const samples = (): Spec[] => {
   const base = newSpec()
   return [
     newSpec({
-      type: 'line', shelf: 'Getting around', title: 'Cycling took off in the Harbour district', description: 'Share of trips made by bike', source: SAMPLE_SOURCE, highlight: ['Harbour'],
+      type: 'line', shelf: 'Getting around', title: 'Cycling took off in the Harbour district', description: 'Share of trips made by bike', source: SAMPLE_SOURCE, highlight: ['Harbour'], words: [{ text: 'Harbour', color: base.style.palette[0], bold: false, mark: false }],
       format: { ...base.format, suffix: '%' },
       table: parseText(`Year,Harbour,Centre,North,West\n2017,5,8,5,3\n2018,6,9,5,3\n2019,7,10,5,3\n2020,9,10,6,4\n2021,12,12,6,4\n2022,16,13,7,4\n2023,19,14,8,5\n2024,22,15,9,5\n2025,26,16,10,5`),
     }),
