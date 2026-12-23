@@ -2,7 +2,7 @@ import { expect, test } from './fixtures'
 
 test('emphasize a line from the sheet, then undo', async ({ editor, page }) => {
   await editor.sheet.locator('text', { hasText: /^Centre$/ }).click()
-  await page.locator('.quick').getByText('Emphasize').click()
+  await editor.panel.getByRole('switch', { name: 'Emphasize Centre' }).click()
   await editor.expectChart({ highlight: ['Harbour', 'Centre'] })
   await page.keyboard.press('ControlOrMeta+z')
   await editor.expectChart({ highlight: ['Harbour'] })
@@ -46,11 +46,12 @@ test('target lines are added and removed', async ({ editor, page }) => {
   await page.keyboard.type('20')
   await page.getByLabel('Name of line 1').fill('City goal')
   await editor.sheet.locator('text', { hasText: 'City goal 20%' }).click()
-  await page.locator('.quick').getByText('Delete line').click()
+  await page.keyboard.press('Delete')
   await editor.expectChart({ lines: [] })
 })
 
 test('editing data keeps styling when a column is renamed', async ({ editor, page }) => {
+  await editor.tool('Data')
   await page.locator('[data-cell="0-1"]').fill('Port')
   await editor.expectChart({ highlight: ['Port'] })
   await page.locator('[data-cell="9-1"]').press('Enter')
@@ -63,14 +64,17 @@ test('resize by dragging the edge and by typing', async ({ editor, page }) => {
   await page.mouse.down()
   await page.mouse.move(grip.x - 54, grip.y + 100, { steps: 4 })
   await page.mouse.up()
-  await editor.expectChart({ width: 600 })
+  // The edge stays under the pointer at any zoom.
+  await expect.poll(async () => { const b = (await editor.sheet.boundingBox())!; return Math.abs(b.x + b.width - (grip.x - 54)) }).toBeLessThan(10)
   await page.getByLabel('Sheet width in pixels').fill('640')
   await page.keyboard.press('Enter')
   await editor.expectChart({ width: 640 })
 })
 
 test('one style on every chart, undone in one step', async ({ editor, page }) => {
-  await page.locator('.themes').getByText('Journal').click()
+  await editor.tool('Theme')
+  await page.getByRole('button', { name: 'Journal' }).click()
+  await page.keyboard.press('Escape')
   await editor.openPart('Style')
   await page.getByRole('button', { name: 'Use on all charts' }).click()
   const backgrounds = async () => new Set((await editor.saved())?.charts.map((c) => c.style.background)).size
@@ -81,7 +85,7 @@ test('one style on every chart, undone in one step', async ({ editor, page }) =>
 
 test('a deleted chart comes back with undo', async ({ editor, page }) => {
   await editor.charts.first().hover()
-  await page.locator('.rail .more').first().click()
+  await page.locator('.strip .more').first().click()
   await page.getByRole('menuitem', { name: 'Delete' }).click()
   await expect(editor.charts).toHaveCount(5)
   await page.keyboard.press('ControlOrMeta+z')
@@ -106,8 +110,26 @@ test('one panel per series', async ({ editor, page }) => {
 
 test('a chart that could mislead says so beside the sheet', async ({ editor, page }) => {
   await editor.newChart('Place\tBalance\nMadrid\t5\nParis\t-3\nRome\t4')
-  await editor.panel.getByRole('button', { name: 'Donut' }).click()
+  await editor.tool('Type')
+  await page.getByRole('button', { name: 'Donut' }).click()
+  await page.keyboard.press('Escape')
   await page.locator('.desk').getByText('Negative values are left out').click()
   await editor.panel.getByRole('button', { name: 'Use columns' }).click()
   await editor.expectChart({ type: 'column' })
+})
+
+test('the card sits beside the sheet, whatever its size', async ({ editor, page }) => {
+  await editor.tool('Data')
+  for (const size of ['Slide', 'Story', 'Article']) {
+    await editor.tool('Size')
+    await page.getByRole('button', { name: size }).click()
+    await page.keyboard.press('Escape')
+    await editor.openPart('Marks')
+    // Wait for the slide to end, then compare where both are.
+    await expect.poll(async () => {
+      const sheet = (await editor.sheet.boundingBox())!, card = (await editor.panel.boundingBox())!
+      const data = (await page.locator('.dock').boundingBox())!, close = (await page.getByRole('button', { name: 'Close data' }).boundingBox())!
+      return sheet.x >= 0 && card.x >= sheet.x + sheet.width && card.x + card.width <= 1440 && card.y + card.height <= 900 && close.x + close.width <= data.x + data.width
+    }).toBe(true)
+  }
 })

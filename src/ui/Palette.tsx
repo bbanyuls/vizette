@@ -18,7 +18,7 @@ export function rank(value: string, search: string, keywords: string[] = []) {
   return Math.min(...scores)
 }
 
-export function Palette({ open, onOpen, onNew, onWeb }: { open: boolean; onOpen: (v: boolean) => void; onNew: () => void; onWeb: () => void }) {
+export function Palette({ open, onOpen, onNew, onWeb, onData }: { open: boolean; onOpen: (v: boolean) => void; onNew: () => void; onWeb: () => void; onData: () => void }) {
   const spec = useChart()
   const charts = useStore((s) => s.charts)
   const run = (fn: () => unknown) => () => {
@@ -28,7 +28,7 @@ export function Palette({ open, onOpen, onNew, onWeb }: { open: boolean; onOpen:
   }
   const names = [...new Set(entities(spec, dataOf(spec)).names)].filter(Boolean).slice(0, 30)
   const actions: [string, string, () => unknown][] = [
-    ['New chart', 'create paste data', onNew], ['Duplicate this chart', 'copy', () => duplicate(spec.id)], ['Add a note', 'annotation text', addNote],
+    ['New chart', 'create paste data', onNew], ['Edit data', 'table numbers rows columns spreadsheet', onData], ['Duplicate this chart', 'copy', () => duplicate(spec.id)], ['Add a note', 'annotation text', addNote],
     ...(hasLines(spec.type) ? [['Add a target line', 'goal limit reference threshold', () => addLine('')], ['Add an average line', 'mean reference', () => addLine('average')]] as [string, string, () => unknown][] : []),
     ['Put on a website', 'embed html publish interactive iframe', onWeb],
     ['Copy style', 'theme', () => copyStyle(spec)], ['Paste style', 'theme', pasteStyle],

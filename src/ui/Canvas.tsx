@@ -1,12 +1,11 @@
-import { Highlighter, Pencil, Trash2, TriangleAlert } from 'lucide-react'
+import { TriangleAlert } from 'lucide-react'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { runChecks } from '../chart/checks'
-import { dataOf } from '../chart/data'
-import { colorOf, render } from '../chart/render'
+import { render } from '../chart/render'
 import { SIZE, type Spec } from '../chart/types'
 import { PARTS, type Part } from '../chart/settings'
 import { edit, mark, openPart, pick, put, rewind, settle, useChart, useStore } from '../store'
-import { ColorButton } from './controls'
+import { Inspector } from './Inspector'
 import { toast } from './toast'
 
 type Box = { x: number; y: number; w: number; h: number; point?: boolean }
@@ -27,7 +26,10 @@ function writeText(id: string, value: string) {
   edit((s) => ({ ...s, notes: s.notes.map((n) => ('note:' + n.id === id ? { ...n, text: value } : n)) }), id)
 }
 
-export function Canvas() {
+/** Space beside the sheet for the settings card and the height label. */
+const CARD = 296, GAP = 56
+
+export function Canvas({ onData }: { onData: () => void }) {
   const spec = useChart()
   const picked = useStore((s) => s.picked)
   const area = useRef<HTMLDivElement>(null)
@@ -42,7 +44,11 @@ export function Canvas() {
   const undoText = useRef<ReturnType<typeof mark>>(null)
   const warning = useMemo(() => runChecks(spec).find((c) => c.serious), [spec])
   const html = useMemo(() => ({ __html: render(spec, { edit: true }) }), [spec])
-  const scale = Math.min(1, (room.w - 112) / spec.width, (room.h - 96) / spec.height)
+  const carded = useStore((s) => s.part !== null)
+  // The zoom always leaves room for the card, so the chart keeps its size when the card opens.
+  const scale = Math.min(1.6, (room.w - CARD - GAP - 48) / spec.width, (room.h - 104) / spec.height)
+  const side = (room.w - spec.width * scale) / 2
+  const shift = carded ? Math.max(0, CARD + GAP + 16 - side) : 0
 
   useEffect(() => {
     const ro = new ResizeObserver(([e]) => setRoom({ w: e.contentRect.width, h: e.contentRect.height }))
@@ -96,7 +102,7 @@ export function Canvas() {
     if (e.key === 'Enter' && picked) {
       e.preventDefault()
       if (EDITABLE.includes(kind)) setEditing(picked)
-      else document.querySelector<HTMLElement>('.quick button, .inspector > header button')?.focus()
+      else document.querySelector<HTMLElement>('.inspector .panel :is(input, textarea, button)')?.focus()
     }
   }
   function drag(e: React.PointerEvent, move: (dx: number, dy: number) => void) {
@@ -133,23 +139,11 @@ export function Canvas() {
 
   return (
     <div className="desk" ref={area} onPointerDown={(e) => e.target === e.currentTarget && pick(null)}>
-      <div className="paper" style={{ width: spec.width * scale, height: spec.height * scale }}>
+      <div className="paper" style={{ width: spec.width * scale, height: spec.height * scale, translate: `${-shift}px 0` }}>
         <div ref={paper} className="paper-svg" data-sight={sight} tabIndex={0} role="group" aria-roledescription="chart editor" aria-label="Chart. Arrow keys pick a part, Enter changes it" onKeyDown={key} onPointerDown={down} onPointerMove={over} onPointerLeave={() => { setHover([]); setTip(null) }}
           onDoubleClick={() => EDITABLE.includes(kind) && setEditing(picked)} dangerouslySetInnerHTML={html} />
         {hover.map((b, i) => <Mark key={i} box={b} />)}
         {!editing && boxes.map((b, i) => <Mark key={i} box={b} picked />)}
-
-        {first && !editing && (kind === 'series' || kind === 'ref' || EDITABLE.includes(kind)) && (
-          <div className="quick" style={{ left: clamp(first.x + first.w / 2, 90, spec.width * scale - 90), top: first.y - 12 }}>
-            {kind === 'series' && <>
-              <ColorButton label={`Color for ${name}`} value={colorOf({ ...spec, highlight: [] }, dataOf(spec), name)} onChange={(c) => put(['series', name, 'color'], c)} />
-              <button aria-pressed={spec.highlight.includes(name)} onClick={() => toggleEmphasis(name)}><Highlighter />{spec.highlight.includes(name) ? 'Remove emphasis' : 'Emphasize'}</button>
-            </>}
-            {EDITABLE.includes(kind) && <button onClick={() => setEditing(picked)}><Pencil />Edit text</button>}
-            {kind === 'ref' && <button onClick={() => removeLine(name)}><Trash2 />Delete line</button>}
-            {kind === 'note' && <button onClick={() => removeNote(name)} aria-label="Delete note"><Trash2 /></button>}
-          </div>
-        )}
 
         {edBox && (
           <textarea className="inline-edit" autoFocus aria-label={`Edit ${kind}`} value={textOf(spec, editing)}
@@ -173,7 +167,8 @@ export function Canvas() {
       <svg width="0" height="0" aria-hidden><filter id="see-blind"><feColorMatrix values="0.367 0.861 -0.228 0 0  0.280 0.673 0.047 0 0  -0.012 0.043 0.969 0 0  0 0 0 1 0" /></filter></svg>
       {sight !== 'normal' && <button className="btn sight" onClick={() => useStore.setState({ sight: 'normal' })}>{sight === 'blind' ? 'Seen as color blind' : 'Seen as grey print'}, back to normal</button>}
       {warning && sight === 'normal' && <button className="btn sight" onClick={() => openPart('checks')}><TriangleAlert />{warning.text}</button>}
-      {scale < 0.995 && <span className="zoom">{Math.round(scale * 100)}%</span>}
+      <Inspector left={room.w - side - shift + GAP} level={first && picked ? (room.h - spec.height * scale) / 2 + first.y : 16} onData={onData} />
+      {Math.abs(scale - 1) > 0.005 && <span className="zoom">{Math.round(scale * 100)}%</span>}
     </div>
   )
 }
