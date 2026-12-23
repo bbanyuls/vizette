@@ -217,6 +217,11 @@ textarea.inline-edit { background: transparent; }
 .grid .index + * { min-width: 168px; }
 .grid .add { min-width: 40px; border-right: 0; text-align: center; }
 .grid .add .icon { margin: 0 4px; }
+.grid [data-calc] { background: color-mix(in srgb, var(--raised) 45%, transparent); }
+.app .grid th svg.lucide-calculator { width: 14px; height: 14px; margin-left: 10px; color: var(--t3); }
+.calc { display: grid; gap: 8px; width: 304px; padding: 16px; }
+.calc h3 { color: var(--t1); font-weight: 500; font-size: 14px; }
+.calc .setting > .field { min-width: 0; }
 .del { width: 20px; height: 20px; display: inline-grid; place-items: center; border-radius: 4px; color: var(--t3); opacity: 0; flex: none; margin-right: 4px; }
 .del:hover { background: var(--bad-wash); color: var(--bad); }
 .app .del svg.lucide { width: 12px; height: 12px; }
@@ -336,6 +341,7 @@ textarea.field { resize: vertical; display: block; }
 .note + .note { padding-top: 12px; }
 .check { display: grid; justify-items: start; gap: 8px; padding-bottom: 16px; }
 .check p { color: var(--t2); }
+.check > div { display: flex; gap: 8px; }
 
 [aria-invalid] { box-shadow: inset 0 0 0 1px var(--bad); }
 .ref { display: grid; grid-template-columns: minmax(0, 1fr) 72px 32px; gap: 4px; align-items: center; }

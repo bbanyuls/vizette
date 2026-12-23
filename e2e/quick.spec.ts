@@ -66,3 +66,26 @@ test('dragging a number changes it and a click still opens it', async ({ editor,
   await size.click()
   await expect(size).toBeFocused()
 })
+
+test('what the data says becomes a title and a note', async ({ editor }) => {
+  await editor.openPart('Suggestions')
+  await editor.panel.locator('.check', { hasText: 'Harbour overtook Centre in 2022' }).getByRole('button', { name: 'Add a note' }).click()
+  await editor.expectChart({ notes: [{ text: 'Ahead of Centre', on: { row: '2022', col: 'Harbour' } }] })
+  await editor.openPart('Title')
+  await editor.panel.locator('.check', { hasText: 'Harbour grew the most, from 5% to 26%' }).getByRole('button').click()
+  await editor.expectChart({ title: 'Harbour grew the most, from 5% to 26%' })
+})
+
+test('a calculated column follows its source and can be deleted', async ({ editor, page }) => {
+  await editor.tool('Data')
+  await page.getByRole('button', { name: 'Calculate' }).click()
+  await page.getByRole('button', { name: 'Add column', exact: true }).click()
+  const cell = page.getByLabel('2018, Harbour, % change')
+  await expect(cell).toHaveValue('20%')
+  await expect(cell).not.toBeEditable()
+  await page.getByLabel('2018, Harbour', { exact: true }).fill('10')
+  await expect(cell).toHaveValue('100%')
+  await page.getByRole('button', { name: 'Delete column Harbour, % change' }).click()
+  await editor.expectChart({ calcs: [] })
+  await expect(cell).toHaveCount(0)
+})

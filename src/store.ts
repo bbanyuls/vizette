@@ -1,4 +1,5 @@
 import { create } from 'zustand'
+import { calculated } from './chart/calc'
 import { setAt, type Part } from './chart/settings'
 import { readSpec, scaled, sheetScale } from './chart/themes'
 import type { Spec, Style } from './chart/types'
@@ -75,9 +76,11 @@ function commit(next: Partial<Snapshot>, key = '') {
   set((s) => ({ ...next, past: merge ? s.past : [...s.past.slice(-99), snap()], future: [], aside: null, peek: null }))
 }
 
+/** Calculated columns follow what they come from. */
+const worked = (was: Spec, s: Spec) => (s.calcs.length && (s.table !== was.table || s.calcs !== was.calcs || s.mark !== was.mark) ? calculated(s) : s)
 export function edit(fn: (s: Spec) => Spec, key?: string) {
   const { charts, current } = get()
-  commit({ charts: charts.map((c) => (c.id === current ? { ...fn(c), edited: Date.now() } : c)) }, key && current + key)
+  commit({ charts: charts.map((c) => (c.id === current ? { ...worked(c, fn(c)), edited: Date.now() } : c)) }, key && current + key)
 }
 export const put = (path: string[], value: unknown) => edit((s) => setAt(s, path, value), path.join('.'))
 

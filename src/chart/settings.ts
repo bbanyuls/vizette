@@ -10,7 +10,7 @@ export type Control =
   | { kind: 'slider'; min: number; max: number; step?: number; unit?: string; zero?: string }
   | { kind: 'segment' | 'select'; options: { value: string; label: string }[] }
   | { kind: 'color' }
-  | { kind: 'column' | 'words'; none: string }
+  | { kind: 'column' | 'words' | 'row'; none: string }
 
 /** One entry per setting. The inspector and the search palette are both built from this list. */
 export interface Setting {
@@ -126,6 +126,7 @@ export const SETTINGS: Setting[] = [
   { part: 'marks', label: 'Points', path: ['marks', 'points'], control: { kind: 'switch' }, when: (s) => s.type === 'line' || s.type === 'area', words: 'dots markers' },
   { part: 'marks', label: 'Dot at the end', path: ['marks', 'ends'], control: { kind: 'switch' }, when: (s) => s.type === 'line' || s.type === 'area', words: 'last point marker' },
   { part: 'marks', label: 'Mark highest and lowest', path: ['marks', 'peaks'], control: { kind: 'switch' }, when: (s) => (s.type === 'line' || s.type === 'area') && !s.panels && s.marks.numbers !== 'on', words: 'peak maximum minimum record top low label' },
+  { part: 'marks', label: 'Forecast from', path: ['marks', 'forecast'], control: { kind: 'row', none: 'No forecast' }, when: (s) => s.type === 'line' || s.type === 'area', words: 'projection estimate prediction future dashed provisional' },
   { part: 'marks', label: 'Run on across gaps', path: ['marks', 'join'], control: { kind: 'switch' }, when: (s) => s.type === 'line' || s.type === 'area', words: 'connect missing values interpolate' },
   { part: 'marks', label: 'Shape', path: ['marks', 'symbol'], control: { kind: 'select', options: opts('Circle', 'Square', 'Diamond', 'Triangle') }, when: dotted, words: 'symbol marker dot point' },
   { part: 'marks', label: 'Hollow', path: ['marks', 'hollow'], control: { kind: 'switch' }, when: (s) => dotted(s) || s.type === 'strip', words: 'outline symbol marker ring' },

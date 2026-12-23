@@ -1,4 +1,5 @@
 import { dataOf, decimalMark, MAX_ROWS, readTable, readUnit, transpose, wordColumns } from './data'
+import { calculated } from './calc'
 import { facing } from './long'
 import { formatter, reach, domain, drawn } from './render'
 import { hasAxis, isParts, isShare, type Spec } from './types'
@@ -11,9 +12,10 @@ export function renamed(s: Spec, old: string, name: string): Spec {
   const to = (x: string) => (x === old ? name : x), { [old]: own, ...rest } = s.series
   return {
     ...s, series: own ? { ...rest, [name]: own } : s.series, highlight: s.highlight.map(to),
-    marks: { ...s.marks, size: to(s.marks.size), tint: to(s.marks.tint), group: to(s.marks.group) }, map: { ...s.map, value: to(s.map.value) },
+    marks: { ...s.marks, size: to(s.marks.size), tint: to(s.marks.tint), group: to(s.marks.group), forecast: to(s.marks.forecast) }, map: { ...s.map, value: to(s.map.value) },
     overlays: s.overlays.map((x) => ({ ...x, column: to(x.column), to: to(x.to) })), fills: s.fills.map((x) => ({ ...x, from: to(x.from), to: to(x.to) })),
     bands: s.bands.map((x) => ({ ...x, from: to(x.from), to: to(x.to) })), points: s.points.map((x) => ({ ...x, row: to(x.row), col: to(x.col) })),
+    calcs: s.calcs.map((c) => ({ ...c, name: to(c.name), of: to(c.of), by: to(c.by) })),
     notes: s.notes.map((n) => (n.on ? { ...n, on: { row: to(n.on.row), col: to(n.on.col) } } : n)),
   }
 }
@@ -21,7 +23,7 @@ export function renamed(s: Spec, old: string, name: string): Spec {
 /** Every row, column and word a design has something to say about. */
 function mentioned(s: Spec): string[] {
   return [...new Set([
-    ...Object.keys(s.series), ...s.highlight, s.marks.size, s.marks.tint, s.marks.group, s.map.value,
+    ...Object.keys(s.series), ...s.highlight, s.marks.size, s.marks.tint, s.marks.group, s.marks.forecast, s.map.value,
     ...s.overlays.flatMap((x) => [x.column, x.to]), ...s.fills.flatMap((x) => [x.from, x.to]), ...s.bands.flatMap((x) => (x.to ? [x.from, x.to] : [])),
     ...s.points.flatMap((x) => [x.row, x.col]), ...s.notes.flatMap((n) => (n.on ? [n.on.row, n.on.col] : [])),
   ])].filter(Boolean)
@@ -54,11 +56,12 @@ export function refit(s: Spec, pasted: string[][], mark: Spec['mark'] = 'auto', 
   // The unit belongs to the data. A chart whose old data had none keeps what was typed for it.
   const was = readUnit(s.table), unit = readUnit(table), { prefix, suffix } = s.format
   if ((prefix + suffix === '' || (was.prefix === prefix && was.suffix === suffix)) && (unit.prefix || unit.suffix || was.prefix || was.suffix)) next = { ...next, format: { ...next.format, prefix: unit.prefix, suffix: unit.suffix } }
-  return { spec: next, lost }
+  const full = calculated(next), again = new Set(full.calcs.map((c) => c.name))
+  return { spec: full, lost: lost.filter((x) => !again.has(x)) }
 }
 
 /** A finished chart as a start for others: its look and settings, without what was said about its own data. */
-export const template = (s: Spec): Spec => ({ ...s, feed: undefined, shelf: '', title: '', description: '', alt: '', notes: [], points: [], bands: [], words: [], format: { ...s.format, prefix: '', suffix: '' } })
+export const template = (s: Spec): Spec => ({ ...s, feed: undefined, shelf: '', title: '', description: '', alt: '', notes: [], points: [], bands: [], words: [], marks: { ...s.marks, forecast: '' }, format: { ...s.format, prefix: '', suffix: '' } })
 
 /** What a set can have one chart for: each column, each row, or each word in a column of words. */
 export interface Split { id: string; name: string; count: number }

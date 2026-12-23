@@ -7,6 +7,7 @@ import { useId, useRef, useState, type ReactNode } from 'react'
 import { HexColorInput, HexColorPicker } from 'react-colorful'
 import { dataOf, wordColumns } from '../chart/data'
 import { baseOf } from '../chart/maps'
+import { drawn } from '../chart/render'
 import { areasOf, MAPS } from '../chart/places'
 import { useMaps } from './Chart'
 import { importMap, removeMap, useOwn } from './maps'
@@ -87,7 +88,7 @@ function Range({ label, value, onChange, min, max, step = 1, unit = '', zero }: 
 
 /** One column of the table, or none. */
 function ColumnPick({ control, ...p }: Props & { control: Extract<Control, { none: string }> }) {
-  const spec = useChart(), found = control.kind === 'words' ? wordColumns(spec) : dataOf(spec).series
+  const spec = useChart(), found = control.kind === 'words' ? wordColumns(spec) : control.kind === 'row' ? drawn(spec).cats.slice(1).map((name) => ({ name })) : dataOf(spec).series
   return <Pick {...p} options={[{ value: '', label: control.none }, ...found.map((x) => ({ value: x.name, label: x.name }))]} />
 }
 
@@ -122,7 +123,7 @@ export function Field({ control, error, ...p }: Props & { control: Control; erro
     case 'slider': return <Range {...p} {...control} />
     case 'segment': return <Segment {...p} options={control.options} />
     case 'select': return <Pick {...p} options={control.options} />
-    case 'column': case 'words': return <ColumnPick {...p} control={control} />
+    case 'column': case 'words': case 'row': return <ColumnPick {...p} control={control} />
     case 'map': return <MapPick {...p} />
     case 'area-of-map': return <AreaPick {...p} />
     case 'color': return <ColorButton {...p} className="color"><i /><span>{String(p.value).slice(1)}</span></ColorButton>

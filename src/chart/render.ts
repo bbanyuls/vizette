@@ -36,9 +36,9 @@ export function arrowWay([l, t, r, b]: Box, [x, y]: [number, number], bend: bool
   return { x0, y0, cx: (x0 + x) / 2 - (y - y0) * k, cy: (y0 + y) / 2 + (x - x0) * k }
 }
 export const spotKey = (row: string, col: string) => row + '\0' + col
-/** Where a value is drawn. Charts that show one column answer for any. */
+/** Where a value is drawn. A place without a column stands for its whole row, and never for another column. */
 export function spotOf(spots: Spots, on: { row: string; col: string }): [number, number] | undefined {
-  return spots.get(spotKey(on.row, on.col)) ?? [...spots].find(([key]) => key.startsWith(on.row + '\0'))?.[1]
+  return spots.get(spotKey(on.row, on.col)) ?? spots.get(spotKey(on.row, '')) ?? (on.col ? undefined : [...spots].find(([key]) => key.startsWith(on.row + '\0'))?.[1])
 }
 /** Where every value of a chart is drawn. */
 export function spotsOf(s: Spec): Spots { const spots: Spots = new Map(); render(s, { spots }); return spots }
@@ -1124,6 +1124,7 @@ export function render(input: Spec, o: Options = {}): string {
     const curve = { straight: curveLinear, smooth: curveMonotoneX, step: curveStep }[mk.curve]
     const acc = { up: cats.map(() => 0), down: cats.map(() => 0) }
     const ends: { c: (typeof cols)[number]; x: number; y: number }[] = []
+    const ahead = s.type === 'line' || s.type === 'area' ? cats.indexOf(mk.forecast) : -1, whenOf = (k: number) => cats[k] + (ahead > 0 && k >= ahead ? ', forecast' : '')
     const strokes: string[] = [], front: string[] = [], edges: string[] = []
     if (!split) for (const q of fills) {
       // Where the lines cross, a point is added, so each side can have its own color.
@@ -1180,19 +1181,23 @@ export function render(input: Spec, o: Options = {}): string {
         const width = inset * 1.65 / columns.length
         for (const q of pts) if (q.val !== null) {
           const x = pos(q.k) + (slot - columns.length / 2 + 0.05) * width
-          const tip = live ? tipAttr(`${cats[q.k]}\n${c.name}: ${num(q.val)}`) : ''
-          g += `<rect x="${x}" y="${Math.min(v(0), v(q.val))}" width="${width * 0.9}" height="${Math.abs(v(0) - v(q.val))}" fill="${esc(c.color)}" fill-opacity="0.62"${tip}/>`
+          const tip = live ? tipAttr(`${whenOf(q.k)}\n${c.name}: ${num(q.val)}`) : ''
+          g += `<rect x="${x}" y="${Math.min(v(0), v(q.val))}" width="${width * 0.9}" height="${Math.abs(v(0) - v(q.val))}" fill="${esc(c.color)}" fill-opacity="${ahead > 0 && q.k >= ahead ? 0.32 : 0.62}"${tip}/>`
         }
       } else if (!stacked) {
         const p = line<(typeof pts)[number]>().defined(ok).curve(curve).x((q) => pos(q.k)).y((q) => v(q.y1!))(mk.join ? pts.filter(ok) : pts)
         const dash = own.dash === 'dashed' ? `${lw * 3} ${lw * 2.4}` : own.dash === 'dotted' ? `0.1 ${lw * 2.2}` : ''
-        g += `<path d="${p}" fill="none" stroke="${esc(c.color)}" stroke-width="${lw}" stroke-linecap="round" stroke-linejoin="round"${dash ? ` stroke-dasharray="${dash}"` : ''}/>`
+        const drawnLine = (d: string, dash: string) => `<path d="${d}" fill="none" stroke="${esc(c.color)}" stroke-width="${lw}" stroke-linecap="round" stroke-linejoin="round"${dash ? ` stroke-dasharray="${dash}"` : ''}/>`
+        if (ahead > 0) {
+          const run = (keep: (k: number) => boolean) => line<(typeof pts)[number]>().defined(ok).curve(curve).x((q) => pos(q.k)).y((q) => v(q.y1!))(pts.filter((q) => keep(q.k) && (!mk.join || ok(q)))) ?? ''
+          g += drawnLine(run((k) => k < ahead), dash) + drawnLine(run((k) => k >= ahead - 1), `${lw * 1.4} ${lw * 2.2}`)
+        } else g += drawnLine(p ?? '', dash)
         if (o.edit) g += `<path d="${p}" fill="none" stroke="transparent" stroke-width="16"/>`
       }
       for (const q of pts) if (slot < 0 && q.y1 !== null && q.val !== null && !thumb) {
         const alone = c.v[q.k - 1] == null && c.v[q.k + 1] == null, end = mk.ends && c.v.slice(q.k + 1).every((n) => n === null)
         if ((mk.points || slope || alone || end) && !stacked) g += symbol(pos(q.k), v(q.y1), lw + (end ? 3 : 2), c.color, { hollow: mk.hollow, edge: 1.5 })
-        if (live) g += `<circle cx="${pos(q.k)}" cy="${v(q.y1)}" r="9" fill="transparent"${tipAttr(`${cats[q.k]}\n${c.name}: ${num(q.val)}`)}${live ? ` data-c="${esc(c.color)}"` : ''}/>`
+        if (live) g += `<circle cx="${pos(q.k)}" cy="${v(q.y1)}" r="9" fill="transparent"${tipAttr(`${whenOf(q.k)}\n${c.name}: ${num(q.val)}`)}${live ? ` data-c="${esc(c.color)}"` : ''}/>`
       }
       const lastPt = pts.findLast(ok)
       if (lastPt) ends.push({ c, x: pos(lastPt.k), y: stacked ? (v(lastPt.y0) + v(lastPt.y1!)) / 2 : v(lastPt.y1!) })

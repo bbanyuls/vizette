@@ -1,0 +1,76 @@
+import { dataOf, decimalMark, headingUnit, isBlank, readUnit, timesOf } from './data'
+import type { Calc, Spec } from './types'
+
+/** What can be worked out from a column, alone or with another one. */
+export const CALCS: { kind: Calc['kind']; label: string; two?: true; name: (a: string, b: string, per: number) => string; unit: 'same' | 'percent' | 'none' }[] = [
+  { kind: 'change', label: 'Change from the row before', name: (a) => `${a}, change`, unit: 'same' },
+  { kind: 'growth', label: '% change from the row before', name: (a) => `${a}, % change`, unit: 'percent' },
+  { kind: 'index', label: 'Index, first value = 100', name: (a) => `${a}, index`, unit: 'none' },
+  { kind: 'running', label: 'Running total', name: (a) => `${a}, running total`, unit: 'same' },
+  { kind: 'share', label: 'Share of the total', name: (a) => `${a}, % of total`, unit: 'percent' },
+  { kind: 'rank', label: 'Rank, largest first', name: (a) => `${a}, rank`, unit: 'none' },
+  { kind: 'minus', label: 'One column minus another', two: true, name: (a, b) => `${a} minus ${b}`, unit: 'same' },
+  { kind: 'versus', label: '% difference from another column', two: true, name: (a, b) => `${a}, % change from ${b}`, unit: 'percent' },
+  { kind: 'of', label: 'One column as % of another', two: true, name: (a, b) => `${a} as % of ${b}`, unit: 'percent' },
+  { kind: 'per', label: 'One column per another', two: true, name: (a, b, per) => `${a} per ${per === 1 ? '' : per.toLocaleString('en-US') + ' '}${b}`, unit: 'none' },
+]
+export const calcOf = (kind: Calc['kind']) => CALCS.find((c) => c.kind === kind)!
+/** The rows in the order of time, when their labels are dates. */
+const inTime = (cats: string[]) => { const at = cats.map((_, i) => i), ts = timesOf(cats); return ts ? at.sort((a, b) => ts[a] - ts[b]) : at }
+
+export function work(c: Calc, cats: string[], a: (number | null)[], b: (number | null)[] = []): (number | null)[] {
+  const has = a.filter((v): v is number => v !== null), sum = has.reduce((x, y) => x + y, 0), order = inTime(cats), out = a.map((): number | null => null)
+  const each = (f: (v: number, i: number) => number | null) => a.map((v, i) => (v === null ? null : f(v, i)))
+  const both = (f: (v: number, w: number) => number | null) => each((v, i) => (b[i] == null ? null : f(v, b[i]!)))
+  switch (c.kind) {
+    case 'change': case 'growth': order.forEach((i, k) => { const v = a[i], was = k ? a[order[k - 1]] : null; if (v !== null && was !== null) out[i] = c.kind === 'change' ? v - was : was > 0 ? (v / was - 1) * 100 : null }); return out
+    case 'index': { const first = order.map((i) => a[i]).find((v) => v !== null) ?? 0; return each((v) => (first > 0 ? (v / first) * 100 : null)) }
+    case 'running': { let at = 0; for (const i of order) if (a[i] !== null) out[i] = at += a[i]!; return out }
+    // Shares of a total with parts below zero mean nothing.
+    case 'share': return each((v) => (sum > 0 && !has.some((x) => x < 0) ? (v / sum) * 100 : null))
+    case 'rank': return each((v) => 1 + has.filter((x) => x > v).length)
+    case 'minus': return both((v, w) => v - w)
+    case 'versus': return both((v, w) => (w > 0 ? (v / w - 1) * 100 : null))
+    case 'of': return both((v, w) => (w ? (v / w) * 100 : null))
+    case 'per': return both((v, w) => (w ? (v / w) * c.per : null))
+  }
+}
+
+/** Fills the calculated columns of a chart. One whose source is gone is no longer kept up, and its numbers stay. */
+export function calculated(s: Spec): Spec {
+  if (!s.calcs.length) return s
+  const calcs: Calc[] = []
+  let table = s.table
+  for (const c of s.calcs) {
+    const d = dataOf({ table, mark: s.mark }), a = d.series.find((x) => x.name === c.of), b = d.series.find((x) => x.name === c.by), about = calcOf(c.kind)
+    if (!a || (about.two && !b)) continue
+    calcs.push(c)
+    const [head, ...rows] = table, body = rows.filter((r) => r.some((x) => x.trim())), mark = s.mark === 'auto' ? decimalMark(body.flatMap((r) => r.slice(1))) : s.mark
+    const own = readUnit([[head[0], head[a.col]], ...body.map((r) => [r[0], r[a.col]])]), short = !headingUnit(a.name) && about.unit === 'same'
+    const before = short ? own.prefix : '', after = about.unit === 'percent' ? '%' : short ? own.suffix : ''
+    const write = (v: number | null) => {
+      if (v === null) return ''
+      // Three decimals could be taken for thousands.
+      const text = String(+(Math.abs(v) < 1 ? v.toPrecision(3) : v.toFixed(2)))
+      return (text.startsWith('-') ? '-' : '') + before + (/e/.test(text) ? '0' : text.replace('-', '').replace('.', mark)) + after
+    }
+    const values = new Map(body.map((r, i) => [r, write(work(c, d.cats, a.values, b?.values)[i])]))
+    const at = head.findIndex((h, i) => i > 0 && h.trim() === c.name)
+    table = [at < 0 ? [...head, c.name] : head, ...rows.map((r) => { const v = values.get(r) ?? ''; return at < 0 ? [...r, v] : r.map((x, i) => (i === at ? v : x)) })]
+  }
+  // An unchanged table stays the same object, so nothing is drawn again for it.
+  const same = table.length === s.table.length && table.every((r, i) => r.length === s.table[i].length && r.every((c, j) => c === s.table[i][j]))
+  return { ...s, table: same ? s.table : table, calcs }
+}
+
+/** A chart with one more column. When its unit is not that of the others, it is drawn on its own. */
+export function addCalc(s: Spec, c: Calc, alone: boolean): Spec {
+  const heads = new Set(s.table[0].map((h) => h.trim()))
+  let name = c.name.trim() || calcOf(c.kind).name(c.of, c.by, c.per)
+  for (let i = 2, base = name; heads.has(name); i++) name = `${base} ${i}`
+  const next = calculated({ ...s, calcs: [...s.calcs, { ...c, name }] })
+  if (!alone) return next
+  const others = dataOf(next).series.map((x) => x.name).filter((x) => x !== name), unit = readUnit(next.table.map((r) => [r[0], r.at(-1)!]))
+  return { ...next, format: { ...s.format, prefix: unit.prefix, suffix: unit.suffix, compact: false }, series: { ...next.series, ...Object.fromEntries(others.map((x) => [x, { ...next.series[x], hidden: true }])), [name]: {} } }
+}
+export const emptyIn = (s: Spec, name: string) => { const x = dataOf(s).series.find((q) => q.name === name); return !x || x.values.every((v) => v === null) || s.table.slice(1).every((r) => isBlank(r[x.col] ?? '')) }
