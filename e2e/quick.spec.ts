@@ -151,7 +151,7 @@ test('numbers that can be read two ways are asked about before the chart is made
   await page.getByRole('option', { name: '12,450, in thousands' }).click()
   await page.getByRole('button', { name: 'Create chart' }).click()
   await editor.expectChart({ mark: ',' })
-  await expect(editor.sheet).toContainText('15,210')
+  await expect(editor.sheet).toContainText('15.210')
 })
 
 test('a suggested title is taken again for every chart of a set', async ({ editor, page }) => {

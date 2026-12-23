@@ -31,7 +31,7 @@ export const MARKER: Record<Marker, string> = { pin: 'Pin', dot: 'Dot', ring: 'R
 
 export const PARTS = {
   chart: 'Style', logo: 'Logo', title: 'Title', description: 'Description', marks: 'Marks', series: 'Series',
-  values: 'Values axis', labels: 'Labels axis', format: 'Number format', legend: 'Legend', refs: 'Lines and ranges', notes: 'Notes', tip: 'Tooltips', source: 'Source',
+  values: 'Values axis', labels: 'Labels axis', format: 'Number format', legend: 'Legend', refs: 'Lines and ranges', notes: 'Notes', tip: 'Tooltips', source: 'Source', size: 'Size',
 } as const
 export type Part = keyof typeof PARTS
 
@@ -89,13 +89,13 @@ export const SETTINGS: Setting[] = [
   { part: 'marks', label: 'Marker size', path: ['marks', 'dot'], control: slider(3, 16), when: (s) => s.type === 'locator-map' },
   { part: 'chart', label: 'Font', path: ['style', 'font'], control: { kind: 'select', options: FONTS }, words: 'typeface', group: 'Text' },
   { part: 'chart', label: 'Text size', path: ['style', 'textSize'], control: slider(10, 48, 'px') },
-  { part: 'chart', label: 'Width', path: ['width'], control: slider(...SIZE.width, 'px', 10), words: 'size', group: 'Sheet' },
-  { part: 'chart', label: 'Height', path: ['height'], control: slider(...SIZE.height, 'px', 10), words: 'size' },
-  { part: 'chart', label: 'Padding', path: ['style', 'padding'], control: slider(0, 160, 'px'), words: 'margin spacing' },
+  { part: 'size', label: 'Width', path: ['width'], control: slider(...SIZE.width, 'px', 10), words: 'size sheet pixels custom' },
+  { part: 'size', label: 'Height', path: ['height'], control: slider(...SIZE.height, 'px', 10), words: 'size sheet pixels custom' },
+  { part: 'chart', label: 'Padding', path: ['style', 'padding'], control: slider(0, 160, 'px'), words: 'margin spacing', group: 'Sheet' },
   { part: 'chart', label: 'Background', path: ['style', 'background'], control: { kind: 'color' }, group: 'Colors', words: 'color' },
   { part: 'chart', label: 'Text color', path: ['style', 'text'], control: { kind: 'color' } },
   { part: 'chart', label: 'Quiet text', path: ['style', 'muted'], control: { kind: 'color' }, words: 'axis color' },
-  { part: 'chart', label: 'Gridlines', path: ['style', 'grid'], control: { kind: 'color' }, words: 'grid color' },
+  { part: 'chart', label: 'Color of gridlines', path: ['style', 'grid'], control: { kind: 'color' }, words: 'grid color' },
 
   { part: 'title', label: 'Title', path: ['title'], control: { kind: 'area', placeholder: 'Say what the chart shows' }, words: 'headline' },
   { part: 'logo', label: 'Height', path: ['style', 'logoSize'], control: slider(12, 200, 'px'), when: (s) => !!s.style.logo, words: 'size brand' },

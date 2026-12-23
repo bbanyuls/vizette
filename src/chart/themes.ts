@@ -45,9 +45,9 @@ export const scaled = (style: Style, k: number): Style => ({
   ...structuredClone(style), logoSize: fitSize(style.logoSize * k, 12, 200), titleSize: fitSize(style.titleSize * k, 14, 120), textSize: fitSize(style.textSize * k, 10, 48), padding: fitSize(style.padding * k, 0, 160),
 })
 
-/** The same chart on a sheet of another size, with text and marks grown or shrunk to suit. */
-export function sized(s: Spec, width: number, height: number): Spec {
-  const k = sheetScale({ width, height }) / sheetScale(s), scale = (n: number, lo: number, hi: number, step = 1) => fitSize(n * k, lo, hi, step)
+/** The same chart on a sheet of another size, with text and marks grown or shrunk to suit, and `by` as much more. */
+export function sized(s: Spec, width: number, height: number, by = 1): Spec {
+  const k = (by * sheetScale({ width, height })) / sheetScale(s), scale = (n: number, lo: number, hi: number, step = 1) => fitSize(n * k, lo, hi, step)
   return {
     ...s, width, height, style: scaled(s.style, k),
     marks: { ...s.marks, line: scale(s.marks.line, 1, 16, 0.5), dot: scale(s.marks.dot, 3, 40), radius: scale(s.marks.radius, 0, 24) },

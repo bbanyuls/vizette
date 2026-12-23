@@ -7,6 +7,7 @@ import '@fontsource-variable/figtree'
 import '@fontsource-variable/ibm-plex-sans'
 import '@fontsource-variable/newsreader'
 import '@fontsource-variable/bricolage-grotesque'
+import { IconContext } from '@phosphor-icons/react'
 import { loadAtlas } from './chart/places'
 import { FONTS } from './chart/themes'
 import { bring } from './start'
@@ -23,4 +24,4 @@ if (begun) add(begun)
 const fonts = Promise.all(FONTS.map((f) => document.fonts.load(`400 16px "${f.value}"`)))
 Promise.all([Promise.race([fonts, new Promise((r) => setTimeout(r, 2500))]), loadAtlas()])
   .catch(() => {})
-  .then(() => createRoot(document.getElementById('root')!).render(<App />))
+  .then(() => createRoot(document.getElementById('root')!).render(<IconContext.Provider value={{ className: 'ph', size: 16 }}><App /></IconContext.Provider>))

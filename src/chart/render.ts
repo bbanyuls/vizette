@@ -1,7 +1,7 @@
 import { scaleLinear, scaleLog } from 'd3-scale'
 import { arc, area, curveLinear, curveMonotoneX, curveStep, line } from 'd3-shape'
 import { mix, onColor } from './color'
-import { bare, calendar, closesMonths, decimalMark, dataOf, isTime, timesOf, wordColumns, momentIn, sayCats, writeDates, toNumber, type Data, unitOf, headingUnit, unlike } from './data'
+import { bare, calendar, isFootnote, closesMonths, decimalMark, dataOf, isTime, timesOf, wordColumns, momentIn, isYears, sayCats, writeDates, toNumber, type Data, unitOf, headingUnit, unlike } from './data'
 import { bump, butterfly, heatmap, histogram, percent, published, treemap, waffle, type Kit } from './more'
 import { isPlain, teller } from './told'
 import { baseOf, geographic, regionColor, emptyColor, hasGaps, marker, markerOf, sidesOf } from './maps'
@@ -26,7 +26,10 @@ interface Options {
   height?: number
   /** Filled with where every value is drawn, by `spotKey`. */
   spots?: Spots
+  /** Filled with the targets that can be moved: which way, where they are, and the value at another place. */
+  holds?: Map<string, Hold>
 }
+export interface Hold { side: 'x' | 'y'; at: number; value: (at: number) => number }
 export type Spots = Map<string, [number, number]>
 export type Box = [left: number, top: number, right: number, bottom: number]
 /** From the side of the words that faces the point, to the point: where an arrow starts and what it bends around. Null when the words cover the point. */
@@ -62,29 +65,36 @@ function measure(text: string, size: number, weight: number, font: string) {
   return ctx.measureText(text).width
 }
 
-const numbers = (f: Spec['format'], o: Intl.NumberFormatOptions) => {
-  const n = new Intl.NumberFormat(f.locale, { useGrouping: 'always' as never, ...o })
+/** `years` are written without a comma. */
+type Format = Spec['format'] & { years?: boolean }
+const numbers = (f: Format, o: Intl.NumberFormatOptions) => {
+  const n = new Intl.NumberFormat(f.locale, { useGrouping: (f.years ? false : 'always') as never, ...o })
   // What rounds to nothing is not below nothing.
-  return (v: number) => { const t = n.format(Math.abs(v)); return (v < 0 && /[1-9١-٩۱-۹]/.test(t) ? '−' : '') + f.prefix + t + f.suffix }
+  // Three hundred zeros have no room beside any bar.
+  const vast = new Intl.NumberFormat(f.locale, { notation: 'scientific', maximumFractionDigits: 2 })
+  return (v: number) => { const t = (Math.abs(v) < 1e18 ? n : vast).format(Math.abs(v)); return (v < 0 && /[1-9١-٩۱-۹]/.test(t) ? '−' : '') + f.prefix + t + f.suffix }
 }
 
-export function formatter({ format: f }: Pick<Spec, 'format'>, values: number[]) {
+export function formatter({ format: f }: { format: Format }, given: number[]) {
+  // Only thousands and more are shortened. What is below them keeps the decimals that tell its values apart.
+  const short = f.compact && f.decimals === 'auto', values = short ? given.filter((v) => Math.abs(v) < 1000) : given
   const top = Math.max(0, ...values.map(Math.abs))
   // Enough decimals for three figures of the largest value, and never fewer than two.
   const cap = top > 0 && top < 1 ? Math.min(12, 2 - Math.floor(Math.log10(top))) : 2
   const found = Math.max(0, ...values.map((v) => (v.toFixed(cap).replace(/\.?0+$/, '').split('.')[1] ?? '').length))
   const auto = f.decimals === 'auto', cents = found === 1 && /[€$£¥]/.test(f.prefix + f.suffix)
-  // Beside millions a decimal is noise.
-  const digits = auto ? (top >= 1e5 ? 0 : cents ? 2 : found) : Number(f.decimals)
-  const usual = numbers(f, f.compact ? { notation: 'compact', maximumFractionDigits: auto ? 1 : digits } : { minimumFractionDigits: digits, maximumFractionDigits: digits })
+  // Beside tens of thousands a decimal is noise.
+  const digits = auto ? (top >= (cents ? 1e5 : 1e4) ? 0 : cents ? 2 : found) : Number(f.decimals)
+  const full = numbers(f, { minimumFractionDigits: digits, maximumFractionDigits: digits }), brief = f.compact ? numbers(f, { notation: 'compact', maximumFractionDigits: auto ? 1 : digits }) : full
+  const usual = (v: number) => (short && Math.abs(v) < 1000 ? full : brief)(v)
   const tiny = numbers(f, { maximumSignificantDigits: 3 })
   // A small value keeps three figures when rounding would change it by more than 3%, unless that rounding was asked for.
-  const off = (v: number) => (f.compact ? (Math.abs(v) < 0.05 ? 1 : 0) : Math.abs(+v.toFixed(Math.min(digits, 20)) - v) / Math.abs(v))
+  const off = (v: number) => (f.compact && Math.abs(v) >= 1000 ? 0 : Math.abs(+v.toFixed(Math.min(digits, 20)) - v) / Math.abs(v))
   return (v: number) => (auto && (v === 0 ? digits > 2 : off(v) > 0.03) ? tiny : usual)(v)
 }
 
 /** Axis numbers take their decimals from the step, so no two ticks read the same and none says another number than where it stands. */
-function tickFormatter(f: Spec['format'], ticks: number[]) {
+function tickFormatter(f: Format, ticks: number[]) {
   const span = Math.max(...ticks) - Math.min(...ticks) || Math.abs(ticks[0]) || 1
   const exact = (k: number) => f.decimals !== 'auto' || ticks.every((v) => { const unit = f.compact ? 10 ** (3 * Math.max(0, Math.floor(Math.log10(Math.abs(v) || 1) / 3))) : 1; return Math.abs(+(v / unit).toFixed(k) * unit - v) <= span * 0.005 })
   for (let k = f.decimals === 'auto' ? 0 : Number(f.decimals); ; k++) {
@@ -414,6 +424,8 @@ export function render(input: Spec, o: Options = {}): string {
   const late: string[] = []
   /** Boxes of words already placed inside the plot: left, right, top, bottom. */
   const taken: number[][] = []
+  /** The lines of the chart as short straight pieces, which names of targets keep clear of. */
+  let strands: number[][] = []
 
   // ---- text helpers
   const w = (t: string, size = fs, weight = 400) => measure(t, size, weight, st.font)
@@ -423,7 +435,7 @@ export function render(input: Spec, o: Options = {}): string {
   const text = (x: number, y: number, t: string, a: { turn?: boolean; size?: number; weight?: number; fill?: string; anchor?: string; halo?: boolean | string; tail?: string } = {}) =>
     `<text x="${x.toFixed(1)}" y="${y.toFixed(1)}" font-size="${a.size ?? fs}" font-weight="${a.weight ?? 400}" fill="${esc(a.fill ?? st.muted)}" text-anchor="${a.anchor ?? 'start'}"${a.turn ? ` transform="rotate(-90 ${x.toFixed(1)} ${y.toFixed(1)})"` : ''}${a.halo ? ` stroke="${esc(typeof a.halo === 'string' ? a.halo : st.background)}" stroke-width="4" stroke-linejoin="round" paint-order="stroke"` : ''}>${esc(written(t))}${a.tail ? `<tspan${t ? ` dx="${(fs * 0.4).toFixed(1)}"` : ''} font-weight="700">${esc(a.tail)}</tspan>` : ''}</text>`
   /** Lines of a text with the looks its words were given. */
-  const styled = (at: number, y: (i: number) => number, lines: string[], a: { size?: number; weight?: number; fill: string; anchor: string; halo?: boolean }) => runs(lines, s.words).map((list, i) => {
+  const styled = (at: number, y: (i: number) => number, lines: string[], a: { size?: number; weight?: number; fill: string; anchor: string; halo?: boolean | string }) => runs(lines, s.words).map((list, i) => {
     if (!list.some((r) => r.word)) return text(at, y(i), lines[i], a)
     const size = a.size ?? fs, bold = Math.max(700, (a.weight ?? 400) + 100), wide = list.map((r) => w(r.text, size, r.word?.bold ? bold : a.weight))
     let x = at - wide.reduce((p, n) => p + n, 0) * { start: 0, middle: 0.5, end: 1 }[a.anchor as 'start'], back = ''
@@ -529,7 +541,7 @@ export function render(input: Spec, o: Options = {}): string {
     const rows = all.cats.length, some = limited(s) && mk.limit < rows
     // Its license asks for the name of the maker wherever the map is shown.
     const isSpain = isMap(s.type) && baseOf(s, all).match(/^(spain|municip)/)
-    const credit = [s.source && `Source: ${s.source}`, isSpain && 'Map: IGN España, CC BY 4.0', some && `Showing ${mk.limit} of ${rows}`].filter(Boolean).join('. ')
+    const credit = [s.source && (isFootnote(s.source) ? s.source : `Source: ${s.source}`), isSpain && 'Map: IGN España, CC BY 4.0', some && `Showing ${mk.limit} of ${rows}`].filter(Boolean).join('. ')
     const credits = credit ? wrap(credit, footRoom, fs - 1, 400, false) : [], creditH = credits.length ? fs * (1.4 + (credits.length - 1) * 1.25) : 0
     if (o.listed) {
       const notes = s.notes.filter((n) => n.text.trim()).map((n) => { const of = n.on ? bare(n.on.row) : ''; return wrap(of && !n.text.includes(of) ? `${of}: ${n.text}` : n.text, (R - L) * slack) }).reverse()
@@ -572,7 +584,7 @@ export function render(input: Spec, o: Options = {}): string {
     v: order.map((i, k) => (x.values[i] === null ? null : isShare(s.type) ? (x.values[i]! / totals[k]) * 100 : x.values[i]!)),
   }))
   const flatVals = cols.flatMap((c) => c.v.filter((v): v is number => v !== null))
-  let format = isShare(s.type) ? { ...s.format, prefix: '', suffix: '%', compact: false, decimals: '0' } : s.format
+  let format: Format = isShare(s.type) ? { ...s.format, prefix: '', suffix: '%', compact: false, decimals: '0' } : cols.length && cols.every((c) => isYears(c.name, c.v.filter((v) => v !== null))) ? { ...s.format, compact: false, years: true } : s.format
   let num = formatter({ format }, flatVals)
   // Drawing order and row limit are settled, so the axis only covers what is drawn.
   // The far side of zero only gets the tens it needs.
@@ -602,6 +614,10 @@ export function render(input: Spec, o: Options = {}): string {
   let others: typeof cols = []
   /** Room kept for row labels. Null works it out from the labels. */
   let gutter: number | null = null
+  /** A panel whose dates are written under another one of its column. */
+  let undated = false
+  /** Shaded ranges and their color, for the outline of what is written over them. */
+  const shaded: { box: [number, number, number, number]; color: string }[] = []
 
   /** Names over their bars leave the full width to the bars, when there is room for both. */
   const above = !thumb && s.labels.show && s.labels.place === 'above' && s.type.startsWith('bar') && !split && (B - T) / cats.length > fs * 2.5
@@ -690,7 +706,8 @@ export function render(input: Spec, o: Options = {}): string {
     const y = Math.max(fs, Math.min(n.y * H, H - 6 - (lines.length - 1) * fs * 1.3))
     if (n.to) out.push(arrow([x - 6, y - fs, x + wide + 6, y + (lines.length - 1) * fs * 1.3 + fs * 0.4], [n.to.x * W, n.to.y * H], n.to.bend, fill))
     const at = { left: x, center: x + wide / 2, right: x + wide }[n.align], anchor = { left: 'start', center: 'middle', right: 'end' }[n.align]
-    out.push(part('note:' + n.id, styled(at, (i) => y + i * fs * 1.3, lines, { fill, weight, anchor, halo: true })))
+    const mid = [x + wide / 2, y - fs * 0.35 + ((lines.length - 1) * fs * 1.3) / 2], behind = shaded.find(({ box: [x0, y0, x1, y1] }) => mid[0] > x0 && mid[0] < x1 && mid[1] > y0 && mid[1] < y1)
+    out.push(part('note:' + n.id, styled(at, (i) => y + i * fs * 1.3, lines, { fill, weight, anchor, halo: behind ? behind.color : true })))
   }
   return close()
 
@@ -729,7 +746,7 @@ export function render(input: Spec, o: Options = {}): string {
   }
   function whole() { return cols.every((c) => c.v.every((v) => v === null || Number.isInteger(v))) }
   /** As many ticks as were asked for, or fewer when their labels would touch. */
-  function ticksFor(scale: { ticks: (n: number) => number[]; domain: () => number[]; base?: unknown; (v: number): number }, count: number, across: boolean, fmt: Spec['format'] = format, own = true) {
+  function ticksFor(scale: { ticks: (n: number) => number[]; domain: () => number[]; base?: unknown; (v: number): number }, count: number, across: boolean, fmt: Format = format, own = true) {
     const asked = own && !split ? s.values.at.split(/;|,\s+|\s+/).flatMap((x) => (x ? typedNumber(x) ?? [] : [])).filter((n) => n >= scale.domain()[0] && n <= scale.domain()[1]) : []
     if (asked.length) { const ticks = [...new Set(asked)].sort((p, q) => p - q); return { ticks, say: tickFormatter(fmt, ticks) } }
     // A panel with its own scale has to name its baseline, or readers assume the one next to it.
@@ -743,9 +760,14 @@ export function render(input: Spec, o: Options = {}): string {
       }
       if (Math.abs(scale(hi) - scale(lo)) >= fs * 1.2) return { ticks: [lo, hi], say: tickFormatter(fmt, [lo, hi]) }
     }
+    /** The first and last tick of the shortest list that has two. */
+    let pair: number[] = []
     for (let n = Math.max(1, count); ; n--) {
       const ticks = scale.base ? logTicks(scale.domain(), n + 1) : scale.ticks(n), say = scale.base && fmt.decimals === 'auto' && !fmt.compact ? (t: number) => tickFormatter(fmt, [t, 0])(t) : tickFormatter(fmt, ticks)
       const need = across ? Math.max(0, ...ticks.map((t) => w(say(t)))) + 12 : fs * 1.5
+      if (ticks.length > 1) pair = [ticks[0], ticks[ticks.length - 1]]
+      // One number is no scale, so in a low panel two of them may stand close.
+      if (ticks.length < 2 && split && !across && pair.length && Math.abs(scale(pair[1]) - scale(pair[0])) >= fs * 1.1) return { ticks: pair, say: tickFormatter(fmt, pair) }
       if (ticks.length < 2 || Math.abs(scale(ticks[1]) - scale(ticks[0])) >= need) return { ticks, say }
       if (n > 1) continue
       const ends = [ticks[0], ticks[ticks.length - 1]]
@@ -765,6 +787,11 @@ export function render(input: Spec, o: Options = {}): string {
     return [x.label || (oneOf(x) ? `${oneOf(x)!.name} average` : mean ? (lead.length && lead.length < cols.length ? (lead.length > 1 ? `Average of ${lead.length} emphasized` : `${lead[0].name} average`) : limited(s) && mk.limit < all.cats.length ? `Average of all ${all.cats.length}` : 'Average') : 'Target'), mean && Math.abs(val) >= 0.1 ? formatter(s, [round(val)])(round(val)) : fmt(val)]
   }
 
+  function crosses(x0: number, y0: number, x1: number, y1: number) { return strands.some(([a, b, c, d]) => {
+    // The part of the piece that is within the width of the box.
+    const [p, q] = [Math.max(x0, a), Math.min(x1, c)], at = (x: number) => b + ((d - b) * (x - a)) / (c - a || 1)
+    return p <= q && Math.max(at(p), at(q)) > y0 && Math.min(at(p), at(q)) < y1
+  }) }
   /** Targets and averages, drawn over the marks and named at their start. */
   function dashOf(x: Spec['lines'][number]) { return x.value === 'average' ? '2 3' : '6 4' }
   /** Rows of names needed above the plot, so names of lines that stand close do not meet. */
@@ -773,7 +800,7 @@ export function render(input: Spec, o: Options = {}): string {
     const wide = s.lines.flatMap((x) => { const n = refValue(x, averaged()); return n === null ? [] : [w(refWords(x, n, num).join('  '), fs, 700) + 16] })
     return !wide.length ? 0 : wide.reduce((a, n) => a + n, 0) > room ? wide.length : 1
   }
-  function refs(v: (n: number) => number, box: [number, number, number, number], across: boolean, mean: number, fmt = num, gutter = 0) {
+  function refs(v: { (n: number): number; invert(at: number): number }, box: [number, number, number, number], across: boolean, mean: number, fmt = num, gutter = 0) {
     if (thumb || !hasLines(s.type)) return
     const [l, t, r, b] = box
     let floor = t
@@ -786,6 +813,9 @@ export function render(input: Spec, o: Options = {}): string {
     for (const [i, { x, val }] of sorted.entries()) {
       const at = v(val)
       if (across ? at < t - 1 || at > b + 1 : at < l - 1 || at > r + 1) continue
+      const held = o.edit && !split && x.value !== 'average', line = across ? [l, at, r, at] : [at, t, at, b]
+      if (held) o.holds?.set(x.id, { side: across ? 'y' : 'x', at, value: (to) => v.invert(to) })
+      const grip = held ? `<line data-hold="${across ? 'y' : 'x'}" x1="${line[0]}" y1="${line[1]}" x2="${line[2]}" y2="${line[3]}" stroke="transparent" stroke-width="12"/>` : ''
       const [name, n] = refWords(x, val, fmt), label = `${name}  ${n}`
       if (gutter) {
         // Beside the columns, where nothing sits behind the words.
@@ -793,25 +823,26 @@ export function render(input: Spec, o: Options = {}): string {
         const y = Math.max(floor + tall / 2, Math.min(at, b - tall / 2))
         floor = y + tall / 2 + 3
         out.push(part('ref:' + x.id, `<line x1="${l}" y1="${at}" x2="${r}" y2="${at}" stroke="${esc(st.text)}" stroke-width="1.5" stroke-dasharray="${dashOf(x)}"/>` +
-          lines.map((q, i) => text(r + 8, y + fs * 0.35 + (i - (lines.length - 1) / 2) * fs * 1.15, q, { fill: st.text, weight: !one && i === lines.length - 1 ? 700 : 500, tail: one ? n : '' })).join('')))
+          lines.map((q, i) => text(r + 8, y + fs * 0.35 + (i - (lines.length - 1) / 2) * fs * 1.15, q, { fill: st.text, weight: !one && i === lines.length - 1 ? 700 : 500, tail: one ? n : '' })).join('') + grip))
         continue
       }
       const ww = w(label, fs, 700)
-      const line = across ? [l, at, r, at] : [at, t, at, b]
       let words = ''
       if (split) words = ''
       else if (across) {
-        // Over the line at its start, or the next place that is free.
-        const spots = [l + 6, r - ww - 6].flatMap((q) => [[q, at - 7], [q, at + fs + 4]]).filter(([, y]) => y > t + fs * 0.5 && y < b)
-        const [q, y] = spots.find(([q, y]) => !taken.some((k) => q + ww > k[0] && q < k[1] && y > k[2] - 2 && y - fs < k[3] + 2)) ?? spots[0] ?? [l + 6, at - 7]
+        // Over the line at its start, or the next place that is free. Lines of the chart may not pass behind the words, where they look like a minus.
+        const from = l + 6, to = Math.max(from, r - ww - 6), spots = [0, 1, 0.5, 0.25, 0.75, 0.125, 0.375, 0.625, 0.875].flatMap((q) => [[from + (to - from) * q, at - 7], [from + (to - from) * q, at + fs + 4]]).filter(([, y]) => y > t + fs * 0.5 && y < b)
+        const free = spots.filter(([q, y]) => !taken.some((k) => q + ww > k[0] && q < k[1] && y > k[2] - 2 && y - fs < k[3] + 2))
+        const [q, y] = free.find(([q, y]) => !crosses(q - 3, y - fs, q + ww, y + fs * 0.25)) ?? free[0] ?? spots[0] ?? [from, at - 7]
         taken.push([q, q + ww, y - fs, y])
-        words = text(q, y, name, { tail: n, fill: st.text, weight: 500, halo: true })
+        const color = shaded.find(({ box: [x0, y0, x1, y1] }) => q + ww / 2 > x0 && q + ww / 2 < x1 && y > y0 && y < y1)?.color ?? st.background
+        words = `<rect x="${(q - 3).toFixed(1)}" y="${(y - fs * 0.9).toFixed(1)}" width="${(ww + 2).toFixed(1)}" height="${(fs * 1.15).toFixed(1)}" fill="${esc(color)}"/>` + text(q, y, name, { tail: n, fill: st.text, weight: 500 })
       } else {
         const last = rows > 1 ? R : R - ahead(i), mid = Math.max(rows > 1 ? L + ww / 2 : edge + ww / 2, Math.min(at, last - ww / 2))
         edge = mid + ww / 2 + 16
         words = text(mid, t - 7 - (rows > 1 ? row++ : 0) * fs * 1.3, name, { tail: n, fill: st.text, weight: 500, anchor: 'middle' })
       }
-      out.push(part('ref:' + x.id, `<line x1="${line[0]}" y1="${line[1]}" x2="${line[2]}" y2="${line[3]}" stroke="${esc(st.text)}" stroke-width="1.5" stroke-dasharray="${dashOf(x)}"/>` + words))
+      out.push(part('ref:' + x.id, `<line x1="${line[0]}" y1="${line[1]}" x2="${line[2]}" y2="${line[3]}" stroke="${esc(st.text)}" stroke-width="1.5" stroke-dasharray="${dashOf(x)}"/>` + words + grip))
     }
   }
   /** What an average refers to: totals when stacked, the emphasized series when there is one. */
@@ -955,7 +986,7 @@ export function render(input: Spec, o: Options = {}): string {
     const units = (c: (typeof cols)[number]): typeof usual => {
       if (!s.free || thumb || isShare(s.type)) return usual
       const said = headingUnit(c.name), u = unitOf(s, c.name), none = !s.format.prefix && !s.format.suffix
-      const own = { ...s.format, ...(none && (u?.prefix || u?.suffix ? { prefix: u.prefix, suffix: u.suffix } : said === '%' ? { suffix: '%' } : /^[€$£¥]$/.test(said) ? { prefix: said } : {})) }
+      const own: Format = { ...s.format, years: isYears(c.name, c.v.filter((v) => v !== null)), ...(none && (u?.prefix || u?.suffix ? { prefix: u.prefix, suffix: u.suffix } : said === '%' ? { suffix: '%' } : /^[€$£¥]$/.test(said) ? { prefix: said } : {})) }
       return { format: own, num: formatter({ format: own }, c.v.filter((v) => v !== null)) }
     }
     const kinds = every.map((c) => headingUnit(c.name) || (unitOf(s, c.name)?.prefix ?? '') + (unitOf(s, c.name)?.suffix ?? '').trim()), several = new Set(kinds).size > 1
@@ -970,8 +1001,11 @@ export function render(input: Spec, o: Options = {}): string {
     const across = s.across && !thumb ? Math.min(s.across, n) : horizontal ? most : Array.from({ length: most }, (_, i) => i + 1).reduce((a, k) => (plot(k) > plot(a) ? k : a))
     const down = Math.ceil(n / across), pw = (wide - gap * (across - 1)) / across, ph = (tall - (thumb ? 2 : 12) * (down - 1)) / down
     const titles = every.map((c) => fitted(c.name, pw, 3)), head = thumb ? 0 : fs * (0.55 + 1.15 * Math.max(...titles.map((t) => t.length)))
+    // In low panels the dates take the height that the values need, so only the lowest panel of each column has them.
+    const under = fs * 1.25 + 8, low = !thumb && !horizontal && s.labels.show && down > 1 && isTime(cats) && ph - head - under < fs * 4, even = low ? (tall - under - 12 * (down - 1)) / down : ph
     every.forEach((c, i) => {
       ({ format, num } = units(c))
+      undated = low && i + across < n
       const col = i % across, row = Math.floor(i / across)
       const x = box[0] + lab + col * (pw + gap)
       cols = [c]
@@ -980,7 +1014,7 @@ export function render(input: Spec, o: Options = {}): string {
       others = isLine(s.type) && !s.free ? every.filter((q) => q !== c) : []
       gutter = col === 0 ? lab : 0
       L = x - gutter; R = x + pw
-      T = box[1] + row * (ph + (thumb ? 2 : 12)); B = T + ph
+      T = box[1] + row * (even + (thumb ? 2 : 12)); B = T + even + (low && !undated ? under : 0)
       if (!thumb) out.push(part('series:' + c.name, titles[i].map((t, j) => text(x, T + fs * (1 + 1.15 * j), t, { fill: st.text, weight: 600 })).join('')))
       T += head
       if (horizontal) flat(); else upright()
@@ -1040,16 +1074,19 @@ export function render(input: Spec, o: Options = {}): string {
     // Names above the bars start at the baseline, so the line leaves room for them.
     if (s.labels.line && !thumb && isBar(s.type) && dom[0] <= 0)
       for (const [y1, y2] of above ? cats.map((_, k) => [place(k) + head, place(k) + band]) : said ? cats.map((_, k) => [place(k), place(k) + band]) : [[T, b]]) out.push(rule(v(0), y1, v(0), y2, mix(st.muted, st.background, 0.4)))
-    const every = Math.ceil((fs * 1.15) / band)
+    // Names get smaller before any of them is left out.
+    const small = Math.max(Math.min(fs, 8), Math.min(fs, band / 1.15)), every = Math.ceil((small * 1.14) / band)
     if (lab) out.push(part('labels', hit(L, T, lab, b - T) + cats.map((c, k) => {
       if (k % every) return ''
       const lines = fitted(sayCat(c), lab - 10 - mast, Math.max(1, Math.min(3, Math.floor(band / (fs * 1.1)))))
       const right = s.labels.edge === 'right', y = place(k) + band / 2
-      return (mast ? flag(c, right ? L + lab - 10 - fs * 1.4 : L, y - fs * 0.47, fs * 1.4, st.muted) : '') + lines.map((t, i) => text(right ? L + lab - 10 - mast : L + mast, place(k) + band / 2 + fs * 0.35 + (i - (lines.length - 1) / 2) * fs * 1.1, t, { fill: st.text, weight: strong(c) ? 700 : 400, anchor: s.labels.edge === 'right' ? 'end' : 'start' })).join('')
+      return (mast ? flag(c, right ? L + lab - 10 - fs * 1.4 : L, y - fs * 0.47, fs * 1.4, st.muted) : '') + lines.map((t, i) => text(right ? L + lab - 10 - mast : L + mast, place(k) + band / 2 + small * 0.35 + (i - (lines.length - 1) / 2) * fs * 1.1, t, { size: small, fill: st.text, weight: strong(c) ? 700 : 400, anchor: s.labels.edge === 'right' ? 'end' : 'start' })).join('')
     }).join('')))
     if (above) out.push(part('labels', cats.map((c, k) => (mast ? flag(c, L, place(k) + head * 0.85 - fs * 0.82, fs * 1.4, st.muted) : '') + text(L + mast, place(k) + head * 0.85, clip(sayCat(c), R - L - mast), { fill: st.text, weight: strong(c) ? 700 : 500 })).join('')))
     if (isBar(s.type)) { bars(v, dom, band, place, true, head); return refs(line, [l, T, r, b], false, averaged()) }
 
+    // Two dots that stand one above the other need the height of both.
+    const pairs = cats.some((_, k) => { const at = cols.flatMap((c) => (c.v[k] === null ? [] : [v(c.v[k]!)])).sort((a, b) => a - b); return at.some((x, i) => i > 0 && x - at[i - 1] < Math.min(mk.dot, band * 0.42) * 1.2) })
     cats.forEach((cat, k) => {
       const y = place(k) + band / 2
       const xs = cols.flatMap((c) => (c.v[k] === null ? [] : [v(c.v[k]!)]))
@@ -1057,7 +1094,7 @@ export function render(input: Spec, o: Options = {}): string {
       for (const c of cols) if (c.v[k] !== null) spots.set(spotKey(cat, c.name), [v(c.v[k]!), y])
       if (gapRoom && cols[0].v[k] !== null && cols.at(-1)!.v[k] !== null && k % every === 0) out.push(text(R, y + fs * 0.35, gapOf(k), { anchor: 'end', fill: st.text, weight: 700 }))
       // Many rows get smaller dots, so none covers the row next to it.
-      const dot = thumb ? 2 : Math.max(1, Math.min(mk.dot, band * 0.42)), ring = thumb ? 0.5 : Math.min(2, dot * 0.3)
+      const dot = thumb ? 2 : Math.max(1, Math.min(mk.dot, band * (pairs && !mk.arrow ? 0.27 : 0.42))), ring = thumb ? 0.5 : Math.min(2, dot * 0.3)
       const ends = mk.arrow && cols.length > 1 ? [cols[0].v[k], cols.at(-1)!.v[k]] : [null, null]
       if (ends[0] !== null && ends[1] !== null) {
         const [a, z] = [v(ends[0]), v(ends[1])], way = Math.sign(z - a), size = thumb ? 2 : Math.min(band * 0.3, 5 + mk.dot * 0.5), c = esc(cols.at(-1)!.color), tail = Math.min(size, Math.abs(z - a))
@@ -1088,7 +1125,7 @@ export function render(input: Spec, o: Options = {}): string {
 
   /** Vertical layouts: columns, lines, areas and slopes. */
   function upright() {
-    const v = (log ? scaleLog() : scaleLinear()).domain(dom).range([Math.max(T + 1, B - fs * 3), T])
+    const v = (log ? scaleLog() : scaleLinear()).domain(dom).range([Math.max(T + 1, B - fs * (undated ? 0.5 : split && isTime(cats) ? 2.2 : 3)), T])
     const { ticks, say } = ticksFor(v, s.values.ticks, false)
     const slope = s.type === 'slope'
     const colsType = isBar(s.type)
@@ -1143,7 +1180,7 @@ export function render(input: Spec, o: Options = {}): string {
         .map((list) => list.map((q) => ({ x: place(q.t), text: q.text, year: q.year })).filter((q, i, all) => !i || q.x > all[i - 1].x).map((q) => ({ ...q, span: span(q.x, Math.max(w(q.text), w(q.year ?? '', fs, 600))) })))
         .find((list) => list.length > 1 && list.every((q, i) => !i || q.span[0] - list[i - 1].span[1] >= fs)) ?? null
     }
-    if (!thumb && s.labels.show) {
+    if (!thumb && s.labels.show && !undated) {
       // Edge labels turn inwards when the sheet has no room beside them, which leaves less for the rest.
       const tight = !colsType && [cats[0], cats[cats.length - 1]].some((c) => Math.min(w(c), step - 8) / 2 > (split ? 6 : pad - 4))
       const room = slope ? (r - l) / 2 - 8 : tight ? (step - 8) * (cats.length === 2 ? 0.5 : 2 / 3) : step - 8
@@ -1190,6 +1227,8 @@ export function render(input: Spec, o: Options = {}): string {
       if (i < 0) continue
       const half = colsType ? step / 2 : 0, from = pos(i) - half, wide = Math.max(3, pos(j) + half - from)
       out.push(part('band:' + x.id, `<rect x="${from.toFixed(1)}" y="${T}" width="${wide.toFixed(1)}" height="${(b - T).toFixed(1)}" fill="${esc(mix(st.muted, st.background, 0.55))}" fill-opacity="0.35"/>`))
+      const color = mix(st.background, mix(st.muted, st.background, 0.55), 0.35)
+      shaded.push({ box: [from, T, from + wide, b], color })
       if (x.label) {
         // A label wider than its range runs on into free space, to the left when the range is at the right edge.
         const others = s.bands.filter((o) => o !== x).map((o) => [o.from, o.to].map((c) => cats.indexOf(c)).sort((p, q) => p - q)).filter((o) => o[0] >= 0)
@@ -1197,7 +1236,7 @@ export function render(input: Spec, o: Options = {}): string {
         const before = from + wide - 12 - Math.max(l, ...others.filter((o) => o[0] < i).map((o) => pos(o[1]) + half))
         const need = w(x.label, fs, 500) + 1, left = need > after && before > after
         late.push(part('band:' + x.id, fitted(x.label, Math.max(wide - 12, Math.min(need, left ? before : after)), 3).map((t, q) =>
-          text(left ? from + wide - 6 : from + 6, T + fs * (1.1 + q * 1.15), t, { fill: st.muted, weight: 500, halo: need > wide - 12 ? true : mix(st.background, mix(st.muted, st.background, 0.55), 0.35), anchor: left ? 'end' : 'start' })).join('')))
+          text(left ? from + wide - 6 : from + 6, T + fs * (1.1 + q * 1.15), t, { fill: st.muted, weight: 500, halo: need > wide - 12 ? true : color, anchor: left ? 'end' : 'start' })).join('')))
       }
     }
     if (!thumb && !split && hasBands(s.type)) {
@@ -1247,8 +1286,9 @@ export function render(input: Spec, o: Options = {}): string {
       out.push(part('fill:' + q.x.id, q.x.below ? paint(shape((n) => tiny(n, 1)), q.color) + paint(shape((n) => tiny(n, -1)), q.x.below) : paint(shape(() => true), q.color)))
     }
     for (const c of others) out.push(`<path d="${line<number | null>().defined((x) => x !== null).curve(curve).x((_, k) => pos(k)).y((x) => v(x!))(c.v)}" fill="none" stroke="${esc(mix(st.muted, st.background, 0.65))}" stroke-width="1"/>`)
+    // Without one of its layers a pile has no true height, so all of it stops where a value is missing between two others.
+    const stacked = s.type === 'area-stacked', holes = cats.map((_, k) => stacked && cols.some((c) => c.v[k] === null && c.v.slice(0, k).some((n) => n !== null) && c.v.slice(k + 1).some((n) => n !== null)))
     for (const c of cols) {
-      const stacked = s.type === 'area-stacked'
       const before = { up: [...acc.up], down: [...acc.down] }
       const pts = c.v.map((val, k) => {
         if (!stacked) return { k, y0: dom[0] > 0 ? dom[0] : 0, y1: val, val }
@@ -1256,8 +1296,8 @@ export function render(input: Spec, o: Options = {}): string {
         pile[k] += val ?? 0
         return { k, y0, y1: val === null ? null : pile[k], val }
       })
-      const ok = (p: (typeof pts)[number]) => p.y1 !== null
-      for (const p of pts) if (p.y1 !== null && p.val !== null) spots.set(spotKey(cats[p.k], c.name), [pos(p.k), v(p.y1)])
+      const ok = (p: (typeof pts)[number]): p is (typeof pts)[number] & { y1: number } => p.y1 !== null && !holes[p.k]
+      for (const p of pts) if (ok(p) && p.val !== null) spots.set(spotKey(cats[p.k], c.name), [pos(p.k), v(p.y1)])
       const own = s.series[c.name] ?? {}
       const lw = thumb ? 1.5 : (own.width ?? (behind(c.name) ? Math.max(1, mk.line * 0.45) : mk.line)) + (strong(c.name) ? 0.75 : 0)
       let g = ''
@@ -1279,7 +1319,8 @@ export function render(input: Spec, o: Options = {}): string {
           const top = (sg: number) => line<(typeof pts)[number]>().defined((p) => ok(p) && [p.k - 1, p.k, p.k + 1].some((i) => (c.v[i] ?? 0) * sg > 0)).curve(curve).x((p) => pos(p.k)).y((p) => v(p.y1!))
           edges.push(`<path d="${(sides.length > 1 ? sides.map((x, i) => top(i ? -1 : 1)(x) ?? '') : [top(1)(pts) ?? '']).join('')}" fill="none" stroke="${esc(mix(c.color, st.text, 0.35))}" stroke-width="${thumb ? 0.5 : 1}" stroke-linejoin="round" pointer-events="none"/>`)
           // A point with a gap on both sides has no width, so it is drawn as a thin column.
-          for (const p of pts) if (p.val && c.v[p.k - 1] == null && c.v[p.k + 1] == null) g += `<path d="M${pos(p.k)},${v(p.y0)}V${v(p.y1!)}" stroke="${esc(c.color)}" stroke-width="${thumb ? 2 : 6}"/>`
+          const none = (k: number) => c.v[k] == null || holes[k]
+          for (const p of pts) if (p.val && ok(p) && none(p.k - 1) && none(p.k + 1)) g += `<path d="M${pos(p.k)},${v(p.y0)}V${v(p.y1!)}" stroke="${esc(c.color)}" stroke-width="${thumb ? 2 : 6}"/>`
         }
       }
       const slot = columns.indexOf(c)
@@ -1300,7 +1341,7 @@ export function render(input: Spec, o: Options = {}): string {
         } else g += drawnLine(p ?? '', dash)
         if (o.edit) g += `<path d="${p}" fill="none" stroke="transparent" stroke-width="16"/>`
       }
-      for (const q of pts) if (slot < 0 && q.y1 !== null && q.val !== null && !thumb) {
+      for (const q of pts) if (slot < 0 && ok(q) && q.val !== null && !thumb) {
         const alone = c.v[q.k - 1] == null && c.v[q.k + 1] == null, end = mk.ends && c.v.slice(q.k + 1).every((n) => n === null)
         if ((mk.points || slope || alone || end) && !stacked) g += symbol(pos(q.k), v(q.y1), lw + (end ? 3 : 2), c.color, { hollow: mk.hollow, edge: 1.5 })
         if (live) g += `<circle cx="${pos(q.k)}" cy="${v(q.y1)}" r="9" fill="transparent"${tipAttr(`${whenOf(q.k)}\n${c.name}: ${num(q.val)}`)}${isPlain(s) ? ` data-c="${esc(c.color)}"${split ? ' data-p=""' : ''}` : ''}/>`
@@ -1311,6 +1352,7 @@ export function render(input: Spec, o: Options = {}): string {
     }
     // Lower layers last, so an empty layer above does not hide their edge.
     out.push(...strokes, ...front, ...edges.reverse())
+    strands = stacked ? [] : cols.flatMap((c) => { const pts = c.v.flatMap((n, k) => (n === null ? [] : [[pos(k), v(n)]])); return pts.slice(1).map((p, i) => [...pts[i], ...p]) })
     refs(line0, [l, T, r, b], true, averaged())
     /** A dot on a line with its value, over or under it. */
     const tagged = (c: (typeof cols)[number], k: number, over: boolean, own = '') => {

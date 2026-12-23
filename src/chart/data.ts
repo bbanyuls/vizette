@@ -239,7 +239,18 @@ export function parseText(text: string): string[][] {
   const { data } = Papa.parse<string[]>(text.replace(/^\ufeff?[^\S\t]*/, '').trimEnd(), {
     delimiter: text.includes('\t') ? '\t' : text.includes(';') && bySemicolon(lines) ? ';' : '', skipEmptyLines: 'greedy',
   })
-  return square(data)
+  return square(unsplit(data, lines.filter((l) => l.replace(/[,;]/g, '').trim())))
+}
+
+/** A title above comma-separated data may hold a comma of its own, "Spending by category, 2023", which is no border between cells. */
+function unsplit(data: string[][], lines: string[]): string[][] {
+  const at = data.slice(0, 4).findIndex((r, i) => r.length > 1 && !lines[i]?.includes(', ')), above = lines.slice(0, at)
+  if (at < 1 || !above.some((l) => l.includes(', ')) || above.some((l) => /["\t;|]/.test(l))) return data
+  const [head, ...body] = data.slice(at), number = (c: string) => toNumber(c, '.') !== null
+  // The next line has to be the heading of a table: words over numbers, and as wide as what stands under it.
+  if (!body.length || body.some((r) => r.length !== head.length) || !body.some((r) => r.slice(1).some(number))) return data
+  if (data.slice(0, at).every((r) => r.length === head.length) && head.some(number)) return data
+  return [...above.map((l) => [l.replace(/^\ufeff/, '').replace(/,+$/, '')]), head, ...body]
 }
 
 /** Rows kept from pasted or imported data. */
@@ -255,7 +266,16 @@ const FOOT = /^([([](\p{L}|\d{1,2}|notes?\b[^)\]]*)[)\]]|\.{2,3}|\*+|[⁰¹²³�
 /** 1 Includes evening visits. Only without numbers beside it, or it is a name. */
 const NUMBERED = /^\d{1,2}[.)]?\s+\p{L}{3,}\s+\p{L}/u
 /** Pasted or imported text as a table with a header row, no longer than a chart can use. */
-export function readPaste(text: string): { left: string[]; table: string[][]; total: number; named: boolean; source: string; full: string[][]; title: string; about: string } {
+/** A mark that sends the reader to a footnote. */
+const SIGN = /^(\*+|[⁰¹²³⁴-⁹]+|[†‡§]+|\((?:\p{L}|\d{1,2})\)|\[(?:\p{L}|\d{1,2})\])\s*\p{L}/u
+/** Footnotes stand beside the source, which then is not all a source. */
+export const credited = (source: string, foot: string[]) => [source, ...foot].filter(Boolean).reduce((a, b) => (a ? a + (/[.!?]$/.test(a) ? ' ' : '. ') : '') + b, '')
+export const isFootnote = (source: string) => SIGN.test(source)
+
+/** A semicolon between cells leaves the comma free for decimals, so 18.142 is eighteen thousand there. */
+export const markOf = (text: string): Mark | 'auto' => !text.includes('\t') && /^[^;\n]*;[^;\n]*(;|$)/m.test(text) && unclear(parseText(text))?.includes('.') ? ',' : 'auto'
+
+export function readPaste(text: string): { left: string[]; foot: string[]; table: string[][]; total: number; named: boolean; source: string; full: string[][]; title: string; about: string } {
   const pasted = parseText(text), lines = pasted.filter((r) => r.length === 1 && r[0].trim()).map((r) => r[0].trim())
   // One column of numbers needs no names: each row is one of many.
   const single = lines.length > 3 && lines.length === pasted.length && lines.slice(1).every((c) => isBlank(c) || toNumber(c, '.') !== null), headed = single && toNumber(lines[0], '.') === null
@@ -300,7 +320,9 @@ export function readPaste(text: string): { left: string[]; table: string[][]; to
   // Numbers over numbers are data, not names. Years are the exception: they often head columns.
   const unnamed = head.length > 0 && head.every((c) => toNumber(c, mark) !== null && !/[a-z]/i.test(c)) && !head.every(year)
   const table = unnamed ? [['', ...head.map((_, i) => (head.length === 1 ? 'Value' : `Series ${i + 1}`))], ...all] : all
-  return { left: notes, table: table.slice(0, MAX_ROWS + 1), total: Math.max(0, table.length - 1), named: unnamed, source, full: table, title, about: unit || below }
+  // A footnote whose mark is on a name goes with the chart. The rest are about numbers, which show no marks.
+  const names = [...(table[0] ?? []), ...table.map((r) => r[0])], called = (n: string) => { const sign = SIGN.exec(n)?.[1]; return !!sign && n.length < 160 && names.some((c) => c.trim().endsWith(sign)) }
+  return { left: notes.filter((n) => !called(n)), foot: notes.filter(called), table: table.slice(0, MAX_ROWS + 1), total: Math.max(0, table.length - 1), named: unnamed, source, full: table, title, about: unit || below }
 }
 
 /** Rows that are only counted, 1 2 3, have their names in the next column. A sum below them has no number. */
@@ -483,6 +505,8 @@ export function writeDates(cats: string[], as: 'year' | 'month' | 'day' | 'full'
 export function sayCats(cats: string[], as: 'typed' | 'year' | 'month' | 'day' | 'full', locale: string): string[] {
   if (as !== 'typed') return writeDates(cats, as, locale) ?? cats
   const own = cats.map(bare)
+  // 13/01/2024 has one reading. 03/04/2024 on its own has two, so that stays as it was typed.
+  if (cats.length > 1 && own.every((c) => /^\d{1,2}[/.-]\d{1,2}[/.-]\d{4}$/.test(c)) && dayOrder(own).sure) return writeDates(cats, 'full', locale) ?? cats
   if (!cats.length || !own.every((c) => /^\d{4}-\d\d(-\d\d)?$/.test(c)) || own.every(isSeason)) return cats
   const months = own.every((c) => c.length === 7 || c.endsWith('-01'))
   return writeDates(cats, cats.length > 1 && own.every((c) => c.endsWith('-01-01')) ? 'year' : months ? 'month' : 'full', locale) ?? cats
@@ -562,15 +586,17 @@ export function timesOf(cats: string[]): number[] | null {
 /** The day of each label, counted from 1970, for a calendar. Days may repeat, but without a year their weekday is unknown. */
 export function daysOf(cats: string[]): number[] | null {
   const ts = moments(cats)
+  // Months and years are no days.
+  if (ts && ts.length > 2 && [...ts].sort((a, b) => a - b).every((t, i, l) => !i || t - l[i - 1] >= 28 * 864e5)) return null
   return ts && !ts.some((t) => new Date(t).getUTCFullYear() === NO_YEAR) ? ts.map((t) => Math.floor(t / 864e5)) : null
 }
 
 /** Two columns so far apart in size that one axis cannot show both, such as income and age. */
-export function unlike({ series }: Pick<Data, 'series'>): [string, string] | null {
+export function unlike({ series }: Pick<Data, 'series'>, times = 50): [string, string] | null {
   const mid = (x: Data['series'][number]) => { const v = x.values.filter((n) => n !== null && n !== 0).map((n) => Math.abs(n!)).sort((a, b) => a - b); return v[v.length >> 1] ?? 0 }
   const sized = series.map((x) => ({ name: x.name, mid: mid(x) })).filter((x) => x.mid > 0).sort((a, b) => b.mid - a.mid)
   const small = sized.at(-1)
-  return small && sized[0].mid > small.mid * 50 ? [sized[0].name, small.name] : null
+  return small && sized[0].mid > small.mid * times ? [sized[0].name, small.name] : null
 }
 
 /** The one to leave out when two columns cannot share an axis: the one that stands apart from all the others. */
@@ -585,7 +611,9 @@ export const isWeek = (cats: string[]) => cats.length > 2 && cats.every((c) => {
 
 export const WHEN = /^(year|date|time|period|month|quarter|week|day|a[ñn]o|fecha|per[ií]odo|mes|trimestre|jahr|ann[ée]e|anno|ano)(\b|_)/i
 /** A column of years, which are written without a comma. */
-export const isYears = (name: string, values: number[]) => WHEN.test(name.trim()) && values.length > 0 && values.every((v) => Number.isInteger(v) && v >= 1000 && v < 3000)
+export const isYears = (name: string, values: number[]) => values.length > 0 && ((WHEN.test(name.trim()) && values.every((v) => Number.isInteger(v) && v >= 1000 && v < 3000)) || (LIFE.test(name.trim()) && values.every((v) => Number.isInteger(v) && v >= 1500 && v <= 2100)))
+/** What begins or ends in a year. */
+const LIFE = /^(start(ed)?|end(ed)?|began|begin|finish(ed)?|born|birth|died|death|founded|opened|closed|built|since|until|launched|inicio|fin|nacimiento|muerte|fundaci[oó]n|desde|hasta|beginn|ende|geboren|gestorben|naissance|mort|d[ée]but)\b(?!.*[(%$€£])/i
 
 /** Whether most dates follow the one before by a single day. */
 const isDaily = (cats: string[]) => { const t = daysOf(cats); return !!t && t.filter((v, i) => i && Math.abs(v - t[i - 1]) === 1).length > cats.length * 0.6 }
@@ -639,6 +667,8 @@ export function suggestTypes(pasted: string[][]): ChartType[] {
   // Parts that are all about the same size say nothing as areas.
   const even = n === 1 && Math.max(...series[0].values.map((v) => v ?? 0)) < 2 * Math.min(...series[0].values.filter((v) => v !== null))
   if (n === 1 && positive && even && rows > 6 && rows <= 40) return ['bar', 'bar-lollipop', 'column', 'strip']
+  // Shares of people who could choose several answers are not slices of one whole.
+  if (n === 1 && positive && readUnit(table).suffix.trim() === '%' && series[0].values.reduce((a: number, v) => a + (v ?? 0), 0) > 103) return ['bar', 'bar-lollipop', 'column', 'strip']
   if (n === 1 && positive && isRate(s, series[0])) return rows > 40 ? ['histogram', 'strip', 'bar'] : ['bar', 'bar-lollipop', 'column', 'strip']
   if (n === 1) return rows > 40 ? ['histogram', 'strip', 'bar', 'treemap'] : positive ? rows <= 6 ? ['bar', 'column', 'donut', 'waffle'] : ['bar', 'bar-lollipop', 'treemap', 'column'] : ['bar', 'column', 'column-waterfall']
   if (n === 2) return rows >= 8 ? ['scatter', 'dots', 'butterfly', 'bar'] : ['dots', 'bar', 'column', 'scatter']

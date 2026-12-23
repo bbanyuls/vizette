@@ -42,8 +42,8 @@ test('panels with scales of their own have their own unit and decimals', () => {
 
 test('one emphasized line among many is named, without a key of all the others', () => {
   const names = Array.from({ length: 14 }, (_, i) => `Country ${i + 1}`), table = [['Year', ...names], ...[2020, 2021, 2022].map((y, k) => [String(y), ...names.map((_, i) => String(20 + i + k))])]
-  expect(words(render({ ...draft(table, 'line'), highlight: ['Country 5'] })).filter((t) => t.startsWith('Country'))).toEqual(['Country 5'])
-  expect(words(render(draft(table, 'line'))).filter((t) => t.startsWith('Country'))).toHaveLength(14)
+  expect(words(render({ ...draft(table, 'line'), panels: false, highlight: ['Country 5'] })).filter((t) => t.startsWith('Country'))).toEqual(['Country 5'])
+  expect(words(render({ ...draft(table, 'line'), panels: false })).filter((t) => t.startsWith('Country'))).toHaveLength(14)
 })
 
 test('a template leaves the source behind', () => {

@@ -43,7 +43,7 @@ h2 { font-size: clamp(34px, 4.1vw, 72px); line-height: 1.02; }
 
 .top { display: flex; align-items: center; justify-content: space-between; height: 64px; }
 .logo { display: flex; align-items: center; gap: 10px; color: inherit; font-size: 18px; font-weight: 600; letter-spacing: -.01em; text-decoration: none; }
-.logo svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2.4; }
+.logo svg { width: 26px; height: 26px; fill: currentColor; }
 
 /* A sheet, as in the editor */
 .sheet { position: relative; }
@@ -141,14 +141,13 @@ h1 { font-size: clamp(44px, 5.05vw, 96px); line-height: .98; }
 .seen [data-kind]:not([data-above]) { background: var(--wash); }
 /* What was read stays in view when the table is wider than its box. */
 .seen .number { text-align: right; }
-/* Beside a table that goes on under it, the numbers fade out instead of being cut. */
-/* Over the rows it has the color of the row, and over the headings that of the page. */
-.seen .tag[data-above] { background: var(--desk); } .seen .tag[data-above]::before { --wash: var(--desk); }
-.seen .tag:not(:empty)::before { content: ''; position: absolute; inset: 0 100% 0 -10px; background: linear-gradient(90deg, transparent, var(--wash)); }
-.seen .tag { position: sticky; right: 0; min-width: 84px; padding-right: 16px; color: var(--ink); font-size: 13px; line-height: 15px; text-align: right; white-space: normal; text-wrap: balance; }
+.seen .tag { position: sticky; right: 0; min-width: 84px; padding: 0 16px 0 20px; color: var(--ink); font-size: 13px; line-height: 15px; text-align: right; white-space: normal; text-wrap: balance; }
 .seen [data-kind=said] { --wash: light-dark(#e3edfe, #16294a); --ink: light-dark(#1b4fae, #9dc1ff); }
 .seen [data-kind=read] { --wash: light-dark(#d9f3e7, #11342a); --ink: light-dark(#0d5f43, #82dbb8); }
-.seen [data-kind=out] { --wash: light-dark(#fdebcf, #3a2b10); --ink: light-dark(#7a4a00, #f5c677); }
+/* What is not drawn steps back. */
+.seen [data-kind=out] { --wash: light-dark(#f5f5f6, #161618); --ink: var(--t3); color: var(--t3); }
+/* Beside a table that goes on under it, the numbers fade out in the tag's own space instead of being cut. Over the headings it has the color of the page. */
+.seen .tag[data-kind] { background: linear-gradient(90deg, transparent, var(--wash) 16px); } .seen .tag[data-above] { --wash: var(--desk); }
 .made { display: grid; align-content: center; justify-items: center; gap: 28px; min-width: 0; padding: clamp(40px, 4.4vw, 88px) max(clamp(40px, 4.4vw, 88px), (100vw - 1840px) / 2 + var(--side)) clamp(40px, 4.4vw, 88px) clamp(40px, 4.4vw, 88px); }
 .made > .sheet { width: 100%; }
 .made .sheet { box-shadow: 0 24px 48px -24px rgb(0 0 0 / .28); }
@@ -229,7 +228,7 @@ h1 { font-size: clamp(44px, 5.05vw, 96px); line-height: .98; }
 .kept li { padding-block: 16px; border-top: 1px solid var(--well); color: var(--t2); text-wrap: pretty; }
 .kept b { color: var(--t1); font-weight: 500; }
 .yours footer { display: flex; align-items: center; justify-content: space-between; gap: 12px 32px; margin-top: clamp(72px, 9vw, 144px); color: var(--t2); font-size: 15px; line-height: 22px; }
-.yours footer .logo { color: var(--t1); }
+.yours footer a { color: var(--t1); }
 
 @media (max-width: 1079px) {
   .hero { min-height: 0; }
@@ -265,11 +264,9 @@ h1 { font-size: clamp(44px, 5.05vw, 96px); line-height: .98; }
   .cases { grid-template-columns: minmax(0, 1fr); }
   #end { min-height: clamp(596px, 176vw - 36px, 916px); } .shelf { grid-template-columns: minmax(0, 1fr); } .shelf li:nth-child(n + 3) { display: none; }
   .seen { font-size: 13px; }
-  .seen .tag { min-width: 0; padding-right: 12px; font-size: 12px; white-space: nowrap; }
+  .seen .tag { min-width: 0; padding: 0 10px 0 12px; font-size: 12px; white-space: nowrap; }
   .long { display: none; }
-  .tag :not(.long) { display: inline-block; }
-  .tag span:last-child::first-letter { text-transform: uppercase; }
-  .seen td { padding-inline: 6px; }
+  .seen td { padding-inline: 5px; }
   .seen td:first-child { padding-left: 8px; }
   .seen td[colspan] { white-space: normal; }
   .picks { flex-wrap: wrap; gap: 4px 0; font-size: 14px; }

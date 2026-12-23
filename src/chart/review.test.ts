@@ -322,7 +322,7 @@ test('the country beside a city says which one it is', async () => {
   expect(runChecks(s).some((c) => c.id === 'which')).toBe(false)
 })
 test('footnotes that are left out are told', () => {
-  expect(readPaste('Type\t2023\t2024\nCulture*\t1\t2\nSport\t2\t3\n* Includes museums\nNote: Rounded').left).toEqual(['* Includes museums', 'Note: Rounded'])
+  expect(readPaste('Type\t2023\t2024\nCulture\t1*\t2\nSport\t2\t3\n* Includes museums\nNote: Rounded').left).toEqual(['* Includes museums', 'Note: Rounded'])
 })
 test('a table draws a trend only through moments of one thing', () => {
   expect(render(newSpec({ type: 'table', table: parseText('Dept,Budget 2024,Actual 2024,Variance\nA,5,6,1\nB,7,6,-1') }))).not.toContain('Budget 2024 to')

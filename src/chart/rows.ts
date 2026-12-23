@@ -70,7 +70,7 @@ export function days(k: Kit) {
   const { s, thumb, cats, cols } = k, { style: st, marks: mk } = s, fs = st.textSize
   let [L, T, R, B] = k.box
   const when = thumb ? null : daysOf(cats)
-  if (!when && !thumb) return k.put(saying(k, (T + B) / 2, 'A calendar needs a date with its year in every row, such as 2025-03-09'))
+  if (!when && !thumb) return k.put(saying(k, (T + B) / 2, 'A calendar needs a day with its year in every row, such as 2025-03-09'))
   const first = Date.UTC(2025, 0, 6), at = new Map<number, number>()
   cats.forEach((_, i) => { const v = cols[0].v[i]; if (v !== null) at.set(when ? when[i] : first / DAY + i, v) })
   const seed = [...at.values()]

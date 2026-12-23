@@ -84,9 +84,9 @@ test('an embed works on another page, on desktop and phone', async ({ editor, pa
     await expect(frame.locator('#t')).toContainText('%', { timeout: 300 })
   }).toPass({ timeout: 5000 })
   await article.setViewportSize({ width: 390, height: 700 })
-  await expect(frame.locator('.w360')).toBeVisible()
+  await expect(frame.locator('.w340')).toBeVisible()
   // A finger that is lifted leaves the value on the screen.
-  const touch = (type: string) => frame.locator('.w360 [data-tip]').last().evaluate((el, type) => { const b = el.getBoundingClientRect(); (type === 'pointerleave' ? document : el).dispatchEvent(new PointerEvent(type, { bubbles: type !== 'pointerleave', pointerType: 'touch', clientX: b.x + b.width / 2, clientY: b.y + b.height / 2 })) }, type)
+  const touch = (type: string) => frame.locator('.w340 [data-tip]').last().evaluate((el, type) => { const b = el.getBoundingClientRect(); (type === 'pointerleave' ? document : el).dispatchEvent(new PointerEvent(type, { bubbles: type !== 'pointerleave', pointerType: 'touch', clientX: b.x + b.width / 2, clientY: b.y + b.height / 2 })) }, type)
   await touch('pointerdown')
   await touch('pointerup')
   await touch('pointerleave')
@@ -95,13 +95,13 @@ test('an embed works on another page, on desktop and phone', async ({ editor, pa
 })
 
 test('a backup brings back what is missing and nothing twice', async ({ editor, page }, info) => {
-  await page.getByRole('button', { name: 'DataHandle menu' }).click()
+  await page.getByRole('button', { name: 'Vizette menu' }).click()
   const [file] = await Promise.all([page.waitForEvent('download'), page.getByRole('menuitem', { name: 'Download a backup' }).click()])
   const path = info.outputPath('backup.json')
   await file.saveAs(path)
   await editor.charts.first().hover()
   await page.locator('.strip .more').first().click()
-  await page.getByRole('menuitem', { name: 'Delete' }).click()
+  await page.getByRole('menuitem', { name: 'Delete', exact: true }).click()
   await expect(editor.charts).toHaveCount(8)
   await page.getByLabel('Backup file').setInputFiles(path)
   await expect(editor.charts).toHaveCount(9)
@@ -111,7 +111,7 @@ test('a backup brings back what is missing and nothing twice', async ({ editor, 
   const other = info.outputPath('other.json')
   await writeFile(other, '{"hello":1}')
   await page.getByLabel('Backup file').setInputFiles(other)
-  await expect(page.locator('.toast')).toHaveText('That file is not a DataHandle backup')
+  await expect(page.locator('.toast')).toHaveText('That file is not a Vizette backup')
 })
 
 test('units and missing headers are understood when pasting', async ({ editor }) => {
@@ -158,7 +158,7 @@ test('readers search, sort and page through only the public data', async ({ edit
   await preview.setViewportSize({ width: 390, height: 700 })
   await preview.setContent(await readFile(await file.path(), 'utf8'))
   await preview.getByRole('button', { name: 'Show data' }).focus()
-  await preview.keyboard.press('Tab')
+  await preview.keyboard.press('Shift+Tab')
   await expect(preview.locator('#graphic')).toBeFocused()
   await expect(preview.locator('#t')).toBeVisible()
   const first = await preview.locator('#announcement').textContent()

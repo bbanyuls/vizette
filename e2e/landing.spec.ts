@@ -12,7 +12,7 @@ test.beforeEach(async ({ page }) => {
 test('a chart changed on the landing page goes on in the editor', async ({ page }) => {
   await page.locator('#hero [data-part="series:North"] text').first().click()
   await expect(page.getByRole('toolbar')).toContainText('North')
-  await page.getByRole('button', { name: 'Color 2' }).click()
+  await page.getByRole('button', { name: 'Color orange' }).click()
   await expect(page.locator('#hero [data-part="series:North"] path').first()).toHaveAttribute('stroke', '#f0703a')
   await page.locator('#hero [data-on] [data-part=title]').click()
   await page.keyboard.press('ControlOrMeta+A')
@@ -152,7 +152,7 @@ test('shares that do not add up are not put on top of each other', async ({ page
 })
 
 test('a changed chart is still there after a look at the editor', async ({ page }) => {
-  await page.locator('#hero li[data-on]').getByRole('button', { name: 'Color 3' }).click()
+  await page.locator('#hero li[data-on]').getByRole('button', { name: 'Color purple' }).click()
   await page.getByRole('button', { name: 'Continue in the editor' }).click()
   await expect(page.locator('.paper')).toContainText('Cycling took off')
   await page.goBack()
@@ -198,7 +198,7 @@ test('only tools that change the picture are offered', async ({ page }) => {
   await expect(tools).toContainText('Harbour')
   await page.getByRole('button', { name: 'Heatmap' }).click()
   await middle.locator('[data-part="series:Centre"]').first().click()
-  await expect(tools.getByRole('button', { name: 'Color 1' })).toHaveCount(0)
+  await expect(tools.getByRole('button', { name: 'Color teal' })).toHaveCount(0)
   await page.getByRole('button', { name: 'Lines' }).click()
   await middle.locator('[data-part=values] text').first().click()
   const before = await middle.locator('.sheet svg').first().innerHTML()
@@ -214,9 +214,9 @@ test('the picture is painted in the color of the line, at the end of the page to
   await expect.poll(ground).toBe('orange')
   await page.locator('#hero li[data-on] [data-part="series:Centre"] text').first().click()
   await expect.poll(ground).toBe('orange')
-  await page.getByRole('button', { name: 'Color 4' }).click()
+  await page.getByRole('button', { name: 'Color yellow' }).click()
   await expect.poll(ground).toBe('yellow')
-  await page.getByRole('button', { name: 'Color 1' }).click()
+  await page.getByRole('button', { name: 'Color teal' }).click()
   await expect.poll(ground).toBe('blue')
   await page.locator('#end').scrollIntoViewIfNeeded()
   await expect.poll(async () => { const [r, , b] = await painted(page, '#end'); return b > r }).toBe(true)
@@ -225,7 +225,7 @@ test('the picture is painted in the color of the line, at the end of the page to
 })
 
 test('the tools can be read on light and dark colors', async ({ page }) => {
-  for (const color of ['Color 1', 'Color 4', 'Color 5']) {
+  for (const color of ['Color teal', 'Color yellow', 'Color pink']) {
     await page.getByRole('button', { name: color }).click()
     const found = await new AxeBuilder({ page }).include('.dock').include('.near').withRules(['color-contrast']).analyze()
     expect(found.violations).toEqual([])
@@ -237,7 +237,7 @@ test('a visitor pastes a table of their own', async ({ page }) => {
   await table.fill('Fruit sold in May\nFruit\tKilos\nApples\t120\nPears\t80\nTotal\t200\nSource: The shop')
   await table.blur()
   await expect(page.locator('#paste .sheet')).toContainText('Fruit sold in May')
-  await expect(page.getByLabel('What was read', { exact: true })).toContainText('A sum, left out')
+  await expect(page.getByLabel('What was read', { exact: true })).toContainText('Not drawn: total')
   await expect(page.locator('#paste .sheet')).not.toContainText('Total')
   await table.fill('Region\t2023\t2024\nNorth\t120\t130\nSouth\t80\t85\n¹ Includes evening visits\n2 Counted by hand')
   await table.blur()
@@ -253,20 +253,20 @@ test('a table of their own is still there after looking at an example', async ({
   await page.getByRole('button', { name: 'Budget' }).click()
   await expect(page.locator('#paste .sheet')).toContainText('What households spend')
   await page.getByRole('button', { name: 'Paste your own' }).click()
-  await expect(page.getByLabel('What was read', { exact: true })).toContainText('A sum, left out')
+  await expect(page.getByLabel('What was read', { exact: true })).toContainText('Not drawn: total')
   await expect(page.locator('#paste .sheet')).toContainText('Female')
 })
 
 test('a sum is marked where it stands, also when the years go across', async ({ page }) => {
   await page.getByLabel('Your table').fill('Region\tQ1 2024\tQ2 2024\tQ3 2024\nNorth\t120\t130\t140\nSouth\t80\t85\t90\nTotal\t200\t215\t230')
   await page.getByLabel('Your table').blur()
-  await expect(page.getByLabel('What was read', { exact: true }).getByRole('row', { name: /^Total/ })).toContainText('A sum, left out')
+  await expect(page.getByLabel('What was read', { exact: true }).getByRole('row', { name: /^Total/ })).toContainText('Not drawn: total')
 })
 
 test('a total that is off by rounding is left out and marked too', async ({ page }) => {
   await page.getByLabel('Your table').fill('Sector\t2023\t2024\nEnergy\t24\t26\nFood\t16\t17\nTransport\t9\t10\nTotal\t50\t53')
   await page.getByLabel('Your table').blur()
-  await expect(page.getByLabel('What was read', { exact: true }).getByRole('row', { name: /^Total/ })).toContainText('A sum, left out')
+  await expect(page.getByLabel('What was read', { exact: true }).getByRole('row', { name: /^Total/ })).toContainText('Not drawn: total')
   await expect(page.locator('#paste .sheet')).toContainText('Transport')
   await expect(page.locator('#paste .sheet')).not.toContainText('Total')
 })
@@ -319,7 +319,7 @@ test('the corner of a sheet follows the pointer and the arrow keys', async ({ pa
 
 test('each example table says what was read, and routes become a map', async ({ page }) => {
   await page.getByLabel('Your table').scrollIntoViewIfNeeded()
-  await expect(page.getByLabel('What was read', { exact: true })).toContainText('People asked, left out')
+  await expect(page.getByLabel('What was read', { exact: true })).toContainText('Not drawn: people asked')
   await page.getByRole('button', { name: 'Budget' }).click()
   await expect(page.getByLabel('What was read', { exact: true })).toContainText('Decimal commas')
   await page.getByRole('button', { name: 'Flights' }).click()
@@ -357,8 +357,8 @@ test('a pasted total is left out of the chart and its title, and a cell that is 
   await page.getByLabel('Your table').fill('Region\tQ1\tQ2\tQ3\tTotal\nEMEA\t12\t13 (est.)\t14\t39\nAPAC\t8\t10\tten\t28\nAmericas\t22\t21\t23\t66')
   await page.getByLabel('Your table').blur()
   const made = page.locator('.made .sheet')
-  await expect(page.locator('.seen')).toContainText('Not a number, left out')
-  await expect(page.locator('.seen')).toContainText('A sum, left out')
+  await expect(page.locator('.seen')).toContainText('Not drawn: not a number')
+  await expect(page.locator('.seen')).toContainText('Not drawn: total')
   await expect(made).not.toContainText(/Total|66/)
 })
 

@@ -1,4 +1,4 @@
-import { ImagePlus, Plus, Trash2, X } from 'lucide-react'
+import { ImageSquare, Plus, Trash, X } from '@phosphor-icons/react'
 import { useRef, useState } from 'react'
 import { PALETTES, scaled, sheetScale, themeOf, THEMES, wear, type Theme } from '../chart/themes'
 import { colorOf, drawn, entities } from '../chart/render'
@@ -35,7 +35,7 @@ export function Themes({ spec }: { spec: Spec }) {
       <button onClick={() => applyTheme(t, own)} {...trying(() => worn(spec, t, own))} aria-pressed={now === t}>
         <span aria-hidden style={{ background: t.style.background, color: t.style.text, fontFamily: `'${t.style.font}'` }}>Aa<i>{t.style.palette.slice(0, 5).map((c, i) => <b key={i} style={{ background: c }} />)}</i></span>{t.name}
       </button>
-      {own && <button className="more" aria-label={`Delete theme ${t.name}`} onClick={() => discard(t)}><Trash2 /></button>}
+      {own && <button className="more" aria-label={`Delete theme ${t.name}`} onClick={() => discard(t)}><Trash /></button>}
     </div>
   )
   function save(e: React.FormEvent) {
@@ -98,8 +98,8 @@ export function Logo({ spec }: { spec: Spec }) {
     {spec.style.logo ? <div className="logo"><img src={spec.style.logo} alt="Your logo" /></div> : <p className="hint">Sign your charts. Save a theme with your logo in it to use it on every new one</p>}
     <input ref={file} type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" hidden aria-label="Logo file" onChange={(e) => { void read(e.target.files?.[0]); e.target.value = '' }} />
     <div className="pair">
-      <button className="btn" onClick={() => file.current?.click()}><ImagePlus />{spec.style.logo ? 'Replace' : 'Choose an image'}</button>
-      {spec.style.logo && <button className="btn" onClick={() => put(['style', 'logo'], '')}><Trash2 />Remove</button>}
+      <button className="btn" onClick={() => file.current?.click()}><ImageSquare />{spec.style.logo ? 'Replace' : 'Choose an image'}</button>
+      {spec.style.logo && <button className="btn" onClick={() => put(['style', 'logo'], '')}><Trash />Remove</button>}
     </div>
   </>
 }

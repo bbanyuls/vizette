@@ -4,7 +4,7 @@ import { doubtful, labelOf, positions } from './places'
 import { contrast } from './color'
 import { findings } from './findings'
 import { spread } from './long'
-import { mixedUnit, bare, dataOf, dayOrder, outlier, plainDates, skipped, headingUnit, readUnit, unitOf, unitsOf, wordColumns, inOrder, interval, isAcross, isRate, isTime, daysOf, transpose, unclear, unlike, unread } from './data'
+import { isFootnote, mixedUnit, bare, dataOf, dayOrder, outlier, plainDates, skipped, headingUnit, readUnit, unitOf, unitsOf, wordColumns, inOrder, interval, isAcross, isRate, isTime, daysOf, transpose, unclear, unlike, unread } from './data'
 import { axisEnds, colorOf, drawn, entities, reach, render, spotsOf, spotOf, closes, holder, parentRow, TOTAL, totalColumn, totalRow } from './render'
 import type { Part } from './settings'
 import { canSplit, isMap, isBar, isFlat, isLine, isParts, isShare, isSingle, isStacked, SIZE, type Spec } from './types'
@@ -55,8 +55,14 @@ export function runChecks(s: Spec): Check[] {
   const ordered = inOrder(d.cats)
 
   const vague = s.mark === 'auto' || s.unsure ? unclear(s.table, s.calcs.map((c) => c.name)) : null
-  if (vague)
-    out.push({ id: 'mark', part: 'marks', serious: true, text: `${vague} is read as a decimal. Is it ${vague.includes(',') ? vague.replace(',', '.') : vague.replace('.', ',')}, in thousands?`, fix: { label: 'Read as thousands', apply: (c) => ({ ...c, unsure: undefined, mark: vague.includes(',') ? '.' : ',', format: { ...c.format, locale: vague.includes(',') ? 'en-US' : 'es-ES' } }) }, dismiss: { label: 'Decimal is right', apply: (c) => ({ ...c, unsure: undefined, mark: vague.includes(',') ? ',' : '.' }) } })
+  if (vague) {
+    // The same digits with the other mark, and which of the two is in thousands.
+    const dot = vague.includes('.'), other = dot ? vague.replace('.', ',') : vague.replace(',', '.'), whole = dot ? ',' : '.', part = dot ? '.' : ','
+    const as = (mark: '.' | ',') => (c: Spec): Spec => ({ ...c, unsure: undefined, mark, ...(mark === whole && { format: { ...c.format, locale: dot ? 'es-ES' : 'en-US' } }) })
+    out.push(s.mark === whole
+      ? { id: 'mark', part: 'marks', serious: true, text: `${vague} is read as ${other}, in thousands. Is it a decimal?`, fix: { label: 'Read as a decimal', apply: as(part) }, dismiss: { label: 'Thousands is right', apply: as(whole) } }
+      : { id: 'mark', part: 'marks', serious: true, text: `${vague} is read as a decimal. Is it ${other}, in thousands?`, fix: { label: 'Read as thousands', apply: as(whole) }, dismiss: { label: 'Decimal is right', apply: as(part) } })
+  }
 
   if (s.claim && s.claim.text === s.title && s.title) {
     const now = findings({ ...s, type: s.claim.type })
@@ -154,16 +160,16 @@ export function runChecks(s: Spec): Check[] {
   if (adrift)
     out.push({ id: 'adrift', part: 'notes', serious: true, text: `The note “${adrift.text.slice(0, 40)}” points at ${adrift.on!.row}, which the chart does not show. The note is hidden.`, fix: { label: 'Remove the note', apply: (c) => ({ ...c, notes: c.notes.filter((n) => n.id !== adrift.id) }) }, dismiss: { label: 'Show it without a tie', apply: (c) => ({ ...c, notes: c.notes.map((n) => (n.id === adrift.id ? { ...n, on: null } : n)) }) } })
 
-  const slices = isParts(s.type)
+  const slices = isParts(s.type), under = slices ? d.cats.filter((_, i) => (d.series[0].values[i] ?? 0) < 0).map(bare) : []
   if (slices || s.type === 'butterfly' ? (slices ? d.series[0].values : values).some((v) => (v ?? 0) < 0) : isShare(s.type) && values.some((v) => (v ?? 0) < 0))
-    out.push({ id: 'negative', part: 'marks', serious: true, text: slices || s.type === 'butterfly' ? 'Negative values are left out, this chart cannot show them.' : 'Negative values do not add up in a parts-of-a-whole chart.', fix: { label: 'Use columns', apply: as('column') } })
+    out.push({ id: 'negative', part: 'marks', serious: true, text: slices ? `${under.length > 1 ? `${under.length} rows are` : `${under[0]} is`} below zero and left out, so the rest looks like the whole.` : s.type === 'butterfly' ? 'Negative values are left out, this chart cannot show them.' : 'Negative values do not add up in a parts-of-a-whole chart.', fix: { label: 'Use columns', apply: as('column') } })
 
   const turns = s.type === 'area-stacked' ? d.series.find((x) => x.values.some((v) => (v ?? 0) > 0) && x.values.some((v) => (v ?? 0) < 0)) : undefined
   if (turns)
     out.push({ id: 'turns', part: 'marks', serious: true, text: `${turns.name} goes above and below zero, so its layer is wrong between the dates.`, fix: { label: 'Use stacked columns', apply: as('column-stacked') } })
 
   if ((isStacked(s.type) && values.includes(null)) || (slices && d.series[0].values.includes(null)))
-    out.push({ id: 'missing', part: 'marks', serious: true, text: isShare(s.type) ? 'Some values are missing, so the shares of the others look larger than they are.' : 'Some values are missing, so the total looks smaller than it is.' })
+    out.push({ id: 'missing', part: 'marks', serious: true, text: isShare(s.type) ? 'Some values are missing, so the shares of the others look larger than they are.' : s.type === 'area-stacked' ? 'Some values are missing, so the stack stops there or looks smaller than it is.' : 'Some values are missing, so the total looks smaller than it is.' })
 
   const total = dataOf(s).series.length
   if (isSingle(s.type) && !isMap(s.type) && total > 1)
@@ -186,7 +192,7 @@ export function runChecks(s: Spec): Check[] {
 
   if (s.type === 'calendar') {
     const when = daysOf(d.cats), days = when && new Set(when).size
-    if (!when) out.push({ id: 'dates', part: 'marks', serious: true, text: 'A calendar needs a date with its year in every row, such as 2025-03-09.', fix: { label: 'Use columns', apply: as('column') } })
+    if (!when) out.push({ id: 'dates', part: 'marks', serious: true, text: 'A calendar needs a day with its year in every row, such as 2025-03-09.', fix: { label: 'Use columns', apply: as('column') } })
     else if (days! < when.length) out.push({ id: 'twice', part: 'marks', serious: true, text: `${when.length - days!} ${when.length - days! > 1 ? 'rows share' : 'row shares'} a day with another row. Only the last one of each day is shown.`, fix: { label: 'Use lines', apply: as('line') } })
     else if (days! * 5 < Math.max(...when) - Math.min(...when)) out.push({ id: 'sparse', part: 'marks', serious: true, text: 'Most days have no number. A calendar suits numbers for every day.', fix: { label: 'Use lines', apply: as('line') } })
   }
@@ -240,7 +246,7 @@ export function runChecks(s: Spec): Check[] {
   const texts = [s.title, s.description, ...s.notes.map((n) => n.text)].join('\n'), pale = s.words.find((x) => x.color && !x.mark && contrast(x.color, s.style.background) < 3 && isUsed(texts, x))
   if (pale) out.push({ id: 'words', part: 'title', text: `“${pale.text}” is hard to read in its color.`, fix: { label: 'Highlight it instead', apply: (c) => ({ ...c, words: c.words.map((x) => (x.text === pale.text ? { ...x, mark: true } : x)) }) } })
   if (!s.title) out.push({ id: 'title', part: 'title', text: 'Add a title that says what the chart shows.', go: { label: 'Write a title', setting: 'title.title' } })
-  if (!s.source) out.push({ id: 'source', part: 'source', text: 'Add a source so readers can trust the numbers.', go: { label: 'Add a source', setting: 'source.source' } })
+  if (!s.source || isFootnote(s.source)) out.push({ id: 'source', part: 'source', text: 'Add a source so readers can trust the numbers.', go: { label: 'Add a source', setting: 'source.source' } })
   if (!s.alt) out.push({ id: 'alt', part: 'source', text: 'Add alt text for screen reader users.', go: { label: 'Write alt text', setting: 'source.alt' } })
   return out
 }

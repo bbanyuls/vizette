@@ -1,7 +1,7 @@
 import Papa from 'papaparse'
 import { tally } from './chart/long'
 import { mapOfWords } from './chart/maps'
-import { readPaste, readTable, skipped, type Mark } from './chart/data'
+import { markOf, readPaste, readTable, skipped, type Mark } from './chart/data'
 import { toast } from './ui/toast'
 
 export const isTable = (t: string[][]) => t.length > 1 && t[0].length > 1
@@ -11,7 +11,7 @@ export const canChart = (table: string[][], mark: Mark | 'auto' = 'auto') =>
 
 /** Data on its way to becoming a chart. Excel files say which sheets they hold and always write decimals with a dot. */
 export interface Incoming { text: string; mark: 'auto' | '.' | ','; sheets: { name: string; text: string }[] }
-export const typed = (text: string): Incoming => ({ text, mark: 'auto', sheets: [] })
+export const typed = (text: string): Incoming => ({ text, mark: markOf(text), sheets: [] })
 
 /** Excel keeps 12.3% as 0.123 and the sign in the cell's format, so both are put back together. */
 function shown({ value: v, format = '', formatId = 0 }: { value: unknown; format?: string; formatId?: number }) {

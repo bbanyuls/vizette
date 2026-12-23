@@ -1,5 +1,5 @@
 import { Dialog } from '@base-ui/react/dialog'
-import { X } from 'lucide-react'
+import { X } from '@phosphor-icons/react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { TYPES } from '../chart/types'
 import { SUBJECTS, type Example } from '../examples'
@@ -41,10 +41,10 @@ export default function Gallery({ list, shelf, onClose, onMade }: { list: Exampl
             {SUBJECTS.map((name) => ({ name, some: found.filter((e) => e.subject === name) })).filter((s) => s.some.length).map(({ name, some }) => (
               <section key={name} className="shelf" aria-label={name}>
                 <div><h3>{name}</h3><p>{some.length} {some.length === 1 ? 'example' : 'examples'}</p></div>
-                <ul className="cards" data-wrap>
+                <ul className="cards" data-wrap="even">
                   {some.map((e) => (
-                    <li key={e.id} className="card">
-                      <button aria-label={`${e.shows}. ${typeOf(e).name}: ${e.id}`} title={e.id} style={{ width: `calc(var(--tall) * ${Math.min(2.4, e.spec.width / e.spec.height)})` }} onClick={() => use(e)}>
+                    <li key={e.id} className="card" style={{ ['--shape' as string]: Math.min(2.4, e.spec.width / e.spec.height) }}>
+                      <button aria-label={`${e.shows}. ${typeOf(e).name}: ${e.id}`} title={e.id} onClick={() => use(e)}>
                         <Near><Mini spec={e.spec} /></Near><em>{e.shows}</em>
                       </button>
                     </li>

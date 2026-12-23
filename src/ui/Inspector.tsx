@@ -1,5 +1,5 @@
-import { ArrowLeft, Check, ChevronRight, ClipboardPaste, Copy, Eye, EyeOff, Highlighter, LayoutTemplate, Plus, Search, Trash2, X } from 'lucide-react'
-import { Fragment, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { ArrowLeft, Check, ClipboardText, Copy, Eye, EyeSlash, Highlighter, Layout, MagnifyingGlass, Plus, Trash, X } from '@phosphor-icons/react'
+import { Fragment, useEffect, useId, useMemo, useRef } from 'react'
 import { runChecks } from '../chart/checks'
 import { findings } from '../chart/findings'
 import { baseOf, mutedMarker, markerOf, siteOf, siteState } from '../chart/maps'
@@ -29,24 +29,11 @@ export const pasteStyle = () => {
 
 export const TOOLS: Record<Tool, string> = { type: 'Type', theme: 'Theme', size: 'Size' }
 
-/** The settings card. It sits beside the sheet, level with what was picked. */
-export function Inspector({ left, level, onData, onSearch }: { onSearch: () => void; left: number; level: number; onData: () => void }) {
+/** The settings card. It stays in one place beside the sheet, so its buttons are where they were. */
+export function Inspector({ onData, onSearch }: { onSearch: () => void; onData: () => void }) {
   const spec = useChart()
   const { part, flash } = useStore()
-  const card = useRef<HTMLElement>(null)
   const body = useRef<HTMLDivElement>(null)
-  const [top, setTop] = useState(16)
-
-  useLayoutEffect(() => {
-    const el = card.current, desk = el?.parentElement
-    if (!el || !desk) return
-    const place = () => setTop(Math.max(16, Math.min(level, desk.clientHeight - el.offsetHeight - 16)))
-    place()
-    const ro = new ResizeObserver(place)
-    ro.observe(el)
-    ro.observe(desk)
-    return () => ro.disconnect()
-  }, [level, part])
 
   const before = useRef(part)
   useEffect(() => {
@@ -67,15 +54,15 @@ export function Inspector({ left, level, onData, onSearch }: { onSearch: () => v
 
   if (part === null) return null
   return (
-    <aside className="inspector" ref={card} aria-label="Chart settings" style={{ left, top }}>
+    <aside className="inspector" aria-label="Chart settings">
       <header>
         {part !== 'all' && <button className="icon" aria-label="Back to all settings" onClick={() => openPart('all')}><ArrowLeft /></button>}
         <h2>{part === 'all' ? 'Settings' : part === 'checks' ? 'Suggestions' : isTool(part) ? TOOLS[part] : partName(spec, part)}</h2>
-        {part === 'all' && <button className="icon" aria-label="Find a setting" title="Find a setting" onClick={onSearch}><Search /></button>}
+        {part === 'all' && <button className="icon" aria-label="Find a setting" title="Find a setting" onClick={onSearch}><MagnifyingGlass /></button>}
         <button className="icon" aria-label="Close settings" title="Close" onClick={() => openPart(null)}><X /></button>
       </header>
       <div className="panel" ref={body} key={part}>
-        {part === 'all' ? <Overview spec={spec} /> : part === 'checks' ? <Checks spec={spec} onData={onData} /> : part === 'type' ? <Types spec={spec} /> : part === 'theme' ? <section><Themes spec={spec} /></section> : part === 'size' ? <Sizes spec={spec} /> : <Detail spec={spec} part={part} flash={flash} />}
+        {part === 'all' ? <Overview spec={spec} /> : part === 'checks' ? <Checks spec={spec} onData={onData} /> : part === 'type' ? <Types spec={spec} /> : part === 'theme' ? <section><Themes spec={spec} /></section> : part === 'size' ? <Sizes spec={spec} flash={flash} /> : <Detail spec={spec} part={part} flash={flash} />}
       </div>
     </aside>
   )
@@ -104,6 +91,7 @@ function summary(s: Spec, part: Part): string {
     case 'refs': return String((hasLines(s.type) ? s.lines.length : 0) + (hasBands(s.type) ? s.bands.length : 0) + (hasOverlays(s.type) ? s.overlays.length : 0) + (hasFills(s.type) ? s.fills.length : 0))
     case 'notes': return s.notes.length ? String(s.notes.length) : 'Add a note'
     case 'source': return s.source || 'Empty'
+    case 'size': return `${s.width} × ${s.height}`
     case 'tip': return { auto: s.tip.with.length ? `${s.tip.with.length} more` : 'Auto', own: 'Own words', none: 'None' }[s.tip.show]
     case 'marks': {
       if (isMap(s.type)) return labelOf(baseOf(s, d))
@@ -113,6 +101,12 @@ function summary(s: Spec, part: Part): string {
       return s.marks.sort === 'desc' ? 'Largest first' : s.marks.sort === 'asc' ? 'Smallest first' : ''
     }
   }
+}
+
+/** The colors that are on the chart, to see at a glance which part they are changed in. */
+function dots(s: Spec): string[] {
+  const d = plotData(s), by = tinted(s), all = by ? [...by.of.values()] : d.series.map((x) => colorOf(s, d, x.name))
+  return [...new Set(all)].slice(0, 5)
 }
 
 const GROUPS: [string, Part[]][] = [
@@ -127,8 +121,8 @@ function Overview({ spec }: { spec: Spec }) {
   useMaps()
   const checks = runChecks(spec).length
   const has = (p: Part) => p === 'series' || p === 'notes' || p === 'logo' || (p === 'refs' && (hasLines(spec.type) || hasBands(spec.type))) || settings.some((x) => x.part === p)
-  const tool = (t: Tool, now: string) => <button data-part-row={t} className="row" onClick={() => openPart(t)}><span>{TOOLS[t]}</span><em>{now}</em><ChevronRight /></button>
-  const row = (p: Part) => <button key={p} data-part-row={p} className="row" onClick={() => openPart(p)}><span>{partName(spec, p)}</span><em>{summary(spec, p)}</em><ChevronRight /></button>
+  const tool = (t: Tool, now: string) => <button data-part-row={t} className="row" onClick={() => openPart(t)}><span>{TOOLS[t]}</span><em>{now}</em></button>
+  const row = (p: Part) => <button key={p} data-part-row={p} className="row" onClick={() => openPart(p)}><span>{partName(spec, p)}</span><em>{p === 'series' && dots(spec).map((c, i) => <i key={i} style={{ background: c }} />)}{summary(spec, p)}</em></button>
   return <>
     <section className="rows">
       <h3>Chart setup</h3>
@@ -142,7 +136,7 @@ function Overview({ spec }: { spec: Spec }) {
       const shown = parts.filter(has)
       return shown.length > 0 && <section key={name} className="rows" aria-label={name}><h3>{name}</h3>{shown.map(row)}</section>
     })}
-    <section className="rows"><button className="row" data-part-row="checks" onClick={() => openPart('checks')}><span>Suggestions</span><em>{checks || 'None'}</em><ChevronRight /></button></section>
+    <section className="rows"><button className="row" data-part-row="checks" onClick={() => openPart('checks')}><span>Suggestions</span><em>{checks || 'None'}</em></button></section>
   </>
 }
 
@@ -169,9 +163,23 @@ function MapSummary({ spec }: { spec: Spec }) {
   return <p className="hint" role="status">{all - missing.length} of {all} {links.length ? 'places' : 'rows'} found on the map{missing.length > 0 && `. Not found: ${missing.slice(0, 5).join(', ')}${missing.length > 5 ? ` and ${missing.length - 5} more` : ''}`}</p>
 }
 
-function Detail({ spec, part, flash }: { spec: Spec; part: Part; flash: string | null }) {
+/** Every setting of a part, one under the other. */
+function Rows({ spec, part, flash }: { spec: Spec; part: Part; flash: string | null }) {
   const ends = part === 'values' ? axisEnds(spec, reach(spec, drawn(spec))) : part === 'labels' && spec.type === 'scatter' ? axisEnds(sideways(spec), (drawn(spec).series[0]?.values ?? []).filter((v) => v !== null)) : {}
   const errors: Record<string, string | undefined> = { [`${part}.${part}.min`]: ends.minError, [`${part}.${part}.max`]: ends.maxError }
+  return activeSettings(spec).filter((x) => x.part === part).map((x) => (
+    <Fragment key={settingId(x)}>
+      {x.group && <h3>{x.group}</h3>}
+      <div className="setting" data-setting={settingId(x)} data-wide={['area', 'segment'].includes(x.control.kind) || undefined} data-flash={flash === settingId(x) || undefined}>
+        {!(x.control.kind === 'area' && x.label === PARTS[part]) && <span>{x.label}</span>}
+        <Field label={x.label} control={x.control} error={errors[settingId(x)]} value={getAt(spec, x.path) || (x.control.kind === 'color' ? spec.style.palette[0] : getAt(spec, x.path))} onChange={(v) => (part === 'size' ? resize(x.path[0] === 'width' ? Number(v) : spec.width, x.path[0] === 'height' ? Number(v) : spec.height, 'size') : put(x.path, v))} />
+      </div>
+      {errors[settingId(x)] && <p className="error" role="status">{errors[settingId(x)]}</p>}
+    </Fragment>
+  ))
+}
+
+function Detail({ spec, part, flash }: { spec: Spec; part: Part; flash: string | null }) {
   return (
     <section className="settings">
       {part === 'marks' && isMap(spec.type) && <MapSummary spec={spec} />}
@@ -179,16 +187,7 @@ function Detail({ spec, part, flash }: { spec: Spec; part: Part; flash: string |
       {part === 'notes' && <Notes spec={spec} />}
       {part === 'refs' && <Lines spec={spec} />}
       {part === 'logo' && <Logo spec={spec} />}
-      {activeSettings(spec).filter((x) => x.part === part).map((x) => (
-        <Fragment key={settingId(x)}>
-          {x.group && <h3>{x.group}</h3>}
-          <div className="setting" data-setting={settingId(x)} data-wide={['area', 'segment'].includes(x.control.kind) || undefined} data-flash={flash === settingId(x) || undefined}>
-            {!(x.control.kind === 'area' && x.label === PARTS[part]) && <span>{x.label}</span>}
-            <Field label={x.label} control={x.control} error={errors[settingId(x)]} value={getAt(spec, x.path) || (x.control.kind === 'color' ? spec.style.palette[0] : getAt(spec, x.path))} onChange={(v) => put(x.path, v)} />
-          </div>
-          {errors[settingId(x)] && <p className="error" role="status">{errors[settingId(x)]}</p>}
-        </Fragment>
-      ))}
+      <Rows spec={spec} part={part} flash={flash} />
       {part === 'title' && <Findings spec={spec} titles />}
       {(part === 'title' || part === 'description' || part === 'notes') && <Words spec={spec} />}
       {part === 'tip' && <Tips spec={spec} />}
@@ -246,9 +245,15 @@ function Checks({ spec, onData }: { spec: Spec; onData: () => void }) {
 
 /** Common places a chart ends up. Text and marks grow with the sheet, so it reads the same at each size. */
 export const SIZES: [string, number, number][] = [['Article', 720, 460], ['Slide', 1600, 900], ['Square', 1080, 1080], ['Portrait', 1080, 1350], ['Story', 1080, 1920]]
-export const resize = (width: number, height: number) => edit((s) => sized(s, width, height))
-function Sizes({ spec }: { spec: Spec }) {
-  return (
+/** The sheet before its size was changed, and after. Several sizes in a row all start from the first, so a size looks the same however it was reached. */
+let turned: { from: Spec; made: Spec } | null = null
+export const resize = (width: number, height: number, key?: string) => edit((s) => {
+  const from: Spec = turned?.made.style === s.style && turned.made.marks === s.marks ? { ...s, width: turned.from.width, height: turned.from.height, style: turned.from.style, marks: turned.from.marks } : s
+  turned = { from, made: sized(from, width, height) }
+  return turned.made
+}, key)
+function Sizes({ spec, flash }: { spec: Spec; flash: string | null }) {
+  return <>
     <div className="sizes" role="group" aria-label="Sheet size">
       {SIZES.map(([name, w, h]) => (
         <button key={name} aria-pressed={spec.width === w && spec.height === h} title={`${w} × ${h}`} onClick={() => resize(w, h)}>
@@ -256,7 +261,8 @@ function Sizes({ spec }: { spec: Spec }) {
         </button>
       ))}
     </div>
-  )
+    <section className="settings"><h3>Any other size</h3><Rows spec={spec} part="size" flash={flash} /></section>
+  </>
 }
 
 function Look({ spec }: { spec: Spec }) {
@@ -269,9 +275,9 @@ function Look({ spec }: { spec: Spec }) {
     <h3>Reuse this style</h3>
     <div className="pair">
       <button className="btn" onClick={() => copyStyle(spec)}><Copy />Copy style</button>
-      <button className="btn" disabled={!copied} onClick={pasteStyle}><ClipboardPaste />Paste style</button>
+      <button className="btn" disabled={!copied} onClick={pasteStyle}><ClipboardText />Paste style</button>
     </div>
-    <button className="btn" onClick={() => keepTemplate(spec)}><LayoutTemplate />Save chart as template</button>
+    <button className="btn" onClick={() => keepTemplate(spec)}><Layout />Save chart as template</button>
     <button className="btn" onClick={() => { styleAll(spec); toast('Style used on every chart, ⌘Z to undo') }}><Check />Use on all charts</button>
   </>
 }
@@ -326,7 +332,7 @@ function Series({ spec }: { spec: Spec }) {
               <ColorButton label={`Color for ${n}`} value={color(n)} shown={quiet(n) ? isMap(spec.type) ? mutedMarker(spec) : colorOf(spec, d, n) : undefined} onChange={(c) => colorSeries(n, c)} />
               <button className="name" onClick={() => pick('series:' + n)}>{n || 'Unnamed'}</button>
               <button className="icon" aria-pressed={spec.highlight.includes(n)} aria-label={`Emphasize ${n}`} title="Emphasize" onClick={() => toggleEmphasis(n)}><Highlighter /></button>
-              {!byRow && <button className="icon" aria-label={off ? `Show ${n}` : `Hide ${n}`} title={off ? 'Show' : 'Hide'} onClick={() => put(['series', n, 'hidden'], !off)}>{off ? <EyeOff /> : <Eye />}</button>}
+              {!byRow && <button className="icon" aria-label={off ? `Show ${n}` : `Hide ${n}`} title={off ? 'Show' : 'Hide'} onClick={() => put(['series', n, 'hidden'], !off)}>{off ? <EyeSlash /> : <Eye />}</button>}
             </div>
           </li>
         )
@@ -345,7 +351,7 @@ function Notes({ spec }: { spec: Spec }) {
       <div className="note" key={n.id}>
         <div>
           <textarea className="field" rows={2} aria-label={`Note ${i + 1}`} value={n.text} placeholder="New note" autoFocus={n.text === ''} onFocus={() => pick('note:' + n.id)} onBlur={() => settleNote(n.id)} onChange={(e) => set(n.id, { text: e.target.value })} />
-          <button className="icon" aria-label={`Delete note ${i + 1}`} onClick={() => removeNote(n.id)}><Trash2 /></button>
+          <button className="icon" aria-label={`Delete note ${i + 1}`} onClick={() => removeNote(n.id)}><Trash /></button>
         </div>
         {picked === 'note:' + n.id && <>
           <div className="setting"><span>Arrow</span><Field label="Arrow" control={{ kind: 'switch' }} value={!!n.to} onChange={(on) => set(n.id, { to: on ? { x: n.x < 0.5 ? n.x + 0.2 : n.x - 0.1, y: n.y < 0.6 ? n.y + 0.2 : n.y - 0.2, bend: true } : null, ...(!on && loose(spec, n)) })} /></div>
@@ -421,7 +427,7 @@ function Overlays({ spec }: { spec: Spec }) {
     {spec.overlays.map((x, i) => (
       <div className="extra" key={x.id}>
         <input className="field" aria-label={`Name of mark ${i + 1}`} value={x.label} placeholder={x.to ? `${x.column} to ${x.to}` : x.column} onChange={(e) => set(x.id, { label: e.target.value })} />
-        <button className="icon" aria-label={`Delete mark ${i + 1}`} onClick={() => dropFrom('overlays', x.id)}><Trash2 /></button>
+        <button className="icon" aria-label={`Delete mark ${i + 1}`} onClick={() => dropFrom('overlays', x.id)}><Trash /></button>
         <Pick label={`Column of mark ${i + 1}`} value={x.column} options={names} onChange={(column) => set(x.id, { column })} />
         <Pick label={`End of mark ${i + 1}`} value={x.to} options={[{ value: '', label: 'One value' }, ...names.filter((n) => n.value !== x.column).map((n) => ({ ...n, label: `to ${n.label}` }))]} onChange={(to) => set(x.id, { to })} />
         {x.to && <Segment label={`Look of mark ${i + 1}`} value={x.look} options={[{ value: 'shade', label: 'Shade' }, { value: 'error', label: 'Error bar' }]} onChange={(look) => set(x.id, { look })} />}
@@ -450,7 +456,7 @@ function Fills({ spec }: { spec: Spec }) {
       return (
         <div className="extra" key={x.id}>
           <input className="field" aria-label={`Name of area ${i + 1}`} value={x.label} placeholder="Name, shown in the key" onChange={(e) => set(x.id, { label: e.target.value })} />
-          <button className="icon" aria-label={`Delete area ${i + 1}`} onClick={() => dropFrom('fills', x.id)}><Trash2 /></button>
+          <button className="icon" aria-label={`Delete area ${i + 1}`} onClick={() => dropFrom('fills', x.id)}><Trash /></button>
           <Pick label={`First line of area ${i + 1}`} value={x.from} options={names} onChange={(from) => set(x.id, { from })} />
           <Pick label={`Second line of area ${i + 1}`} value={x.to} options={[...names.filter((n) => n.value !== x.from).map((n) => ({ ...n, label: `to ${n.label}` })), { value: '', label: 'to zero' }]} onChange={(to) => set(x.id, { to })} />
           <div className="setting"><span>Strength</span><Field label={`Strength of area ${i + 1}`} control={{ kind: 'slider', min: 5, max: 100, unit: '%' }} value={x.strength} onChange={(strength) => set(x.id, { strength })} /></div>
@@ -489,8 +495,8 @@ function Targets({ spec }: { spec: Spec }) {
       <div className="ref" key={x.id}>
         <input className="field" aria-label={`Name of line ${i + 1}`} value={x.label} placeholder={x.value === 'average' ? 'Average' : 'Target'} onChange={(e) => set(x.id, { label: e.target.value })} />
         {x.value === 'average' ? names.length > 1 ? <Pick label={`What line ${i + 1} is the average of`} value={names.includes(x.of ?? '') ? x.of! : ''} options={[{ value: '', label: 'All' }, ...names.map((n) => ({ value: n, label: n }))]} onChange={(of) => set(x.id, { of })} /> : <span className="hint">Auto</span>
-          : <input className="field" inputMode="decimal" aria-label={`Value of line ${i + 1}`} aria-invalid={(x.value !== '' && typedNumber(x.value) === null) || undefined} value={x.value} placeholder="Value" autoFocus={x.value === ''} onChange={(e) => set(x.id, { value: e.target.value })} />}
-        <button className="icon" aria-label={`Delete line ${i + 1}`} onClick={() => removeLine(x.id)}><Trash2 /></button>
+          : <input className="field" inputMode="decimal" aria-label={`Value of line ${i + 1}`} aria-invalid={(x.value !== '' && typedNumber(x.value) === null) || undefined} value={x.value} placeholder="Value" autoFocus={x.id === added} onFocus={(e) => e.target.select()} onChange={(e) => set(x.id, { value: e.target.value })} />}
+        <button className="icon" aria-label={`Delete line ${i + 1}`} onClick={() => removeLine(x.id)}><Trash /></button>
       </div>
     ))}
     <div className="pair">
@@ -513,7 +519,7 @@ function Events({ spec, cats }: { spec: Spec; cats: string[] }) {
         <div className="ref event">
           <input className="field" aria-label={`Name of event ${i + 1}`} value={x.label} placeholder="What happened" autoFocus={x.label === ''} onChange={(e) => set(x.id, { label: e.target.value })} />
           <input className="field" list={list} aria-label={`${when ? 'Date' : 'Place'} of event ${i + 1}`} aria-invalid={!canPlace(cats, x.from) || undefined} value={x.from} onChange={(e) => set(x.id, { from: e.target.value })} />
-          <button className="icon" aria-label={`Delete event ${i + 1}`} onClick={() => removeBand(x.id)}><Trash2 /></button>
+          <button className="icon" aria-label={`Delete event ${i + 1}`} onClick={() => removeBand(x.id)}><Trash /></button>
         </div>
         {!canPlace(cats, x.from) && <p className="error" role="status">{when ? `Not shown. Type a date from ${cats[0]} to ${cats.at(-1)}` : 'Not shown. Choose one of the labels'}</p>}
       </Fragment>
@@ -535,7 +541,7 @@ function Points({ spec }: { spec: Spec }) {
       <div className="ref point" key={p.row + p.col}>
         <span title={`${p.col}, ${p.row}`}>{p.row}<small>{p.col}</small></span>
         <input className="field" aria-label={`Label of ${p.col}, ${p.row}`} value={p.text} placeholder="Its value" onChange={(e) => at(i, e.target.value)} />
-        <button className="icon" aria-label={`Remove the label of ${p.col}, ${p.row}`} onClick={() => edit((s) => ({ ...s, points: s.points.filter((_, k) => k !== i) }))}><Trash2 /></button>
+        <button className="icon" aria-label={`Remove the label of ${p.col}, ${p.row}`} onClick={() => edit((s) => ({ ...s, points: s.points.filter((_, k) => k !== i) }))}><Trash /></button>
       </div>
     ))}
   </>
@@ -552,7 +558,7 @@ function Bands({ spec }: { spec: Spec }) {
     {spans.map((x, i) => (
       <div className="band" key={x.id}>
         <input className="field" aria-label={`Name of range ${i + 1}`} value={x.label} placeholder="Name" autoFocus={x.label === ''} onChange={(e) => set(x.id, { label: e.target.value })} />
-        <button className="icon" aria-label={`Delete range ${i + 1}`} onClick={() => removeBand(x.id)}><Trash2 /></button>
+        <button className="icon" aria-label={`Delete range ${i + 1}`} onClick={() => removeBand(x.id)}><Trash /></button>
         <Pick label={`Start of range ${i + 1}`} value={x.from} options={options} onChange={(v) => set(x.id, { from: v })} />
         <Pick label={`End of range ${i + 1}`} value={x.to} options={options} onChange={(v) => set(x.id, { to: v })} />
       </div>
@@ -565,7 +571,15 @@ export function addBand(cats: string[]) {
   edit((s) => ({ ...s, bands: [...s.bands, { id: crypto.randomUUID(), from: at(0.4), to: at(0.6), label: '' }] }))
   openPart('refs')
 }
+/** The target that was just added, whose value is typed next. */
+let added = ''
+/** A new target stands in the middle of the values, where it can be seen and dragged. */
 export function addLine(value: string) {
-  edit((s) => ({ ...s, lines: [...s.lines, { id: crypto.randomUUID(), value, label: '' }] }))
+  edit((s) => {
+    const { series } = drawn(s), all = (s.type === 'scatter' ? series.slice(1, 2) : series).flatMap((x) => x.values).filter((v) => v !== null)
+    const at = value || (all.length ? String(+(all.reduce((a, v) => a + v, 0) / all.length).toPrecision(2)) : '')
+    added = crypto.randomUUID()
+    return { ...s, lines: [...s.lines, { id: added, value: at, label: '' }] }
+  })
   openPart('refs')
 }

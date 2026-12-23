@@ -1,6 +1,9 @@
-import { colorOf, drawn } from '../chart/render'
+import { colorOf, drawn, render } from '../chart/render'
+import { placed } from '../chart/sizes'
+import { sheetScale } from '../chart/themes'
 import type { Spec } from '../chart/types'
 import { heightOf, POINTS, type Lines } from './paint'
+import { lch } from './shades'
 
 /** Types with a value for each place from left to right. The edge of the light goes along those. */
 const ACROSS = /^(line|area|column|bump|slope)/, STEPS = /^(column|bar|donut|waffle)/
@@ -49,3 +52,23 @@ function through(points: Spot[]): number[] | null {
 }
 /** The way of the line in front, when the chart has one from left to right. Its sheet is in the middle, or on its way there, unless `left` says where it stays. */
 export const edgeOf = (spec: Spec, sheet: Element, on: Box, front?: string, left = (on.width - sheet.getBoundingClientRect().width) / 2) => through(spots(spec, sheet, on, left, front))
+
+/** The colors of a chart that a picture can be painted in. Grays make no light. */
+export function colorsIn(spec: Spec) {
+  const all = drawn(spec), every = [colorIn(spec), ...all.series.map((s) => colorOf({ ...spec, highlight: [] }, all, s.name)), ...spec.style.palette].map((c) => c.toLowerCase())
+  return [...new Set(every)].filter((c) => /^#[0-9a-f]{6}$/.test(c) && lch(c)[1] > 0.05).slice(0, 6)
+}
+
+/** A chart on a picture of its own lines: the sheet with room around it, where it lies, and what to paint. */
+export function onPicture(spec: Spec, { width, height, clear = [0, 0], by = 1 }: { width: number; height: number; clear?: [number, number]; by?: number }) {
+  const edge = Math.round(Math.min(width, height) * 0.09), above = Math.max(edge, clear[0]), below = Math.max(edge, clear[1])
+  // The sheet is smaller than the picture, but its text is read at the same size.
+  const on = { width: width - 2 * edge, height: height - above - below }, own = placed(spec, on.width, on.height, by * Math.min(1.25, sheetScale({ width, height: height - clear[0] - clear[1] }) / sheetScale(on))), host = document.createElement('div')
+  host.style.cssText = `position:fixed;left:-9999px;top:0;width:${own.width}px;visibility:hidden`
+  host.innerHTML = render(own, { edit: true })
+  document.body.append(host)
+  const sheet = host.firstElementChild!, lines = linesOf(own), way = edgeOf(own, sheet, { y: sheet.getBoundingClientRect().y - above, width, height })
+  host.remove()
+  return { spec: own, x: edge, y: above, width, height, lines: (way ? [way, lines[1], lines[2]] : lines) as Lines }
+}
+export type OnPicture = ReturnType<typeof onPicture>

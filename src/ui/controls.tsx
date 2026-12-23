@@ -2,7 +2,7 @@ import { Popover } from '@base-ui/react/popover'
 import { Select } from '@base-ui/react/select'
 import { Slider } from '@base-ui/react/slider'
 import { Switch } from '@base-ui/react/switch'
-import { Check, ChevronDown, Trash2, Upload } from 'lucide-react'
+import { CaretDown, Check, Trash, UploadSimple } from '@phosphor-icons/react'
 import { useId, useRef, useState, type ReactNode } from 'react'
 import { HexColorInput, HexColorPicker } from 'react-colorful'
 import { dataOf, wordColumns } from '../chart/data'
@@ -50,7 +50,7 @@ export function Segment({ label, value, onChange, options }: Props & { options: 
 export function Pick({ label, value, onChange, options }: Props & { options: { value: string; label: string }[] }) {
   return (
     <Select.Root items={options} value={value} onValueChange={(v) => v !== null && onChange(v)}>
-      <Select.Trigger className="field select" aria-label={label}><Select.Value /><ChevronDown /></Select.Trigger>
+      <Select.Trigger className="field select" aria-label={label}><Select.Value /><CaretDown /></Select.Trigger>
       <Select.Portal>
         <Select.Positioner sideOffset={4} className="layer" alignItemWithTrigger={false}>
           <Select.Popup className="popup menu">
@@ -99,8 +99,8 @@ function MapPick(p: Props) {
     <div className="map-pick">
       <Pick {...p} options={[...MAPS, ...own.map((m) => ({ value: 'own:' + m.id, label: m.name })), ...(String(p.value).startsWith('own:') && !mine ? [{ value: String(p.value), label: 'A map that is not here' }] : [])]} />
       <div>
-        <button className="btn" disabled={busy} onClick={() => file.current?.click()}><Upload />{busy ? 'Reading the map' : 'Add a map file'}</button>
-        {mine && <button className="icon" aria-label={`Delete map ${mine.name}`} title="Delete map" onClick={async () => { await removeMap(mine.id); p.onChange('auto'); toast(`Map ${mine.name} deleted from this browser`) }}><Trash2 /></button>}
+        <button className="btn" disabled={busy} onClick={() => file.current?.click()}><UploadSimple />{busy ? 'Reading the map' : 'Add a map file'}</button>
+        {mine && <button className="icon" aria-label={`Delete map ${mine.name}`} title="Delete map" onClick={async () => { await removeMap(mine.id); p.onChange('auto'); toast(`Map ${mine.name} deleted from this browser`) }}><Trash /></button>}
       </div>
       <input ref={file} type="file" accept=".json,.geojson,.topojson" hidden aria-label="Map file" onChange={async (e) => { const f = e.target.files?.[0]; e.target.value = ''; if (!f) return; setBusy(true); const m = await importMap(f); setBusy(false); if (m) p.onChange('own:' + m.id) }} />
     </div>
