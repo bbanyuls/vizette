@@ -46,32 +46,36 @@ function parts(raw: string, short = false): Parts | null {
   const m = /^([-+]?[\d.,]*\d[\d.,]*?)(?:e([-+]?\d+))?(%|[a-zóµ°²³/]{0,9})$/i.exec(c)
   if (!m || month(m[3].toLowerCase()) >= 0) return null
   const [, digits, e, word] = m
-  const factor = magnitudes.get(word.toLowerCase()) ?? FACTORS[word] ?? ((money || short) && word === 'm' ? 1e6 : 0)
+  const factor = magnitudes.get(word.toLowerCase()) ?? FACTORS[word] ?? ((money || short) && word === 'm' ? 1e6 : money && word === 'T' ? 1e12 : 0)
   return { digits, power: (e ? +e : 0) + (factor ? Math.log10(factor) : 0), unit: factor ? '' : word, money }
 }
 
 /** Work out whether "1.234,5" or "1,234.5" is in use from all cells together. */
 export function decimalMark(cells: string[]): Mark {
   let dotted = 0, whole = 0
+  // One cell may be written in another way than the rest, so most of them decide.
+  const votes: Record<Mark, number> = { '.': 0, ',': 0 }
   for (const raw of cells) {
     const c = parts(raw)?.digits
     if (!c) continue
     const dot = c.lastIndexOf('.'), comma = c.lastIndexOf(',')
-    if (dot >= 0 && comma >= 0) return dot > comma ? '.' : ','
+    if (dot >= 0 && comma >= 0) { votes[dot > comma ? '.' : ',']++; continue }
     const mark = dot >= 0 ? '.' : comma >= 0 ? ',' : null
     if (!mark) { whole++; continue }
     const groups = c.split(mark)
-    if (groups.length > 2) return mark === '.' ? ',' : '.'
-    if (groups[1].length !== 3 || /^[-+]?0?$/.test(groups[0]) || groups[0].replace(/^[-+]/, '').length > 3) return mark
+    if (groups.length > 2) { votes[mark === '.' ? ',' : '.']++; continue }
+    if (groups[1].length !== 3 || /^[-+]?0?$/.test(groups[0]) || groups[0].replace(/^[-+]/, '').length > 3) { votes[mark]++; continue }
     if (mark === '.') dotted++
   }
+  if (votes['.'] || votes[',']) return votes[','] > votes['.'] ? ',' : '.'
   // 1.234 beside 950 is a thousand. When every number has three digits after the dot, they are decimals.
   return dotted && whole ? ',' : '.'
 }
 
 /** A number such as 1.234 that could be read either way, when nothing in the table settles it. */
-export function unclear(table: string[][]): string | null {
-  const every = table.slice(1).flatMap((r) => r.slice(1)), cells = every.filter((c) => /[.,]/.test(parts(c)?.digits ?? ''))
+export function unclear(table: string[][], worked: string[] = []): string | null {
+  // Calculated columns are written by us, so they say nothing about the pasted ones.
+  const every = table.slice(1).flatMap((r) => r.filter((_, i) => i && !worked.includes(table[0][i]?.trim()))), cells = every.filter((c) => /[.,]/.test(parts(c)?.digits ?? ''))
   // 1,234 and 1.900 in one table cannot both be thousands or both be decimals.
   const pairs = [/^[-+]?[1-9]\d{0,2}(,\d{3})+$/, /^[-+]?[1-9]\d{0,2}\.\d{3}$/].map((r) => cells.find((c) => r.test(parts(c)!.digits)))
   if (pairs[0] && pairs[1]) return (decimalMark(every) === '.' ? pairs[1] : pairs[0]).trim()
@@ -85,7 +89,12 @@ export function toNumber(raw: string, mark: Mark, short = false): number | null 
 }
 
 function numberOf(p: Parts, mark: Mark) {
-  const plain = mark === '.' ? p.digits.replaceAll(',', '') : p.digits.replaceAll('.', '').replace(',', '.')
+  const other = mark === '.' ? ',' : '.', digits = p.digits, grouped = (sep: string, whole: string) => new RegExp(`^[-+]?\\d{1,3}(\\${sep}\\d{2,3})*\\${sep}\\d{3}$`).test(whole)
+  // 18,4 among numbers such as 22.1 has no thousands in it, so its comma is a decimal one. The same goes the other way round.
+  const [whole, ...rest] = digits.split(mark), twice = rest.length > 1 && grouped(mark, digits), strange = whole.includes(other) && !grouped(other, whole) || rest.join('').includes(other)
+  const own = !strange ? mark : digits.lastIndexOf(other) > digits.lastIndexOf(mark) && digits.split(other).length === 2 ? other : null
+  if (!own) return null
+  const plain = twice ? digits.replaceAll(mark, '') : digits.replaceAll(own === '.' ? ',' : '.', '').replace(own, '.')
   const n = Number(p.power ? `${plain}e${p.power}` : plain)
   return Number.isFinite(n) ? n : null
 }
@@ -205,6 +214,8 @@ export const inOrder = (cats: string[]) => isTime(cats) || isWeek(cats) || cats.
 
 export const MAX_ROWS = 2000
 
+/** (p) provisional, [note 2] Definition changed, .. not available. */
+const FOOT = /^([([](\p{L}|\d{1,2}|notes?\b[^)\]]*)[)\]]|\.{2,3}|\*+)\s*\p{L}{3}/iu
 /** Pasted or imported text as a table with a header row, no longer than a chart can use. */
 export function readPaste(text: string): { table: string[][]; total: number; named: boolean; source: string; full: string[][]; title: string; about: string } {
   const rows = parseText(text)
@@ -213,18 +224,19 @@ export function readPaste(text: string): { table: string[][]; total: number; nam
   // Eurostat explains its signs below the table.
   const signs = rows.findIndex((r) => /^special values?:?$/i.test(r[0].trim()))
   if (signs > 1) rows.splice(signs)
-  // Neither is an explanation of its signs, such as : = not available.
-  while (rows.length > 2 && rows.at(-1)!.length > 1 && rows.at(-1)!.slice(1).every((c) => !c.trim()) && /^(source|sources|fuente|quelle|fonte|note|notes|nota|notas)\s*[:.]|^\S{1,3}\s*=\s*\p{L}/iu.test(rows.at(-1)![0].trim())) {
-    const said = /^(?:source|sources|fuente|quelle|fonte)\s*[:.]\s*(.+)/i.exec(rows.pop()![0].trim())
-    if (said) source = said[1]
+  // Neither is an explanation of its signs, such as : = not available, nor its footnotes, such as (p) provisional. They come in any order.
+  const alone = (r: string[]) => r.length > 1 && r.slice(1).every((c) => !c.trim())
+  while (rows.length > 2) {
+    const last = rows.at(-1)!, first = last[0].trim(), said = /^(?:source|sources|fuente|quelle|fonte|data from database)\s*[:.]\s*(.+)/i.exec(first)
+    if (alone(last) && said) source = said[1]
+    else if (!(alone(last) && /^(note|notes|nota|notas|last updated)\s*[:.]|^\S{1,3}\s*=\s*\p{L}/iu.test(first)) && !(FOOT.test(first) && last.slice(1).every((c) => toNumber(c, '.') === null))) break
+    rows.pop()
   }
-  // Neither are its footnotes, such as (p) provisional and [note 2] Definition changed.
-  while (rows.length > 2 && /^([([](\p{L}|\d{1,2}|notes?\b[^)\]]*)[)\]]|\.{2,3}|\*+)\s*\p{L}{3}/iu.test(rows.at(-1)![0].trim()) && rows.at(-1)!.slice(1).every((c) => toNumber(c, '.') === null)) rows.pop()
   // Skip titles and empty rows above the table: only their first cell is filled.
   const lone = (row: string[]) => row.slice(1).every((c) => !c.trim())
   const top = rows[0]?.length > 1 ? rows.findIndex((row) => !lone(row)) : 0
   // The first line above the table is its name, and a line that says what the numbers are goes with it.
-  const above = rows.slice(0, Math.max(0, top)).map((r) => r[0].trim()).filter(Boolean), said = (t: string) => t.replace(/\s*\[[\w$.-]+\]\s*$/, ''), unit = above.map((t) => /^(?:unit(?: of measure)?|units|unidad(?:es)?|einheit|unité)\s*[:.]\s*(.+)/i.exec(t)?.[1]).find(Boolean) ?? ''
+  const above = rows.slice(0, Math.max(0, top)).map((r) => r[0].trim()).filter(Boolean), said = (t: string) => t.replace(/\s*\[[\w$.-]+\]\s*$/, '').replace(/^(table|figure|chart|tabla|cuadro|gráfico|tabelle|abbildung|tableau|graphique)\s*[\d.]*[a-z]?\s*[:.–-]\s*/i, ''), unit = above.map((t) => /^(?:unit(?: of measure)?|units|unidad(?:es)?|einheit|unité)\s*[:.]\s*(.+)/i.exec(t)?.[1]).find(Boolean) ?? ''
   const title = above.map(said).find((t) => /\p{L}{3}/u.test(t) && t.length < 200 && !/^[^:]{2,30}:\s/.test(t)) ?? ''
   const kept = square(rows.slice(Math.max(0, top))), filled = (kept[0] ?? []).map((_, i) => !i || kept.some((r) => r[i].trim()))
   const all = oneHeading(kept.map((r) => r.filter((_, i) => filled[i])))
@@ -519,6 +531,14 @@ const isDaily = (cats: string[]) => { const t = daysOf(cats); return !!t && t.fi
 
 const SEX = /^(men|women|males?|females?|hombres?|mujeres?|varones|hommes?|femmes?|m[äa]nner|frauen|uomini|donne|homens|mulheres)\b/i
 /** Chart types that suit this data, best first. */
+/** Two columns that are the same thing at two times. */
+const YEAR = /\b(19|20)\d\d\b/
+const periods = ({ series }: Data) => series.length === 2 && series.every((x) => YEAR.test(x.name)) && series[0].name.replace(YEAR, '').trim() === series[1].name.replace(YEAR, '').trim() && series[0].name !== series[1].name
+/** The column that says how much two others before it differ. */
+export function changeOf(d: Data): string | null {
+  const [a, b, c] = d.series
+  return d.series.length === 3 && /chang|diff|variaci|variati|evoluci|évolution|veränderung|growth|\+\/[-−]/i.test(c.name) && periods({ ...d, series: [a, b] }) ? c.name : null
+}
 /** Two temperatures or two prices do not add up to anything. */
 const MEASURED = /\b(temp\w*|min|max|high|low|rate|average|avg|mean|median|index|price|open|close|tasa|media|precio|índice)\b/i
 export function suggestTypes(table: string[][]): ChartType[] {
@@ -530,6 +550,8 @@ export function suggestTypes(table: string[][]): ChartType[] {
   const years = new Set(series.flatMap((x) => /\b(19|20)\d\d\b/.exec(x.name)?.[0] ?? [])).size > 1
   const whole = n > 2 && rows > 1 && /^%?$/.test(readUnit(table).prefix + readUnit(table).suffix.trim()) && !years && series.every((x) => x.values.every((v) => v === null || v >= 0)) && cats.every((_, k) => { const sum = series.reduce((a, x) => a + (x.values[k] ?? 0), 0); return sum > 97 && sum < 103 })
   const apart = crowded || years
+  // Two moments of the same thing, perhaps with the change between them.
+  if (rows > 1 && !isTime(cats) && (periods({ cats, series }) || changeOf({ cats, series }))) return ['dots', 'bar', 'column', 'slope']
   const positive = series.every((x) => x.values.every((v) => v === null || v >= 0))
   if (isWeek(cats)) return n === 1 ? ['column', 'line', 'bar'] : ['line', 'column', 'heatmap', 'column-stacked']
   if (isTime(cats)) {

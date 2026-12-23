@@ -5,7 +5,7 @@ import { toast } from './ui/toast'
 export const isTable = (t: string[][]) => t.length > 1 && t[0].length > 1
 
 /** Data on its way to becoming a chart. Excel files say which sheets they hold and always write decimals with a dot. */
-export interface Incoming { text: string; mark: 'auto' | '.'; sheets: { name: string; text: string }[] }
+export interface Incoming { text: string; mark: 'auto' | '.' | ','; sheets: { name: string; text: string }[] }
 export const typed = (text: string): Incoming => ({ text, mark: 'auto', sheets: [] })
 
 /** Excel keeps 12.3% as 0.123 and the sign in the cell's format, so both are put back together. */

@@ -1,5 +1,6 @@
-import { dataOf, decimalMark, MAX_ROWS, readTable, readUnit, transpose, wordColumns } from './data'
+import { dataOf, decimalMark, MAX_ROWS, readTable, readUnit, transpose, unitsOf, wordColumns } from './data'
 import { calculated } from './calc'
+import { findings } from './findings'
 import { facing } from './long'
 import { formatter, reach, domain, drawn } from './render'
 import { hasAxis, isParts, isShare, type Spec } from './types'
@@ -47,7 +48,7 @@ export function refit(s: Spec, pasted: string[][], mark: Spec['mark'] = 'auto', 
   const rows = readTable(pasted, mark).cats, across = s.type !== 'table' && rows.length > 1 && rows.filter((c) => olds.includes(c)).length > rows.length / 2
   const whole = keepRows || s.type === 'table' ? pasted : !turned.turned ? across ? transpose(pasted) : turned.table : known(turned.table) >= known(pasted) ? turned.table : across ? transpose(pasted) : pasted
   const table = whole.slice(0, MAX_ROWS + 1)
-  let next: Spec = { ...s, feed: undefined, table, mark, cut: whole.length - table.length }
+  let next: Spec = { ...s, feed: undefined, unsure: undefined, table, mark, cut: whole.length - table.length }
   const now = namesIn(next), news = dataOf(next).series.map((x) => x.name), near = new Map([...now].map((n) => [fold(n), n]))
   const gone = mentioned(s).filter((n) => before.has(n) && !now.has(n)), lost: string[] = []
   for (const old of gone) {
@@ -90,12 +91,15 @@ export function makeSet(s: Spec, by: string, title: string, together: boolean): 
   }
   // The whole table settles how numbers are written, because a part may not say.
   const mark = s.mark === 'auto' ? decimalMark(d.series.flatMap((c) => body.map((r) => r[c.col] ?? ''))) : s.mark, names = new Set(parts.map((p) => p.name))
+  // What was hidden, calculated or claimed was so for the whole.
+  const one = by === 'column', plain: Spec = { ...s, claim: undefined, ...(one && { calcs: [], series: Object.fromEntries(Object.entries(s.series).map(([k, v]) => [k, { ...v, hidden: undefined }])) }) }, mixed = one && unitsOf(s, d.series.map((x) => x.name)).length > 1
   const made = parts.filter((p) => p.name && readTable(p.table, mark).series.length).slice(0, MOST).map((p): Spec => {
-    const { spec } = refit(s, p.table, mark), seen = namesIn(spec), first = readTable(p.table, mark).series[0], last = first.values.findLast((v) => v !== null)
+    const { spec } = refit(plain, p.table, mark), seen = namesIn(spec), first = readTable(p.table, mark).series[0], last = first.values.findLast((v) => v !== null)
     const value = last === undefined || last === null ? '' : formatter(spec, first.values.filter((v) => v !== null))(last)
-    const say = (t: string) => t.replaceAll('{name}', p.name).replaceAll('{value}', value)
+    const unit = mixed ? { ...s.format, ...readUnit(p.table), compact: s.format.compact } : s.format, sentence = title.includes('{headline}') ? findings({ ...spec, format: unit })[0]?.text ?? p.name : ''
+    const say = (t: string) => t.replaceAll('{name}', p.name).replaceAll('{value}', value).replaceAll('{headline}', sentence)
     return {
-      ...spec, id: crypto.randomUUID(), edited: 0, format: s.format, title: say(title), alt: '', description: say(s.description),
+      ...spec, id: crypto.randomUUID(), edited: 0, format: unit, title: say(title), ...(title === '{headline}' && sentence !== p.name && { claim: { text: sentence, type: s.type } }), values: { ...spec.values, title: one && names.has(s.values.title) ? p.name : spec.values.title }, alt: '', description: say(s.description),
       // What was tied to other parts has nothing to stand on here.
       highlight: spec.highlight.filter((h) => seen.has(h)), notes: spec.notes.filter((n) => !n.on || (seen.has(n.on.row) && seen.has(n.on.col))),
       // A word that named one part now names this one.
@@ -103,7 +107,7 @@ export function makeSet(s: Spec, by: string, title: string, together: boolean): 
       points: spec.points.filter((q) => seen.has(q.row) && seen.has(q.col)), panels: false,
     }
   })
-  if (!together || !made.length || !hasAxis(s.type) || isParts(s.type) || isShare(s.type)) return made
+  if (mixed || !together || !made.length || !hasAxis(s.type) || isParts(s.type) || isShare(s.type)) return made
   const free = made.map((c) => ({ ...c, values: { ...c.values, min: '', max: '' } }))
   const [lo, hi] = domain(free[0], free.flatMap((c) => reach(c, drawn(c))))
   return free.map((c) => ({ ...c, values: { ...c.values, min: s.values.min || String(lo), max: s.values.max || String(hi) } }))

@@ -1,7 +1,8 @@
 import { isUsed } from './words'
 import { siteOf, siteState, toColumn } from './maps'
-import { labelOf, positions } from './places'
+import { doubtful, labelOf, positions } from './places'
 import { contrast } from './color'
+import { findings } from './findings'
 import { spread } from './long'
 import { mixedUnit, bare, dataOf, dayOrder, outlier, plainDates, skipped, headingUnit, readUnit, unitOf, unitsOf, wordColumns, inOrder, interval, isRate, isTime, daysOf, unclear, unlike, unread } from './data'
 import { axisEnds, colorOf, drawn, entities, reach, render, spotsOf, spotOf, parentRow, totalColumn, totalRow } from './render'
@@ -44,6 +45,8 @@ export function runChecks(s: Spec): Check[] {
       if (bad.length) out.push({ id: 'locations', part: 'marks', serious: true, text: `${bad[0]}${bad.length > 1 ? ` and ${bad.length - 1} more have` : ' has'} no usable latitude and longitude.` })
     } else if (none) out.push({ id: 'locations', part: 'marks', serious: true, text: 'No row names a place on this map. Use countries, regions of a country, cities, Spanish municipalities, or columns named Latitude and Longitude.', fix: { label: 'Use bars', apply: as('bar') } })
     else if (missing.length) out.push({ id: 'locations', part: 'marks', serious: true, text: `${missing.slice(0, 3).join(', ')}${missing.length > 3 ? ` and ${missing.length - 3} more are` : missing.length > 1 ? ' are' : ' is'} ${placed ? 'not a place we know. Write the country after the name, as in “Valencia, Spain”, or add columns named Latitude and Longitude.' : `unknown or repeated on the map of ${label}.`}` })
+    const odd = placed && !spots ? doubtful([...new Set(s.type === 'route-map' ? placed.map((p) => p.name) : d.cats.map(bare))]).filter((c) => !s.map.sure.split('|').includes(c.name)) : []
+    if (odd.length) out.push({ id: 'which', part: 'marks', serious: true, text: `${odd.slice(0, 3).map((c) => `${c.name} is placed in ${c.where}`).join(', ')}${odd.length > 3 ? `, and ${odd.length - 3} more could be elsewhere` : ''}. ${odd[0].other ? `Another ${odd[0].name} is in ${odd[0].other}. To choose it, write “${odd[0].name}, ${odd[0].other}”` : 'If you mean another one, add columns named Latitude and Longitude'}.`, dismiss: { label: 'That is right', apply: (c) => ({ ...c, map: { ...c.map, sure: [c.map.sure, ...odd.map((x) => x.name)].filter(Boolean).join('|') } }) } })
     if (s.type === 'symbol-map' && d.series[0].values.some(v => v !== null && v < 0))
       out.push({ id: 'negative-area', part: 'marks', serious: true, text: 'Negative values have no circle area. Use a region map to include them.', fix: { label: 'Use region map', apply: as('region-map') } })
   }
@@ -51,9 +54,14 @@ export function runChecks(s: Spec): Check[] {
   const values = d.series.flatMap((x) => x.values)
   const ordered = inOrder(d.cats)
 
-  const vague = s.mark === 'auto' ? unclear(s.table) : null
+  const vague = s.mark === 'auto' || s.unsure ? unclear(s.table, s.calcs.map((c) => c.name)) : null
   if (vague)
-    out.push({ id: 'mark', part: 'marks', serious: true, text: `${vague} is read as a decimal. Is it ${vague.includes(',') ? vague.replace(',', '.') : vague.replace('.', ',')}, in thousands?`, fix: { label: 'Read as thousands', apply: (c) => ({ ...c, mark: vague.includes(',') ? '.' : ',', format: { ...c.format, locale: vague.includes(',') ? 'en-US' : 'es-ES' } }) }, dismiss: { label: 'Decimal is right', apply: (c) => ({ ...c, mark: vague.includes(',') ? ',' : '.' }) } })
+    out.push({ id: 'mark', part: 'marks', serious: true, text: `${vague} is read as a decimal. Is it ${vague.includes(',') ? vague.replace(',', '.') : vague.replace('.', ',')}, in thousands?`, fix: { label: 'Read as thousands', apply: (c) => ({ ...c, unsure: undefined, mark: vague.includes(',') ? '.' : ',', format: { ...c.format, locale: vague.includes(',') ? 'en-US' : 'es-ES' } }) }, dismiss: { label: 'Decimal is right', apply: (c) => ({ ...c, unsure: undefined, mark: vague.includes(',') ? ',' : '.' }) } })
+
+  if (s.claim && s.claim.text === s.title && s.title) {
+    const now = findings({ ...s, type: s.claim.type })
+    if (!now.some((f) => f.text === s.title)) out.push({ id: 'claim', part: 'title', serious: true, text: 'The title was taken from the data, and the data no longer says so.', fix: now.length ? { label: `Use “${now[0].text}”`, apply: (c) => ({ ...c, title: now[0].text, claim: { text: now[0].text, type: s.claim!.type } }) } : { label: 'Remove the title', apply: (c) => ({ ...c, title: '' }) }, dismiss: { label: 'Keep it', apply: (c) => ({ ...c, claim: undefined }) } })
+  }
 
   if (s.cut > 0) {
     const n = (v: number) => v.toLocaleString('en-US'), kept = s.table.length - 1

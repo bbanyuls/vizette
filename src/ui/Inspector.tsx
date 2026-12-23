@@ -209,7 +209,7 @@ function Findings({ spec, titles }: { spec: Spec; titles?: boolean }) {
       return <div key={f.id} className="check">
         <p>{f.text}</p>
         <div>
-          <button className="btn" disabled={spec.title === f.text} onClick={() => put(['title'], f.text)}>Use as title</button>
+          <button className="btn" disabled={spec.title === f.text} onClick={() => edit((s) => ({ ...s, title: f.text, claim: { text: f.text, type: s.type } }))}>Use as title</button>
           {near && <button className="btn" disabled={!!noted} onClick={() => addNote(f.at, f.note)}>Add a note</button>}
         </div>
       </div>

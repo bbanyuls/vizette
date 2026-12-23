@@ -298,15 +298,33 @@ function called(name: string): City[] {
   return all.filter((c) => (code && c[1] === code) || (of && c[5] === of))
 }
 /** Where cities are. A name that several cities share goes to a large one near the others in the table. */
-const cityPoints = cache((list: string): (Point | null)[] => {
+const citiesOf = cache((list: string): (City | null)[] => {
   const all = (JSON.parse(list) as string[]).map(called), others = all.filter((c) => c.length).slice(0, 40)
   return all.map((c) => {
-    if (c.length < 2) return c.length ? [c[0][3], c[0][2]] : null
+    if (c.length < 2) return c[0] ?? null
     const far = (a: City) => others.reduce((sum, o) => sum + (o === c ? 0 : Math.min(...o.map((b) => geoDistance([a[3], a[2]], [b[3], b[2]])))), 0) / Math.max(1, others.length - 1)
     const worth = (a: City) => Math.log10(Math.max(1, a[4])) - 2 * far(a), best = c.reduce((a, b) => (worth(b) > worth(a) ? b : a))
-    return [best[3], best[2]]
+    return best
   })
 })
+const cityPoints = (list: string) => citiesOf(list).map((c): Point | null => c && [c[3], c[2]])
+/** Cities that may not be the ones that were meant: another one of about the same size has the name, or all others are in one country far away. `other` is the country of the next one we know, if any. */
+export function doubtful(list: string[]): { name: string; where: string; other: string }[] {
+  if (!cities || citiesKnown(list) < list.length * 0.7) return []
+  const land = (code: string) => features('world').find((f) => f.properties.code === code)?.properties.name ?? code, at = citiesOf(JSON.stringify(list))
+  const count = new Map<string, number>()
+  for (const c of at) if (c) count.set(c[1], (count.get(c[1]) ?? 0) + 1)
+  const [most, n] = [...count].sort((a, b) => b[1] - a[1])[0] ?? ['', 0], home = at.filter((c): c is City => c?.[1] === most)
+  return list.flatMap((name, i) => {
+    const c = at[i]
+    if (!c || /[,(]/.test(name)) return []
+    // A place at home needs no question.
+    if (c[1] === most && n > 2 && n >= at.length * 0.6) return []
+    const twin = called(name).filter((o) => o !== c && o[1] !== c[1]).sort((a, b) => b[4] - a[4])[0]
+    const stranger = n > 2 && n >= (at.length - 1) * 0.6 && c[4] < 1e6 && Math.min(...home.map((o) => geoDistance([o[3], o[2]], [c[3], c[2]]))) > 0.25
+    return stranger || (twin && twin[4] * 3 > c[4]) ? [{ name, where: land(c[1]), other: twin ? land(twin[1]) : '' }] : []
+  })
+}
 /** The middle of the main land of a place, as a position. */
 const middleOf = cache((id: string): Point => { const [file, i] = JSON.parse(id) as [File, number]; return geoCentroid(landOf(features(file)[i])) })
 /** Positions of names, as cities or as the places of a map, whichever knows more of them. What only the other knows is taken from there. */

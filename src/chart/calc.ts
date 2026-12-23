@@ -1,6 +1,11 @@
-import { dataOf, decimalMark, headingUnit, isBlank, readUnit, timesOf } from './data'
+import { dataOf, decimalMark, headingUnit, isBlank, readUnit, timesOf, unclear } from './data'
 import { hasAxis, isMap, isParts, type Calc, type Spec } from './types'
 
+/** Rent 2024 against Rent 2015 is Rent, % change 2015 to 2024. */
+const between = (a: string, b: string) => {
+  const year = /\s*\b(?:19|20)\d\d\b/, [x, y] = [a, b].map((n) => year.exec(n)?.[0].trim()), base = a.replace(year, '').trim()
+  return x && y && x !== y && base === b.replace(year, '').trim() ? `${base ? base + ', ' : ''}% change ${y} to ${x}` : `${a}, % change from ${b}`
+}
 /** What can be worked out from a column, alone or with another one. */
 export const CALCS: { kind: Calc['kind']; label: string; two?: true; name: (a: string, b: string, per: number) => string; unit: 'same' | 'percent' | 'none' }[] = [
   { kind: 'change', label: 'Change from the row before', name: (a) => `${a}, change`, unit: 'same' },
@@ -10,7 +15,7 @@ export const CALCS: { kind: Calc['kind']; label: string; two?: true; name: (a: s
   { kind: 'share', label: 'Share of the total', name: (a) => `${a}, % of total`, unit: 'percent' },
   { kind: 'rank', label: 'Rank, largest first', name: (a) => `${a}, rank`, unit: 'none' },
   { kind: 'minus', label: 'One column minus another', two: true, name: (a, b) => `${a} minus ${b}`, unit: 'same' },
-  { kind: 'versus', label: '% difference from another column', two: true, name: (a, b) => `${a}, % change from ${b}`, unit: 'percent' },
+  { kind: 'versus', label: '% difference from another column', two: true, name: between, unit: 'percent' },
   { kind: 'of', label: 'One column as % of another', two: true, name: (a, b) => `${a} as % of ${b}`, unit: 'percent' },
   { kind: 'per', label: 'One column per another', two: true, name: (a, b, per) => `${a} per ${per === 1 ? '' : per.toLocaleString('en-US') + ' '}${b}`, unit: 'none' },
 ]
@@ -70,7 +75,9 @@ export function addCalc(s: Spec, c: Calc, alone: boolean): Spec {
   const heads = new Set(s.table[0].map((h) => h.trim()))
   let name = c.name.trim() || calcOf(c.kind).name(c.of, c.by, c.per)
   for (let i = 2, base = name; heads.has(name); i++) name = `${base} ${i}`
-  const next = calculated({ ...s, calcs: [...s.calcs, { ...c, name }] })
+  // The new numbers must not change how the pasted ones are read. A question about those stays open.
+  const open = s.mark === 'auto', mark = open ? decimalMark(s.table.slice(1).flatMap((r) => r.slice(1))) : s.mark
+  const next = calculated({ ...s, mark, ...(open && unclear(s.table) && { unsure: true as const }), calcs: [...s.calcs, { ...c, name }] })
   if (!alone || !canStandAlone(s)) return next
   const others = dataOf(next).series.map((x) => x.name).filter((x) => x !== name), unit = readUnit(next.table.map((r) => [r[0], r.at(-1)!]))
   // Alone it is no part of a stack any more, and a share of itself is always 100%.

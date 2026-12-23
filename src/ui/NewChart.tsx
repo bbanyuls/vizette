@@ -1,7 +1,7 @@
 import { Dialog } from '@base-ui/react/dialog'
 import { ClipboardPaste, Trash2 } from 'lucide-react'
 import { useDeferredValue, useMemo, useRef, useState } from 'react'
-import { MAX_ROWS, readPaste, readTable, skipped, suggestTypes } from '../chart/data'
+import { decimalMark, MAX_ROWS, readPaste, readTable, skipped, suggestTypes, toNumber, unclear } from '../chart/data'
 import { facing, tally, topicOf, type Facing } from '../chart/long'
 import { areCities, isRoutes, mapOfWords, siteOf, siteState } from '../chart/maps'
 import { baseFrom, labelOf, matchPlaces, positions } from '../chart/places'
@@ -34,6 +34,7 @@ export function NewChart({ data, onData, shelf, onMade, onExamples }: { onExampl
     const seen: Facing = ready ? facing(read.full, about) : { table: read.table, turned: false }
     return { ...read, by: undefined, ...seen, topic: topicOf(seen) || read.about, raw: read.table, ready, table: seen.table.slice(0, MAX_ROWS + 1), total: seen.turned ? seen.table.length - 1 : read.total }
   }, [settled, mark, maps, about])
+  const vague = ready && data?.mark !== undefined ? unclear(raw) : null, read = mark === 'auto' ? decimalMark(raw.slice(1).flatMap((r) => r.slice(1))) : mark
   const odd = ready ? null : skipped({ table: raw, mark })
   /** A table is read as it was pasted. Charts may need it turned. */
   const facingFor = (t: ChartType) => (t === 'table' ? raw : table)
@@ -83,6 +84,7 @@ export function NewChart({ data, onData, shelf, onMade, onExamples }: { onExampl
                 onChange={(n) => onData({ ...data, text: data.sheets.find((x) => x.name === n)!.text })} />}
               <textarea className="field data" aria-label="Your data" value={text ?? ''} spellCheck={false} placeholder="Paste cells from Excel or Google Sheets" onChange={(e) => onText(e.target.value)} onPaste={(e) => { const el = e.currentTarget; requestAnimationFrame(() => { el.scrollLeft = 0 }) }} />
               {several && <label className="several"><span>{several.label}</span><Pick label={`${several.label} to draw`} value={several.value} options={several.options.map((o) => ({ value: o, label: o }))} onChange={setAbout} /></label>}
+              {vague && <label className="several"><span>{vague} is</span><Pick label={`How to read ${vague}`} value={read} options={(['.', ','] as const).map((m) => ({ value: m, label: `${toNumber(vague, m)!.toLocaleString('en-US')}${m === (vague.includes(',') ? ',' : '.') ? ', a decimal' : ', in thousands'}` }))} onChange={(m) => onData({ text: text ?? '', sheets: data?.sheets ?? [], mark: m as '.' | ',' })} /></label>}
               <p className="hint" role="status">{!settled.trim() ? 'Or drop a CSV or Excel file here' : !ready ? odd ? `“${odd.cell}”${odd.name ? ` under ${odd.name}` : ''} is not a number we can read` : 'Needs a column of labels and a column of numbers, or places and words for a map'
                 : total > MAX_ROWS ? `Using the first ${MAX_ROWS.toLocaleString('en-US')} of ${total.toLocaleString('en-US')} rows` : `${total} ${total === 1 ? 'row' : 'rows'}, ${table[0].length - 1} ${table[0].length === 2 ? 'column' : 'columns'}${latest ? `. Only ${latest} is drawn` : by ? `. Each ${by} got a column of its own` : tally(raw) ? '. Answers are counted' : turned ? '. The dates across the top now run down' : ''}${source ? '. The last line became the source' : ''}${left ? `. ${left} is the sum of the others and is not drawn` : ''}${named ? '. No names in the first row, so some were added' : ''}`}</p>
               {selected && (selected.bounds.length > 0 || selected.optional.length > 0 || selected.spec.panels) && <div className="import-fields">

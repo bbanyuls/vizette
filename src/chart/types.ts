@@ -205,6 +205,8 @@ export interface Spec {
     focus: string
     /** What the key calls places without a value. Empty leaves them out. */
     missing: string
+    /** Cities somebody has said stand in the right country, separated by bars. */
+    sure: string
     /** Readers of a published page can zoom in and move the map. */
     zoom: boolean
     marker: Marker
@@ -219,6 +221,10 @@ export interface Spec {
     /** A bar over the map that adds up the words: how many places each has, or their share of the numbers. */
     tally: 'off' | 'places' | 'total'
   }
+  /** The title as it was taken from the data, and the type it was said about. While the title still says this, the app can tell when it stops being true. */
+  claim?: { text: string; type: ChartType }
+  /** Nobody has said yet whether 12.450 is a decimal, although a calculation needed an answer. */
+  unsure?: true
   /** One small chart per series, all on the same scale. */
   panels: boolean
   /** Panels in a row. Zero chooses. */

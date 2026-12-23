@@ -1,12 +1,14 @@
 import { describe, expect, test } from 'vitest'
-import { addCalc } from './calc'
+import { addCalc, calculated } from './calc'
 import { runChecks } from './checks'
-import { mixedUnit, parseText, readPaste, readTable, readUnit, unitsOf } from './data'
+import { dataOf, mixedUnit, parseText, readPaste, readTable, readUnit, unitsOf } from './data'
 import { draft } from './draft'
 import { findings } from './findings'
 import { facing } from './long'
 import { mapReady } from './maps'
-import { render } from './render'
+import { loadCities } from './places'
+import { drawn, render } from './render'
+import { makeSet } from './reuse'
 import { newSpec } from './themes'
 import type { ChartType, Spec } from './types'
 
@@ -209,4 +211,81 @@ test('an average can be about one column', () => {
   s.lines = [{ id: 'a', value: 'average', label: '', of: 'Waiting' }]
   expect(render(s)).toContain('Waiting average')
   expect(render(s)).toContain('15,000')
+})
+
+describe('one cell written in another way', () => {
+  const read = (csv: string, mark: 'auto' | '.' | ',' = 'auto') => readTable(parseText(csv), mark).series[0].values
+  test('keeps its size', () => {
+    expect(read('Party\tShare\nGreens\t18,4%\nLiberals\t22.1%\nLabour\t31.5%\nTories\t28.0%')).toEqual([18.4, 22.1, 31.5, 28])
+    expect(read('a\tb\nx\t11.4\ny\t9.8\nz\t10,5')).toEqual([11.4, 9.8, 10.5])
+    expect(read('a\tb\nx\t11,4\ny\t9,8\nz\t1.234,5\nw\t10.5')).toEqual([11.4, 9.8, 1234.5, 10.5])
+  })
+  test('does not touch thousands, in lakhs either', () => {
+    expect(read('a\tb\nx\t1,234\ny\t12,34,567\nz\t1,234,567.5')).toEqual([1234, 1234567, 1234567.5])
+    expect(read('a\tb\nx\t1.234\ny\t950')).toEqual([1234, 950])
+    expect(read('a\tb\nx\t1,23,45\ny\t950\nz\t3')).toEqual([null, 950, 3])
+  })
+  test('trillions are written with a T after money only', () => {
+    expect(read('a\tb\nx\t$3.21T\ny\t$1.1T')).toEqual([3.21e12, 1.1e12])
+    expect(read('a\tb\nx\t3.2 T\ny\t1.1 T')).toEqual([3.2, 1.1])
+  })
+})
+test('a calculation leaves the question about thousands open, and follows the answer', () => {
+  const s = newSpec({ type: 'bar', table: parseText('Provincia;2023;2024\nSoria;12.450;13.120\nÁvila;18.305;18.990\nTeruel;15.210;15.044') })
+  for (const kind of ['minus', 'rank'] as const) {
+    const next = addCalc(s, { name: 'New', kind, of: '2024', by: '2023', per: 1 }, false), ask = runChecks(next).find((c) => c.id === 'mark')!
+    expect(ask.text).toContain('12.450')
+    expect(dataOf(next).series[0].values[0]).toBe(12.45)
+    const told = calculated(ask.fix!.apply(next))
+    expect(dataOf(told).series.map((x) => x.values[0])).toEqual([12450, 13120, kind === 'minus' ? 670 : 3])
+    expect(runChecks(told).some((c) => c.id === 'mark')).toBe(false)
+  }
+})
+describe('a title taken from the data', () => {
+  const table = parseText('Year,Leeds,York,Hull\n2020,10,12,18\n2021,12,15,17\n2022,18,14,15\n2023,29,14,11'), s = newSpec({ type: 'line', table }), text = 'Leeds grew the most, from 10 to 29'
+  const own = { ...s, title: text, claim: { text, type: 'line' as const } }
+  test('is taken again for each chart of a set', () => {
+    const made = makeSet(own, 'column', '{headline}', true)
+    expect(made.map((c) => c.title)).toEqual(['Leeds rose from 10 to 29 between 2020 and 2023', 'York rose from 12 to 14 between 2020 and 2023', 'Hull fell from 18 to 11 between 2020 and 2023'])
+  })
+  test('is questioned when the data no longer says so', () => {
+    expect(runChecks(own).some((c) => c.id === 'claim')).toBe(false)
+    const now = { ...own, table: table.map((r) => r.map((c) => (c === '29' ? '9' : c))) }, ask = runChecks(now).find((c) => c.id === 'claim')!
+    expect(ask.serious).toBe(true)
+    expect(runChecks(ask.fix!.apply(now)).some((c) => c.id === 'claim')).toBe(false)
+    expect(runChecks({ ...now, title: 'My own words' }).some((c) => c.id === 'claim')).toBe(false)
+  })
+})
+test('a set shows every column with its own numbers and unit', () => {
+  const s = addCalc(newSpec({ type: 'line', table: parseText('Year,Leeds,York\n2020,10,12\n2021,12,15\n2022,18,14') }), { name: '', kind: 'growth', of: 'Leeds', by: '', per: 1 }, true)
+  const made = makeSet(s, 'column', '{name}', true)
+  expect(made.map((c) => drawn(c).series.map((x) => [x.name, x.values.at(-1)]))).toEqual([[['Leeds', 18]], [['York', 14]], [['Leeds, % change', 50]]])
+  expect(made.map((c) => c.format.suffix)).toEqual(['', '', '%'])
+})
+test('a tie has no single winner', () => {
+  const all = told('bar', 'District,Answers\nCentro,3\nUsera,3\nChamberí,2\nRetiro,1')
+  expect(all).toContain('The most answers: Centro and Usera, each 3')
+  expect(all).not.toContain('times')
+})
+test('titles, sources and notes of official tables come in any order', () => {
+  const p = readPaste('Table 4: Unemployment rate by region\n\nRegion\t2023\t2024\nNorth\t4.1\t4.4\nSouth\t5.0\t5.2\nSource: Invented Office\n[p] Provisional')
+  expect(p).toMatchObject({ title: 'Unemployment rate by region', source: 'Invented Office' })
+  expect(p.table).toHaveLength(3)
+  expect(readPaste('Country Name\tSeries Name\t2020\t2021\nSpain\tGDP growth\t1\t2\nFrance\tGDP growth\t2\t3\n\nData from database: World Development Indicators\nLast Updated: 12/16/2025').table).toHaveLength(3)
+})
+test('two moments of one thing stand on one line, without the change between them', () => {
+  const s = draft(parseText('Region,Oct-Dec 2023,Oct-Dec 2024,Change\n' + 'North,4.1,4.4,0.3\nSouth,5.0,5.2,0.2\nEast,4.4,4.0,-0.4\nWest,3.9,4.2,0.3'))
+  expect(s.type).toBe('dots')
+  expect(drawn(s).series).toHaveLength(2)
+})
+test('a city that may be another one is asked about', async () => {
+  const uk = newSpec({ type: 'symbol-map', table: parseText('City,Shops\nManchester,12\nBirmingham,18\nLeeds,9\nDurham,2\nNewcastle,7') })
+  render(uk); await loadCities(); await mapReady(uk)
+  const ask = runChecks(uk).find((c) => c.id === 'which')!
+  expect(ask.text).toContain('Durham is placed in United States')
+  expect(ask.text).toContain('add columns named Latitude and Longitude')
+  expect(runChecks(ask.dismiss!.apply(uk)).some((c) => c.id === 'which')).toBe(false)
+  const spain = newSpec({ type: 'symbol-map', table: parseText('City,Shops\nMadrid,12\nBarcelona,18\nValencia,9\nSevilla,2\nParis,7') })
+  await mapReady(spain)
+  expect(runChecks(spain).some((c) => c.id === 'which')).toBe(false)
 })

@@ -79,7 +79,7 @@ export function newSpec(patch: Partial<Spec> = {}): Spec {
     labels: { place: 'beside', min: '', max: '', scale: 'linear', show: true, title: '', line: true, spacing: 'auto', dates: 'typed', grid: false, edge: 'left', flags: false },
     format: { locale: 'en-US', decimals: 'auto', prefix: '', suffix: '', compact: false },
     marks: { thickness: 68, radius: 3, sort: 'none', numbers: 'auto', line: 2.5, curve: 'straight', points: false, fill: 14, fade: false, hole: 58, dot: 6, limit: 0, size: '', trend: false, place: 'outside', split: false, ends: false, peaks: false, all: false, total: 'Total', bins: 0, each: false, group: '', tint: '', rules: false, track: false, arrow: false, gap: false, gapName: 'Difference', forecast: '', join: false, middle: true, spark: true, path: false, symbol: 'circle', hollow: false, solid: 90 },
-    map: { base: 'auto', value: '', color: '', steps: 0, even: false, names: 'auto', focus: '', missing: 'No data', zoom: true, marker: 'pin', to: '', bend: 20, around: true, globe: 'off', tally: 'off' }, legend: 'auto', tip: { show: 'auto', text: '', with: [], trend: false }, dark: false, panels: false, across: 0, free: false, notes: [], words: [], points: [], lines: [], bands: [], overlays: [], fills: [], ...patch,
+    map: { base: 'auto', value: '', color: '', steps: 0, even: false, names: 'auto', focus: '', missing: 'No data', sure: '', zoom: true, marker: 'pin', to: '', bend: 20, around: true, globe: 'off', tally: 'off' }, legend: 'auto', tip: { show: 'auto', text: '', with: [], trend: false }, dark: false, panels: false, across: 0, free: false, notes: [], words: [], points: [], lines: [], bands: [], overlays: [], fills: [], ...patch,
   }
 }
 
@@ -122,6 +122,7 @@ export function readSpec(raw: unknown): Spec | null {
   return {
     ...spec,
     ...(isObj(raw.feed) && typeof raw.feed.url === 'string' && Number.isFinite(raw.feed.updated) && { feed: { url: raw.feed.url, updated: raw.feed.updated } }),
+    ...(isObj(raw.claim) && typeof raw.claim.text === 'string' && TYPES.some((t) => t.id === raw.claim.type) && { claim: { text: raw.claim.text, type: raw.claim.type } }), ...(raw.unsure === true && { unsure: true as const }),
     width: Math.min(SIZE.width[1], Math.max(SIZE.width[0], spec.width)), height: Math.min(SIZE.height[1], Math.max(SIZE.height[0], spec.height)),
     table: raw.table.map((r: unknown[]) => Array.from({ length: wide }, (_, i) => String(r[i] ?? ''))),
     // Only images carried inside the chart. An address would call home from every reader's page.
