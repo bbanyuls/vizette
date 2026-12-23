@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
 import '@fontsource-variable/schibsted-grotesk'
+import '@fontsource-variable/geist'
 import '@fontsource-variable/source-serif-4'
 import '@fontsource-variable/sofia-sans-condensed'
 import '@fontsource-variable/figtree'
@@ -23,7 +24,8 @@ const when = (el: HTMLElement, into: HTMLElement, node: ReactNode) => { later.se
 when(at('paste'), at('paste'), <Paste />)
 const looks = at('looks')
 when(looks, looks.appendChild(document.createElement('div')), <Looks band={looks} />)
-when(at('checks'), at('checks'), <Checks />)
+// This box has no size of its own, so its section is watched.
+when(at('checks').parentElement!, at('checks'), <Checks />)
 when(at('sizes'), at('sizes'), <Sizes />)
 
 for (const b of document.querySelectorAll('[data-share]')) b.addEventListener('click', async () => {

@@ -3,16 +3,17 @@ import { expect, test } from '@playwright/test'
 
 test.beforeEach(async ({ page }) => {
   await page.goto('/')
-  await page.locator('#hero svg').waitFor()
+  await page.locator('#hero [data-on] .sheet svg').first().waitFor()
 })
 
 test('a chart changed on the landing page goes on in the editor', async ({ page }) => {
-  await page.locator('#hero [data-part="series:North"] text').click()
-  await expect(page.getByRole('button', { name: 'North', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  await page.locator('#hero [data-part="series:North"] text').first().click()
+  await expect(page.getByRole('toolbar')).toContainText('North')
   await page.getByRole('button', { name: 'Color 2' }).click()
   await expect(page.locator('#hero [data-part="series:North"] path').first()).toHaveAttribute('stroke', '#f0703a')
-  await page.locator('#hero [data-part=title]').click()
-  await page.getByLabel('Title', { exact: true }).fill('North catches up')
+  await page.locator('#hero [data-on] [data-part=title]').click()
+  await page.keyboard.press('ControlOrMeta+A')
+  await page.keyboard.type('North catches up')
   await page.getByRole('button', { name: 'Go on in the editor' }).click()
   await expect(page).toHaveURL(/\/app\/$/)
   await expect(page.locator('.paper')).toContainText('North catches up')
@@ -22,28 +23,94 @@ test('a chart changed on the landing page goes on in the editor', async ({ page 
   await expect(page.locator('.strip li')).toHaveCount(10)
 })
 
+test('another chart on the desk comes to the middle and changes on its own', async ({ page }) => {
+  const middle = page.locator('#hero li[data-on]')
+  await page.getByRole('button', { name: 'Lisbon climbed from last to second' }).click()
+  await expect(middle).toContainText('Lisbon climbed')
+  await page.getByRole('button', { name: 'Heatmap' }).click()
+  await page.locator('.dock').getByRole('button', { name: 'Paper' }).click()
+  await expect(middle.locator('.sheet')).toHaveCSS('background-color', 'rgb(255, 255, 255)')
+  await page.getByRole('button', { name: 'Chart before' }).click()
+  await expect(middle).toContainText('Cycling took off')
+  // The sizes further down show the chart that was changed.
+  await page.locator('#sizes').scrollIntoViewIfNeeded()
+  await expect(page.locator('#sizes')).toContainText('Lisbon climbed')
+})
+
+test('the parts of the chart are reached and changed from the keyboard', async ({ page }) => {
+  const middle = page.locator('#hero li[data-on]')
+  await page.getByRole('link', { name: 'Open the editor' }).first().focus()
+  for (let i = 0; i < 3 && !(await middle.locator('.sheet').evaluate((el) => el === document.activeElement)); i++) await page.keyboard.press('Tab')
+  await page.keyboard.press('Escape')
+  for (const name of ['title', 'description', 'source']) { await page.keyboard.press('ArrowRight'); await expect(middle.getByRole('status')).toHaveText(name) }
+  await page.keyboard.press('Enter')
+  await page.keyboard.press('ControlOrMeta+A')
+  await page.keyboard.type('City office')
+  await expect(middle).toContainText('Source: City office')
+  await page.keyboard.press('Escape')
+  await expect(middle.locator('.sheet')).toBeFocused()
+  // Going on with Tab stays with this chart.
+  for (let i = 0; i < 6; i++) await page.keyboard.press('Tab')
+  await expect(middle).toContainText('City office')
+})
+
+test('typing goes on when a title needs another line, on a phone too', async ({ page }) => {
+  const long = 'Bikes are back in town and nobody saw it coming, not even the people who ride them every day of the week'
+  for (const width of [1600, 390]) {
+    await page.setViewportSize({ width, height: 900 })
+    await page.locator('#hero li[data-on] [data-part=title]').click()
+    await page.keyboard.press('ControlOrMeta+A')
+    await page.keyboard.type(long)
+    await expect(page.getByLabel('Title', { exact: true })).toBeFocused()
+    await expect(page.getByLabel('Title', { exact: true })).toHaveValue(long)
+  }
+})
+
+test('only tools that change the picture are offered', async ({ page }) => {
+  const middle = page.locator('#hero li[data-on]'), tools = middle.getByRole('toolbar')
+  await expect(tools).toContainText('Centre')
+  await page.getByRole('button', { name: 'Heatmap' }).click()
+  await middle.locator('[data-part="series:Centre"]').first().click()
+  await expect(tools.getByRole('button', { name: 'Color 1' })).toHaveCount(0)
+  await page.getByRole('button', { name: 'Lines' }).click()
+  await middle.locator('[data-part=values] text').first().click()
+  const before = await middle.locator('.sheet svg').first().innerHTML()
+  await tools.getByRole('button', { name: 'Smooth lines' }).click()
+  expect(await middle.locator('.sheet svg').first().innerHTML()).not.toBe(before)
+})
+
 test('a visitor pastes a table of their own', async ({ page }) => {
   const table = page.getByLabel('Your table')
   await table.fill('Fruit sold in May\nFruit\tKilos\nApples\t120\nPears\t80\nTotal\t200\nSource: The shop')
+  await table.blur()
   await expect(page.locator('#paste .sheet')).toContainText('Fruit sold in May')
-  await expect(page.getByLabel('What was read')).toContainText('Total adds up the other rows')
+  await expect(page.getByLabel('What was read')).toContainText('A sum, left out')
   await expect(page.locator('#paste .sheet')).not.toContainText('Total')
   await table.fill('nothing to see')
   await expect(page.locator('#paste')).toContainText('No column of numbers yet')
 })
 
+test('a table of their own is still there after looking at an example', async ({ page }) => {
+  await page.getByLabel('Your table').fill('Region\tMale\tFemale\tTotal\nNorth\t120\t130\t250\nSouth\t90\t95\t185')
+  await page.getByRole('button', { name: 'Budget' }).click()
+  await expect(page.locator('#paste .sheet')).toContainText('What households spend')
+  await page.getByRole('button', { name: 'Your own' }).click()
+  await expect(page.getByLabel('What was read')).toContainText('A sum, left out')
+  await expect(page.locator('#paste .sheet')).toContainText('Female')
+})
+
 test('each example table says what was read, and routes become a map', async ({ page }) => {
   await page.getByLabel('Your table').scrollIntoViewIfNeeded()
-  await expect(page.getByLabel('What was read')).toContainText('1.204,5 is 1,204.5')
+  await expect(page.getByLabel('What was read')).toContainText('Decimal commas')
   await page.getByRole('button', { name: 'Survey' }).click()
-  await expect(page.getByLabel('What was read')).toContainText('Base (n) is how many people were asked')
+  await expect(page.getByLabel('What was read')).toContainText('People asked, left out')
   await page.getByRole('button', { name: 'Flights' }).click()
   await expect(page.locator('#paste .sheet')).toContainText('Bogotá')
 })
 
 test('one look goes on every chart, and a fix can be taken back', async ({ page }) => {
   await page.locator('#looks').scrollIntoViewIfNeeded()
-  await page.getByRole('button', { name: 'Journal' }).click()
+  await page.locator('#looks').getByRole('button', { name: 'Journal' }).click()
   await expect(page.locator('#looks')).toHaveCSS('background-color', 'rgb(243, 246, 244)')
   await expect(page.locator('#looks .sheet svg')).toHaveCount(5)
   await page.locator('#checks').scrollIntoViewIfNeeded()

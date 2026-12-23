@@ -1,8 +1,9 @@
-import { useDeferredValue, useMemo, useState } from 'react'
-import { decimalMark, readPaste, readTable, sampleSize } from '../chart/data'
+import { useDeferredValue, useMemo, useRef, useState } from 'react'
+import { decimalMark, parseText, readPaste, readTable, sampleSize } from '../chart/data'
 import { draft } from '../chart/draft'
 import { aboutOf, facing } from '../chart/long'
 import { mapOfWords } from '../chart/maps'
+import { totalColumn } from '../chart/render'
 import type { Spec } from '../chart/types'
 import { openWith } from '../start'
 import { useMaps } from '../ui/Chart'
@@ -14,41 +15,52 @@ const TABLES = [
   ['Flights', 'Where people fly\nFrom\tTo\tPassengers\nMadrid\tNew York\t1,204,000\nMadrid\tBogotá\t980,000\nBarcelona\tDubai\t410,000\nLisbon\tSão Paulo\t760,000\nLondon\tMadrid\t1,900,000\nSource: Sample data, not real figures'],
 ] as const
 
-/** The chart of a pasted table, and what was understood of the lines around it. */
-function read(text: string): { spec: Spec; notes: string[] } | null {
+type Tag = { row: number; column?: number; kind: 'said' | 'read' | 'out'; label: string }
+
+/** The chart of a pasted table, and what was understood of its lines. */
+function read(text: string, rows: string[][]): { spec: Spec; tags: Tag[] } | null {
   const p = readPaste(text)
   if (p.table.length < 2 || (!readTable(p.table).series.length && !mapOfWords(p.table))) return null
-  const seen = facing(p.full), spec: Spec = { ...draft(seen.table), title: p.title, description: aboutOf(seen, p), source: p.source }
-  const cells = p.table.slice(1).flatMap((r) => r.slice(1)), swapped = decimalMark(cells) === ',' ? cells.find((c) => /^\d+\.\d{3},\d+$/.test(c.trim())) : undefined, base = sampleSize(seen.table)
-  return { spec, notes: [
-    p.title && `“${p.title}” is the title`,
-    p.about && `“${p.about}” says what the numbers are, so it goes under the title`,
-    swapped && `${swapped} is ${swapped.replace(',', ' ').replace('.', ',').replace(' ', '.')}`,
-    seen.left && `${seen.left} adds up the other rows, so it is not drawn beside them`,
-    base && `${base} is how many people were asked, so it is not an answer`,
-    seen.turned && 'The table is turned, so that time runs from left to right',
-    spec.type === 'route-map' && 'Each row goes from one city to another, so it is a map',
-    p.left.length > 0 && `“${p.left[0]}”${p.left.length > 1 ? ` and ${p.left.length - 1} more` : ''} is a footnote`,
-    p.source && 'The last line is the source',
-  ].filter((n): n is string => !!n) }
+  const seen = facing(p.full), cells = p.table.slice(1).flatMap((r) => r.slice(1)), swapped = decimalMark(cells) === ',' ? cells.find((c) => /\d,\d/.test(c)) : undefined
+  const base = sampleSize(seen.table), sum = totalColumn(readTable(seen.table)), drawn = draft(seen.table)
+  const spec: Spec = { ...drawn, title: p.title, description: aboutOf(seen, p), source: p.source, series: sum ? { ...drawn.series, [sum]: { hidden: true } } : drawn.series }
+  const head = rows.findIndex((r) => p.table[0].filter(Boolean).every((c) => r.includes(c)))
+  const at = (what?: string | null | false) => (what ? rows.findIndex((r) => r.join(' ').toLowerCase().includes(what.toLowerCase())) : -1), column = (name: string | null): Partial<Tag> => (name ? { row: head, column: rows[head]?.indexOf(name) } : { row: -1 })
+  const found: Tag[] = [
+    { row: at(p.title), kind: 'said', label: 'Title' }, { row: at(p.about), kind: 'said', label: 'Subtitle' }, { row: spec.type === 'route-map' ? head : -1, kind: 'read', label: 'Drawn as a map' },
+    { row: -1, ...column(base), kind: 'out', label: 'People asked, left out' }, { row: -1, ...column(sum), kind: 'out', label: 'A sum, left out' }, { row: at(swapped), kind: 'read', label: 'Decimal commas' },
+    { row: seen.left ? rows.findIndex((r) => r[0].trim() === seen.left) : -1, kind: 'out', label: 'A sum, left out' }, { row: at(p.left[0]), kind: 'out', label: 'Footnote' }, { row: at(p.source), kind: 'said', label: 'Source' },
+  ]
+  return { spec, tags: found.filter((t, i) => t.row >= 0 && found.findIndex((x) => x.row === t.row) === i) }
 }
 
 export function Paste() {
-  const [text, setText] = useState<string>(TABLES[0][1]), settled = useDeferredValue(text), maps = useMaps()
-  const made = useMemo(() => { try { return read(settled) } catch { return null } }, [settled, maps])
+  const [shown, setShown] = useState(0), [own, setOwn] = useState(''), text = TABLES[shown]?.[1] ?? own, settled = useDeferredValue(text), maps = useMaps(), [typing, setTyping] = useState(false), field = useRef<HTMLTextAreaElement>(null)
+  const { rows, made } = useMemo(() => { const rows = parseText(settled); try { return { rows, made: read(settled, rows) } } catch { return { rows, made: null } } }, [settled, maps])
+  /** Changing an example makes it the visitor's own table, which is kept. */
+  const setText = (t: string) => { setOwn(t); setShown(TABLES.length) }
+  const take = (i: number) => { const empty = i === TABLES.length && !own; setShown(i); setTyping(empty); if (empty) field.current!.focus() }
+  // The stops of the field stand as far apart as its longest cell needs.
+  const stop = Math.max(6, ...rows.slice(0, 200).filter((r) => r.slice(1).some((c) => c.trim())).flatMap((r) => r.map((c) => Math.min(24, c.length)))) + 2
+  const wide = Math.max(1, ...rows.map((r) => r.length)), out = made?.tags.find((t) => t.column !== undefined)
   return (
     <div className="desk">
-      <div className="table">
-        <div className="tabs" role="group" aria-label="Example table">{TABLES.map(([name, t]) => <button key={name} aria-pressed={text === t} onClick={() => setText(t)}>{name}</button>)}<button aria-pressed={text === ''} onClick={(e) => { setText(''); (e.currentTarget.closest('.table')!.querySelector('textarea')!).focus() }}>Your own</button></div>
-        <textarea aria-label="Your table" spellCheck={false} wrap="off" placeholder="Copy cells from a spreadsheet and paste them here" value={text} onChange={(e) => setText(e.target.value)}
-          // Between cells there is a tab, so Tab still leaves the field.
-        />
+      <div className="picks" role="group" aria-label="Example table">{[...TABLES.map(([name]) => name), 'Your own'].map((name, i) => <button key={name} aria-pressed={i === shown} onClick={() => take(i)}>{name}</button>)}</div>
+      <div className="table" data-typing={typing || !text || undefined} style={{ '--rows': Math.max(1, Math.min(40, rows.length)), '--stop': stop } as React.CSSProperties}>
+        <textarea ref={field} aria-label="Your table" spellCheck={false} wrap="off" placeholder="Paste cells from a spreadsheet" value={text} onChange={(e) => setText(e.target.value)} onFocus={() => setTyping(true)} onBlur={() => setTyping(false)} onKeyDown={() => setTyping(true)} onPaste={() => requestAnimationFrame(() => setTyping(false))} />
+        {/* What was read lies over the field until it is clicked. */}
+        {!typing && text && <div className="seen" onClick={() => field.current!.focus()}><table aria-label="What was read"><tbody>
+          {rows.slice(0, 40).map((r, i) => { const tag = made?.tags.find((t) => t.row === i), lone = r.slice(1).every((c) => !c.trim()); return (
+            <tr key={i} data-kind={tag && tag.column === undefined ? tag.kind : undefined}>
+              {lone ? <td colSpan={wide}>{r[0]}</td> : r.map((c, j) => <td key={j} data-kind={out && j === out.column && !made!.tags.some((t) => t.row === i && t.column === undefined) ? out.kind : undefined}>{c}</td>)}
+              <td className="tag" data-kind={tag?.kind}>{tag?.label}</td>
+            </tr>) })}
+        </tbody></table></div>}
       </div>
       <div className="made">
-        {made ? <Sheet spec={made.spec} height={(w) => Math.max(340, Math.min(440, w * 0.62))} /> : <p className="empty">{text.trim() ? 'No column of numbers yet. Keep names in the first row and labels in the first column.' : 'Your chart appears here.'}</p>}
-        {made && <button className="press editor" onClick={() => openWith(made.spec)}>Open this chart in the editor</button>}
+        {made ? <Sheet spec={made.spec} height={(w) => Math.max(340, Math.min(440, w * 0.68))} /> : <p className="empty">{text.trim() ? 'No column of numbers yet. Keep names in the first row and labels in the first column.' : 'Your chart appears here.'}</p>}
       </div>
-      <ul aria-label="What was read" aria-live="polite">{made?.notes.map((n) => <li key={n}>{n}</li>)}</ul>
+      {made && <button className="press small editor" onClick={() => openWith(made.spec)}>Open this chart in the editor</button>}
     </div>
   )
 }
