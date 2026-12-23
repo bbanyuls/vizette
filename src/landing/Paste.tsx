@@ -1,6 +1,6 @@
 import { ClipboardText } from '@phosphor-icons/react'
 import { useDeferredValue, useMemo, useRef, useState } from 'react'
-import { decimalMark, parseText, readPaste, readTable, sampleSize, unread, wordColumns } from '../chart/data'
+import { credited, decimalMark, parseText, readPaste, readTable, sampleSize, unread, wordColumns } from '../chart/data'
 import { draft } from '../chart/draft'
 import { aboutOf, facing } from '../chart/long'
 import { findings } from '../chart/findings'
@@ -33,7 +33,7 @@ function read(text: string, rows: string[][]): { spec: Spec; tags: Tag[] } | nul
   const base = sampleSize(seen.table), sum = totalColumn(readTable(seen.table)), plain = draft(seen.table), drawn = sum ? { ...plain, series: { ...plain.series, [sum]: { hidden: true } } } : plain
   // A table without a name gets what stands out in it.
   const said = p.title || findings(drawn)[0]?.text, [by, ...heads] = seen.table[0], what = heads.filter((x) => x !== sum && x !== base)
-  const spec: Spec = { ...drawn, title: said || (drawn.type === 'histogram' ? `How ${/^values?$/i.test(what[0]) ? 'the values' : what[0].toLowerCase()} spread out` : (what.length > 3 ? `${what[0]} to ${what[what.length - 1]}` : what.join(', ')) + (by && ` by ${by.toLowerCase()}`)), description: said ? aboutOf(seen, p) : '', source: p.source }
+  const spec: Spec = { ...drawn, title: said || (drawn.type === 'histogram' ? `How ${/^values?$/i.test(what[0]) ? 'the values' : what[0].toLowerCase()} spread out` : (what.length > 3 ? `${what[0]} to ${what[what.length - 1]}` : what.join(', ')) + (by && ` by ${by.toLowerCase()}`)), description: said ? aboutOf(seen, p) : '', source: credited(p.source, p.foot) }
   const head = rows.findIndex((r) => p.table[0].filter(Boolean).every((c) => r.includes(c)))
   // A table with its years across is turned to be drawn, and then a sum is one of its lines.
   const at = (what?: string | null | false) => (what ? rows.findIndex((r) => r.join(' ').toLowerCase().includes(what.toLowerCase())) : -1), column = (name: string | null): Partial<Tag> => { const j = name ? (rows[head]?.indexOf(name) ?? -1) : -1; return j < 0 ? { row: name ? rows.findIndex((r) => r[0].trim() === name) : -1 } : { row: head, columns: [j] } }
@@ -44,7 +44,7 @@ function read(text: string, rows: string[][]): { spec: Spec; tags: Tag[] } | nul
     ...unread(drawn).map((cell): Tag => ({ row: rows.findIndex((r) => r.includes(cell)), cell, kind: 'out', label: 'Not a number, left out' })),
     { row: at(p.title), kind: 'said', label: 'Title' }, { row: at(p.about), kind: 'said', label: 'Subtitle' }, { row: spec.type === 'route-map' ? head : -1, kind: 'read', label: 'Drawn as a map' },
     { row: -1, ...column(base), kind: 'out', label: 'People asked, left out' }, { row: -1, ...column(sum), kind: 'out', label: 'A sum, left out' }, { row: none > 0 ? head : -1, columns: [none], kind: 'out', label: 'No numbers, left out' }, ...words.map((x): Tag => ({ row: -1, ...column(x.name), kind: 'out', label: 'Words, left out' })), { row: at(swapped), kind: 'read', label: 'Decimal commas' },
-    { row: seen.left ? rows.findIndex((r) => r[0].trim() === seen.left) : -1, kind: 'out', label: 'A sum, left out' }, ...p.left.map((x): Tag => ({ row: at(x), kind: 'out', label: 'Footnote' })), { row: at(p.source), kind: 'said', label: 'Source' },
+    { row: seen.left ? rows.findIndex((r) => r[0].trim() === seen.left) : -1, kind: 'out', label: 'A sum, left out' }, ...p.left.map((x): Tag => ({ row: at(x), kind: 'out', label: 'Footnote' })), ...p.foot.map((x): Tag => ({ row: at(x), kind: 'said', label: 'Footnote' })), { row: at(p.source), kind: 'said', label: 'Source' },
   ]
   const above = found.filter((t) => t.columns && t.row >= 0), columns = [...new Set(above.flatMap((t) => t.columns!))]
   if (columns.length > 1) above[0] = { ...above[0], columns, label: `${columns.length} columns, left out` }

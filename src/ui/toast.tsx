@@ -4,7 +4,7 @@ import { useStore } from '../store'
 const useToast = create<{ text: string; on: boolean }>(() => ({ text: '', on: false }))
 let timer = 0
 /** The words stay until the box has faded, and then go, so the same words can be announced again. */
-function hide() {
+export function hide() {
   clearTimeout(timer)
   useToast.setState({ on: false })
   timer = window.setTimeout(() => useToast.setState({ text: '' }), 200)

@@ -2,11 +2,14 @@ import { expect, test } from 'vitest'
 import { examples } from '../examples'
 import { said } from '../picture/shades'
 import { runChecks } from './checks'
-import { readPaste, sayCats, suggestTypes } from './data'
+import { credited, markOf, parseText, readPaste, sayCats, suggestTypes } from './data'
 import { draft } from './draft'
-import { publicTable } from './page'
-import { loadCities, thinned } from './places'
+import { publicTable, toPage, widest } from './page'
+import { focusOf, loadCities, matchPlaces, thinned, viewOf } from './places'
 import { render } from './render'
+import { PLACES } from './sizes'
+import { newSpec, sized } from './themes'
+import type { Spec } from './types'
 
 test('every chart is a file other programs can open, without an attribute written twice', async () => {
   await loadCities()
@@ -76,4 +79,62 @@ test('an enormous number is written short', () => {
 
 test('colors have names', () => {
   expect(['#0b84a5', '#c4351f', '#6e6e6e', '#1b3a8a', '#f3a712'].map(said)).toEqual(['teal', 'red', 'grey', 'dark blue', 'yellow'])
+})
+
+test('a semicolon table reads 18.142 as eighteen thousand, and a comma table as a decimal', () => {
+  expect(markOf('Provincia;Renta\nMadrid;18.142\nSevilla;11.300')).toBe(',')
+  expect(markOf('Place;Share\nMadrid;18.14\nSevilla;11.3')).toBe('auto')
+  expect(markOf('Place,Share\nMadrid,18.142\nSevilla,11.300')).toBe('auto')
+  expect(markOf('Name\tNote; more\nMadrid\t18.142\nSevilla\t11.300')).toBe('auto')
+})
+
+test('a footnote whose mark is on a name goes with the chart, and the others are left out', () => {
+  const p = readPaste('Item\tCost\nHousing and fuel¹\t12\nFood\t9\n¹ Includes imputed rent.\n* Not final\nSource: Office')
+  expect(p).toMatchObject({ source: 'Office', foot: ['¹ Includes imputed rent.'], left: ['* Not final'] })
+  expect(credited(p.source, p.foot)).toBe('Office. ¹ Includes imputed rent.')
+  const s = { ...draft(p.table), source: credited('', p.foot) }
+  expect(render(s)).toContain('>¹ Includes imputed rent.<')
+  expect(runChecks(s).some((c) => c.id === 'source')).toBe(true)
+})
+
+test('routes over one ocean do not show the whole world, and routes around it do', () => {
+  const near: [number, number][] = [[-74, 40.7], [-3.7, 40.4], [12.5, 41.9]]
+  expect(focusOf('', 'world', [], near)).toEqual({ places: [], points: near })
+  expect(focusOf('', 'world', [], [...near, [139.7, 35.7]])).toBeNull()
+  expect(focusOf('all', 'world', [], near)).toBeNull()
+})
+
+test('a continent moves closer to the places that have data', () => {
+  const small = matchPlaces(['Spain', 'France', 'Italy']).rows, width = (zoom: Parameters<typeof viewOf>[2]) => { const [a, b] = [[-9, 40], [18, 40]].map(([lon, lat]) => viewOf('europe', 1.5, zoom).at(lon, lat)![0]); return b - a }
+  const near = focusOf('', 'europe', [...small.keys()])
+  expect(near).toMatchObject({ part: true })
+  expect(width(near)).toBeGreaterThan(width(null) * 1.3)
+})
+
+test('low panels keep two numbers on their axis and write the years once in each column', () => {
+  const names = 'ABCDEFGHIJKL'.split(''), table = parseText(`Year,${names.join()}\n` + [2019, 2020, 2021, 2022].map((y, i) => `${y},${names.map((_, j) => 20 + i * 7 + j).join()}`).join('\n'))
+  const svg = render({ ...newSpec({ type: 'line', table, title: 'A headline that takes two lines because it says what the figures show and why', description: 'Share of people', height: 400 }), panels: true })
+  const said = (t: string) => svg.split(`>${t}</text>`).length - 1
+  expect(said('0')).toBe(12)
+  expect(said('40') + said('50') + said('60')).toBeGreaterThanOrEqual(12)
+  expect(said('2019')).toBeLessThan(12)
+})
+
+test('a note over a shaded range has an outline of that shade', () => {
+  const s = newSpec({ type: 'line', table: parseText('Year,A\n2019,4\n2020,5\n2021,3\n2022,6'), bands: [{ id: 'b', from: '2019', to: '2022', label: '' }] })
+  const note = { id: 'n', text: 'Here', x: 0.4, y: 0.5, wide: 0.3, color: '', bold: false, align: 'left' as const }
+  const outline = (t: Spec) => /data-part="note:n".*?stroke="([^"]+)"/.exec(render(t, { edit: true }))![1]
+  expect(outline({ ...s, notes: [note] as Spec['notes'], bands: [] })).toBe(s.style.background)
+  expect(outline({ ...s, notes: [note] as Spec['notes'] })).not.toBe(s.style.background)
+})
+
+test('text for a link picture is large enough for a feed', () => {
+  const link = PLACES.find((p) => p.name === 'LinkedIn link')!
+  expect(sized(newSpec({ table: parseText('A,B\nx,1\ny,2') }), link.width, link.height, link.by).style.textSize).toBeGreaterThanOrEqual(24)
+})
+
+test('a published page has the link to its data under the chart, and grows with its column', () => {
+  const page = toPage(newSpec({ table: parseText('A,B\nx,1\ny,2') }), '')
+  expect(page.indexOf('<button id="show-data"')).toBeGreaterThan(page.indexOf('id="graphic"'))
+  expect(widest(newSpec({ width: 720 }))).toBeGreaterThan(900)
 })

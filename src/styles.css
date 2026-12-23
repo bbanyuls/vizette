@@ -102,6 +102,10 @@ li:hover .more, .more:focus-visible, .more[data-popup-open] { opacity: 1; }
 .shelf:hover .shelf-do, .shelf:focus-within .shelf-do, .shelf-do:has([data-popup-open]) { opacity: 1; }
 .cards { display: flex; gap: 16px; min-height: 100%; padding: 4px 32px 4px 4px; margin: -4px 0 -4px -4px; overflow-x: auto; scrollbar-width: none; mask-image: linear-gradient(to right, transparent, #000 var(--fade-start), #000 calc(100% - var(--fade)), transparent); animation: more linear both, before linear both; animation-timeline: scroll(self inline); }
 .cards[data-wrap] { flex-wrap: wrap; row-gap: 20px; mask-image: none; }
+/* Rows reach both edges: charts of one row grow by their shape, so they stay equally tall. */
+.cards[data-wrap=even] .card { flex: var(--shape) 1 calc(var(--tall) * var(--shape)); max-width: calc(var(--tall) * var(--shape) * 1.5); }
+.cards[data-wrap=even] .card > button:first-child { width: 100%; }
+.cards[data-wrap=even] .card > button:first-child > span { height: auto; aspect-ratio: var(--shape); }
 .card { position: relative; flex: none; }
 .card[data-dragged] { opacity: .35; }
 .card[data-before]::before { content: ''; position: absolute; top: 0; bottom: 0; left: -9px; width: 2px; border-radius: 2px; background: var(--accent); }
@@ -247,7 +251,7 @@ th:hover .del, tr:hover td .del, .del:focus-visible { opacity: 1; }
 .grid > .hint { padding: 8px 16px; }
 
 /* Settings */
-.inspector { position: absolute; z-index: 6; top: 16px; width: 296px; max-height: calc(100% - 32px); display: flex; flex-direction: column; border-radius: 16px; background: var(--panel); box-shadow: 0 0 0 1px var(--line), var(--shadow); overflow: hidden; transition: left .24s var(--ease); animation: enter .2s var(--ease); }
+.inspector { position: absolute; z-index: 6; top: 16px; right: 16px; width: 296px; max-height: calc(100% - 32px); display: flex; flex-direction: column; border-radius: 16px; background: var(--panel); box-shadow: 0 0 0 1px var(--line), var(--shadow); overflow: hidden; animation: enter .2s var(--ease); }
 .inspector > header { display: flex; align-items: center; gap: 4px; height: 48px; padding: 0 8px; flex: none; }
 .inspector h2 { flex: 1; }
 .inspector h2:first-child { padding-left: 8px; }
@@ -393,6 +397,13 @@ textarea.field { resize: vertical; display: block; }
 .dialog h2 { font-size: 18px; line-height: 24px; }
 .dialog > p { color: var(--t2); }
 .dialog .data { tab-size: 20; font-size: 12px; line-height: 20px; font-variant-numeric: tabular-nums; padding: 12px; }
+.keys > header { display: flex; align-items: center; justify-content: space-between; }
+.keys > div { columns: 2; column-gap: 40px; }
+.keys dl, .keys dd { margin: 0; }
+.keys section { break-inside: avoid; padding-bottom: 20px; }
+.keys h3 { margin-bottom: 4px; }
+.keys dl > div { display: flex; justify-content: space-between; gap: 16px; padding: 6px 0; border-top: 1px solid var(--line); }
+.keys dt { color: var(--t2); } .keys dd { flex: none; font-variant-numeric: tabular-nums; }
 .dialog-foot { display: flex; justify-content: space-between; margin-top: 8px; }
 .palette-box { position: fixed; z-index: 21; top: 16vh; left: 50%; translate: -50% 0; width: 520px; background: var(--float); border-radius: 16px; overflow: hidden; box-shadow: 0 0 0 1px var(--line), var(--shadow); }
 [cmdk-input] { width: 100%; height: 52px; padding: 0 20px; border: 0; border-bottom: 1px solid var(--line); background: none; font-size: 15px; outline: 0; }

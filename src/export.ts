@@ -7,7 +7,7 @@ import newsreader from '@fontsource-variable/newsreader/files/newsreader-latin-w
 import bricolage from '@fontsource-variable/bricolage-grotesque/files/bricolage-grotesque-latin-wght-normal.woff2?url'
 import Papa from 'papaparse'
 import { mapReady } from './chart/maps'
-import { toPage, webHeight } from './chart/page'
+import { toPage, webHeight, widest } from './chart/page'
 import { render } from './chart/render'
 import type { Theme } from './chart/themes'
 import { allMaps } from './ui/maps'
@@ -143,7 +143,7 @@ export const saveCsv = async (s: Spec) => save(new Blob(['\ufeff' + Papa.unparse
 export const toHtml = async (s: Spec) => { await mapReady(s); return toPage(s, await fontCss(s)) }
 export const saveHtml = async (s: Spec) => save(new Blob([await toHtml(s)], { type: 'text/html' }), fileName(s) + '.html')
 export const embedCode = (s: Spec, html: string) =>
-  `<iframe title="${(s.title || 'Chart').replace(/[&"<>]/g, (c) => `&#${c.charCodeAt(0)};`)}" sandbox="allow-scripts" loading="lazy" style="width:100%;max-width:${s.width}px;height:${webHeight(s)}px;border:0" srcdoc="${html.replace(/&/g, '&amp;').replace(/"/g, '&quot;')}"></iframe>`
+  `<iframe title="${(s.title || 'Chart').replace(/[&"<>]/g, (c) => `&#${c.charCodeAt(0)};`)}" sandbox="allow-scripts" loading="lazy" style="width:100%;max-width:${widest(s)}px;height:${webHeight(s)}px;border:0" srcdoc="${html.replace(/&/g, '&amp;').replace(/"/g, '&quot;')}"></iframe>`
 async function zip(files: Record<string, Uint8Array>, name: string) {
   const { zipSync } = await import('fflate')
   // Pictures are compressed already.

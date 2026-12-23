@@ -246,7 +246,16 @@ const FOOT = /^([([](\p{L}|\d{1,2}|notes?\b[^)\]]*)[)\]]|\.{2,3}|\*+|[⁰¹²³�
 /** 1 Includes evening visits. Only without numbers beside it, or it is a name. */
 const NUMBERED = /^\d{1,2}[.)]?\s+\p{L}{3,}\s+\p{L}/u
 /** Pasted or imported text as a table with a header row, no longer than a chart can use. */
-export function readPaste(text: string): { left: string[]; table: string[][]; total: number; named: boolean; source: string; full: string[][]; title: string; about: string } {
+/** A mark that sends the reader to a footnote. */
+const SIGN = /^(\*+|[⁰¹²³⁴-⁹]+|[†‡§]+|\((?:\p{L}|\d{1,2})\))\s*\p{L}/u
+/** Footnotes stand beside the source, which then is not all a source. */
+export const credited = (source: string, foot: string[]) => [source, ...foot].filter(Boolean).reduce((a, b) => (a ? a + (/[.!?]$/.test(a) ? ' ' : '. ') : '') + b, '')
+export const isFootnote = (source: string) => SIGN.test(source)
+
+/** A semicolon between cells leaves the comma free for decimals, so 18.142 is eighteen thousand there. */
+export const markOf = (text: string): Mark | 'auto' => !text.includes('\t') && /^[^;\n]*;[^;\n]*(;|$)/m.test(text) && unclear(parseText(text))?.includes('.') ? ',' : 'auto'
+
+export function readPaste(text: string): { left: string[]; foot: string[]; table: string[][]; total: number; named: boolean; source: string; full: string[][]; title: string; about: string } {
   const pasted = parseText(text), lines = pasted.filter((r) => r.length === 1 && r[0].trim()).map((r) => r[0].trim())
   // One column of numbers needs no names: each row is one of many.
   const single = lines.length > 3 && lines.length === pasted.length && lines.slice(1).every((c) => isBlank(c) || toNumber(c, '.') !== null), headed = single && toNumber(lines[0], '.') === null
@@ -291,7 +300,9 @@ export function readPaste(text: string): { left: string[]; table: string[][]; to
   // Numbers over numbers are data, not names. Years are the exception: they often head columns.
   const unnamed = head.length > 0 && head.every((c) => toNumber(c, mark) !== null && !/[a-z]/i.test(c)) && !head.every(year)
   const table = unnamed ? [['', ...head.map((_, i) => (head.length === 1 ? 'Value' : `Series ${i + 1}`))], ...all] : all
-  return { left: notes, table: table.slice(0, MAX_ROWS + 1), total: Math.max(0, table.length - 1), named: unnamed, source, full: table, title, about: unit || below }
+  // A footnote whose mark is on a name goes with the chart. The rest are about numbers, which show no marks.
+  const names = [...(table[0] ?? []), ...table.map((r) => r[0])], called = (n: string) => { const sign = SIGN.exec(n)?.[1]; return !!sign && n.length < 160 && names.some((c) => c.trim().endsWith(sign)) }
+  return { left: notes.filter((n) => !called(n)), foot: notes.filter(called), table: table.slice(0, MAX_ROWS + 1), total: Math.max(0, table.length - 1), named: unnamed, source, full: table, title, about: unit || below }
 }
 
 /** Rows that are only counted, 1 2 3, have their names in the next column. A sum below them has no number. */

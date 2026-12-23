@@ -30,7 +30,7 @@ export const pasteStyle = () => {
 export const TOOLS: Record<Tool, string> = { type: 'Type', theme: 'Theme', size: 'Size' }
 
 /** The settings card. It stays in one place beside the sheet, so its buttons are where they were. */
-export function Inspector({ left, onData, onSearch }: { onSearch: () => void; left: number; onData: () => void }) {
+export function Inspector({ onData, onSearch }: { onSearch: () => void; onData: () => void }) {
   const spec = useChart()
   const { part, flash } = useStore()
   const body = useRef<HTMLDivElement>(null)
@@ -54,7 +54,7 @@ export function Inspector({ left, onData, onSearch }: { onSearch: () => void; le
 
   if (part === null) return null
   return (
-    <aside className="inspector" aria-label="Chart settings" style={{ left }}>
+    <aside className="inspector" aria-label="Chart settings">
       <header>
         {part !== 'all' && <button className="icon" aria-label="Back to all settings" onClick={() => openPart('all')}><ArrowLeft /></button>}
         <h2>{part === 'all' ? 'Settings' : part === 'checks' ? 'Suggestions' : isTool(part) ? TOOLS[part] : partName(spec, part)}</h2>
@@ -62,7 +62,7 @@ export function Inspector({ left, onData, onSearch }: { onSearch: () => void; le
         <button className="icon" aria-label="Close settings" title="Close" onClick={() => openPart(null)}><X /></button>
       </header>
       <div className="panel" ref={body} key={part}>
-        {part === 'all' ? <Overview spec={spec} /> : part === 'checks' ? <Checks spec={spec} onData={onData} /> : part === 'type' ? <Types spec={spec} /> : part === 'theme' ? <section><Themes spec={spec} /></section> : part === 'size' ? <Sizes spec={spec} /> : <Detail spec={spec} part={part} flash={flash} />}
+        {part === 'all' ? <Overview spec={spec} /> : part === 'checks' ? <Checks spec={spec} onData={onData} /> : part === 'type' ? <Types spec={spec} /> : part === 'theme' ? <section><Themes spec={spec} /></section> : part === 'size' ? <Sizes spec={spec} flash={flash} /> : <Detail spec={spec} part={part} flash={flash} />}
       </div>
     </aside>
   )
@@ -91,6 +91,7 @@ function summary(s: Spec, part: Part): string {
     case 'refs': return String((hasLines(s.type) ? s.lines.length : 0) + (hasBands(s.type) ? s.bands.length : 0) + (hasOverlays(s.type) ? s.overlays.length : 0) + (hasFills(s.type) ? s.fills.length : 0))
     case 'notes': return s.notes.length ? String(s.notes.length) : 'Add a note'
     case 'source': return s.source || 'Empty'
+    case 'size': return `${s.width} × ${s.height}`
     case 'tip': return { auto: s.tip.with.length ? `${s.tip.with.length} more` : 'Auto', own: 'Own words', none: 'None' }[s.tip.show]
     case 'marks': {
       if (isMap(s.type)) return labelOf(baseOf(s, d))
@@ -162,9 +163,23 @@ function MapSummary({ spec }: { spec: Spec }) {
   return <p className="hint" role="status">{all - missing.length} of {all} {links.length ? 'places' : 'rows'} found on the map{missing.length > 0 && `. Not found: ${missing.slice(0, 5).join(', ')}${missing.length > 5 ? ` and ${missing.length - 5} more` : ''}`}</p>
 }
 
-function Detail({ spec, part, flash }: { spec: Spec; part: Part; flash: string | null }) {
+/** Every setting of a part, one under the other. */
+function Rows({ spec, part, flash }: { spec: Spec; part: Part; flash: string | null }) {
   const ends = part === 'values' ? axisEnds(spec, reach(spec, drawn(spec))) : part === 'labels' && spec.type === 'scatter' ? axisEnds(sideways(spec), (drawn(spec).series[0]?.values ?? []).filter((v) => v !== null)) : {}
   const errors: Record<string, string | undefined> = { [`${part}.${part}.min`]: ends.minError, [`${part}.${part}.max`]: ends.maxError }
+  return activeSettings(spec).filter((x) => x.part === part).map((x) => (
+    <Fragment key={settingId(x)}>
+      {x.group && <h3>{x.group}</h3>}
+      <div className="setting" data-setting={settingId(x)} data-wide={['area', 'segment'].includes(x.control.kind) || undefined} data-flash={flash === settingId(x) || undefined}>
+        {!(x.control.kind === 'area' && x.label === PARTS[part]) && <span>{x.label}</span>}
+        <Field label={x.label} control={x.control} error={errors[settingId(x)]} value={getAt(spec, x.path) || (x.control.kind === 'color' ? spec.style.palette[0] : getAt(spec, x.path))} onChange={(v) => put(x.path, v)} />
+      </div>
+      {errors[settingId(x)] && <p className="error" role="status">{errors[settingId(x)]}</p>}
+    </Fragment>
+  ))
+}
+
+function Detail({ spec, part, flash }: { spec: Spec; part: Part; flash: string | null }) {
   return (
     <section className="settings">
       {part === 'marks' && isMap(spec.type) && <MapSummary spec={spec} />}
@@ -172,16 +187,7 @@ function Detail({ spec, part, flash }: { spec: Spec; part: Part; flash: string |
       {part === 'notes' && <Notes spec={spec} />}
       {part === 'refs' && <Lines spec={spec} />}
       {part === 'logo' && <Logo spec={spec} />}
-      {activeSettings(spec).filter((x) => x.part === part).map((x) => (
-        <Fragment key={settingId(x)}>
-          {x.group && <h3>{x.group}</h3>}
-          <div className="setting" data-setting={settingId(x)} data-wide={['area', 'segment'].includes(x.control.kind) || undefined} data-flash={flash === settingId(x) || undefined}>
-            {!(x.control.kind === 'area' && x.label === PARTS[part]) && <span>{x.label}</span>}
-            <Field label={x.label} control={x.control} error={errors[settingId(x)]} value={getAt(spec, x.path) || (x.control.kind === 'color' ? spec.style.palette[0] : getAt(spec, x.path))} onChange={(v) => put(x.path, v)} />
-          </div>
-          {errors[settingId(x)] && <p className="error" role="status">{errors[settingId(x)]}</p>}
-        </Fragment>
-      ))}
+      <Rows spec={spec} part={part} flash={flash} />
       {part === 'title' && <Findings spec={spec} titles />}
       {(part === 'title' || part === 'description' || part === 'notes') && <Words spec={spec} />}
       {part === 'tip' && <Tips spec={spec} />}
@@ -240,8 +246,8 @@ function Checks({ spec, onData }: { spec: Spec; onData: () => void }) {
 /** Common places a chart ends up. Text and marks grow with the sheet, so it reads the same at each size. */
 export const SIZES: [string, number, number][] = [['Article', 720, 460], ['Slide', 1600, 900], ['Square', 1080, 1080], ['Portrait', 1080, 1350], ['Story', 1080, 1920]]
 export const resize = (width: number, height: number) => edit((s) => sized(s, width, height))
-function Sizes({ spec }: { spec: Spec }) {
-  return (
+function Sizes({ spec, flash }: { spec: Spec; flash: string | null }) {
+  return <>
     <div className="sizes" role="group" aria-label="Sheet size">
       {SIZES.map(([name, w, h]) => (
         <button key={name} aria-pressed={spec.width === w && spec.height === h} title={`${w} × ${h}`} onClick={() => resize(w, h)}>
@@ -249,7 +255,8 @@ function Sizes({ spec }: { spec: Spec }) {
         </button>
       ))}
     </div>
-  )
+    <section className="settings"><h3>Any other size</h3><Rows spec={spec} part="size" flash={flash} /></section>
+  </>
 }
 
 function Look({ spec }: { spec: Spec }) {

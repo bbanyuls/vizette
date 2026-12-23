@@ -1,7 +1,7 @@
 import { Dialog } from '@base-ui/react/dialog'
 import { useEffect, useState } from 'react'
 import { embedCode, saveHtml, toHtml } from '../export'
-import { publicTable, webHeight } from '../chart/page'
+import { publicTable, webHeight, widest } from '../chart/page'
 import { inDark, isDark } from '../chart/dark'
 import { put, useChart } from '../store'
 import { Field, Segment } from './controls'
@@ -31,7 +31,7 @@ export function WebDialog({ open, onOpen }: { open: boolean; onOpen: (v: boolean
             <Segment label="Preview size" value={size} options={[{ value: 'desktop', label: 'Desktop' }, { value: 'phone', label: 'Phone' }]} onChange={setSize} />
             {spec.dark && !dark && <Segment label="Preview mode" value={look} options={[{ value: 'light', label: 'Light' }, { value: 'dark', label: 'Dark' }]} onChange={setLook} />}
           </div>
-          <div className="web-stage"><iframe title="Preview" sandbox="allow-scripts" srcDoc={seen} style={{ height: webHeight(spec), maxWidth: size === 'phone' ? 360 : spec.width }} /></div>
+          <div className="web-stage"><iframe title="Preview" sandbox="allow-scripts" srcDoc={seen} style={{ height: webHeight(spec), maxWidth: size === 'phone' ? 360 : widest(spec) }} /></div>
           {!dark && <div className="setting web-dark"><span>Follow the reader’s dark mode</span><Field label="Follow the reader’s dark mode" control={{ kind: 'switch' }} value={spec.dark} onChange={(on) => { put(['dark'], on); setLook(on ? 'dark' : 'light') }} /></div>}
           <p className="hint">Readers can also see and search the table: {publicTable(spec)[0].map((h, i) => h || (i ? 'Value' : 'Name')).join(', ')}</p>
           <div className="dialog-foot">

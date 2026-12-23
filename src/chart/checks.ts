@@ -4,7 +4,7 @@ import { doubtful, labelOf, positions } from './places'
 import { contrast } from './color'
 import { findings } from './findings'
 import { spread } from './long'
-import { mixedUnit, bare, dataOf, dayOrder, outlier, plainDates, skipped, headingUnit, readUnit, unitOf, unitsOf, wordColumns, inOrder, interval, isAcross, isRate, isTime, daysOf, transpose, unclear, unlike, unread } from './data'
+import { isFootnote, mixedUnit, bare, dataOf, dayOrder, outlier, plainDates, skipped, headingUnit, readUnit, unitOf, unitsOf, wordColumns, inOrder, interval, isAcross, isRate, isTime, daysOf, transpose, unclear, unlike, unread } from './data'
 import { axisEnds, colorOf, drawn, entities, reach, render, spotsOf, spotOf, closes, holder, parentRow, TOTAL, totalColumn, totalRow } from './render'
 import type { Part } from './settings'
 import { canSplit, isMap, isBar, isFlat, isLine, isParts, isShare, isSingle, isStacked, SIZE, type Spec } from './types'
@@ -55,8 +55,14 @@ export function runChecks(s: Spec): Check[] {
   const ordered = inOrder(d.cats)
 
   const vague = s.mark === 'auto' || s.unsure ? unclear(s.table, s.calcs.map((c) => c.name)) : null
-  if (vague)
-    out.push({ id: 'mark', part: 'marks', serious: true, text: `${vague} is read as a decimal. Is it ${vague.includes(',') ? vague.replace(',', '.') : vague.replace('.', ',')}, in thousands?`, fix: { label: 'Read as thousands', apply: (c) => ({ ...c, unsure: undefined, mark: vague.includes(',') ? '.' : ',', format: { ...c.format, locale: vague.includes(',') ? 'en-US' : 'es-ES' } }) }, dismiss: { label: 'Decimal is right', apply: (c) => ({ ...c, unsure: undefined, mark: vague.includes(',') ? ',' : '.' }) } })
+  if (vague) {
+    // The same digits with the other mark, and which of the two is in thousands.
+    const dot = vague.includes('.'), other = dot ? vague.replace('.', ',') : vague.replace(',', '.'), whole = dot ? ',' : '.', part = dot ? '.' : ','
+    const as = (mark: '.' | ',') => (c: Spec): Spec => ({ ...c, unsure: undefined, mark, ...(mark === whole && { format: { ...c.format, locale: dot ? 'es-ES' : 'en-US' } }) })
+    out.push(s.mark === whole
+      ? { id: 'mark', part: 'marks', serious: true, text: `${vague} is read as ${other}, in thousands. Is it a decimal?`, fix: { label: 'Read as a decimal', apply: as(part) }, dismiss: { label: 'Thousands is right', apply: as(whole) } }
+      : { id: 'mark', part: 'marks', serious: true, text: `${vague} is read as a decimal. Is it ${other}, in thousands?`, fix: { label: 'Read as thousands', apply: as(whole) }, dismiss: { label: 'Decimal is right', apply: as(part) } })
+  }
 
   if (s.claim && s.claim.text === s.title && s.title) {
     const now = findings({ ...s, type: s.claim.type })
@@ -240,7 +246,7 @@ export function runChecks(s: Spec): Check[] {
   const texts = [s.title, s.description, ...s.notes.map((n) => n.text)].join('\n'), pale = s.words.find((x) => x.color && !x.mark && contrast(x.color, s.style.background) < 3 && isUsed(texts, x))
   if (pale) out.push({ id: 'words', part: 'title', text: `“${pale.text}” is hard to read in its color.`, fix: { label: 'Highlight it instead', apply: (c) => ({ ...c, words: c.words.map((x) => (x.text === pale.text ? { ...x, mark: true } : x)) }) } })
   if (!s.title) out.push({ id: 'title', part: 'title', text: 'Add a title that says what the chart shows.', go: { label: 'Write a title', setting: 'title.title' } })
-  if (!s.source) out.push({ id: 'source', part: 'source', text: 'Add a source so readers can trust the numbers.', go: { label: 'Add a source', setting: 'source.source' } })
+  if (!s.source || isFootnote(s.source)) out.push({ id: 'source', part: 'source', text: 'Add a source so readers can trust the numbers.', go: { label: 'Add a source', setting: 'source.source' } })
   if (!s.alt) out.push({ id: 'alt', part: 'source', text: 'Add alt text for screen reader users.', go: { label: 'Write alt text', setting: 'source.alt' } })
   return out
 }

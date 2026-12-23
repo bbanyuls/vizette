@@ -2,7 +2,7 @@ import { Menu } from '@base-ui/react/menu'
 import { ArrowUUpLeft, ArrowUUpRight, ArrowsClockwise, CaretDown, ChartLine, ClockCounterClockwise, FrameCorners, MagnifyingGlass, PaintBrushBroad, SlidersHorizontal, SquareSplitHorizontal, SquaresFour, Table, X } from '@phosphor-icons/react'
 import { useEffect, useRef, useState } from 'react'
 import { canChart, isTable, readFile, typed, type Incoming } from '../import'
-import { MAX_ROWS, nameOf, readPaste } from '../chart/data'
+import { credited, markOf, MAX_ROWS, nameOf, readPaste } from '../chart/data'
 import { copyPng, saveBackup, saveCsv, savePng, saveSvg } from '../export'
 import { aboutOf, facing, tally } from '../chart/long'
 import { draft } from '../chart/draft'
@@ -14,6 +14,7 @@ import { DataGrid, MarkPicker, SwapButton } from './DataGrid'
 import { dropFrom, TOOLS } from './Inspector'
 import { addThemes, useMine } from './mine'
 import { toggleMode, useMode } from './mode'
+import { Keys } from './Keys'
 import { Library } from './Library'
 import { Versions } from './VersionWindow'
 import { addVersions, keepVersion, useVersions } from './kept'
@@ -24,7 +25,7 @@ import { addMaps } from './maps'
 import { addTemplates, useTemplates } from './templates'
 import type { Spec } from '../chart/types'
 import type { Example } from '../examples'
-import { Toast, toast } from './toast'
+import { hide, Toast, toast } from './toast'
 import { Destinations } from './Destinations'
 import { WebDialog } from './WebDialog'
 
@@ -38,7 +39,7 @@ export function App() {
   /** The shelf a new chart goes on. Without one it joins the chart in use. */
   const [shelf, setShelf] = useState<string | null>(null)
   const here = useStore((s) => s.charts.find((c) => c.id === s.current)!.shelf)
-  const start = (on: string | null = null) => { setShelf(on); setMaking(typed('')) }
+  const start = (on: string | null = null) => { hide(); setShelf(on); setMaking(typed('')) }
   const [web, setWeb] = useState(false)
   const [reuse, setReuse] = useState<'replace' | 'set' | null>(null)
   const [all, setAll] = useState(false)
@@ -46,7 +47,7 @@ export function App() {
   const [gallery, setGallery] = useState<{ Gallery: typeof import('./Gallery').default; list: Example[] } | null>(null)
   const browse = () => { Promise.all([import('./Gallery'), import('../examples')]).then(([g, x]) => { setMaking(null); setGallery({ Gallery: g.default, list: x.examples() }) }, () => toast('The examples could not be loaded, try again')) }
   const [data, setData] = useState(false)
-  const [places, setPlaces] = useState(false)
+  const [places, setPlaces] = useState(false), [listed, setListed] = useState(false)
   const [versions, setVersions] = useState<'chart' | 'deleted' | null>(null)
   // Beside a tall sheet the table goes to the left, so neither has to shrink.
   const tall = useStore((s) => { const c = s.charts.find((x) => x.id === s.current)!; return c.height > c.width })
@@ -62,6 +63,7 @@ export function App() {
         void keepVersion(charts.find((c) => c.id === current)!, { kept: true }).then(() => toast(useVersions.getState().full ? 'The browser has no room for more versions' : 'Version kept'))
       }
       else if (mod && k === 'z') { e.preventDefault(); if (e.shiftKey) redo(); else undo() }
+      else if (e.key === '?' && !typing(e.target) && !document.querySelector('[role=dialog]')) setListed(true)
       else if (e.key === 'Escape' && !typing(e.target)) {
         // One step back at a time: let go of the part, then the panel, then close the card.
         const { picked, part } = useStore.getState()
@@ -85,11 +87,11 @@ export function App() {
     const release = () => peek(null)
     const paste = (e: ClipboardEvent) => {
       if (typing(e.target)) return
-      const text = e.clipboardData?.getData('text/plain') ?? '', { table, full, total, source, title, about } = readPaste(text)
+      const text = e.clipboardData?.getData('text/plain') ?? '', { table, full, total, source, foot, title, about } = readPaste(text), mark = markOf(text)
       if (!isTable(table)) return text.trim() ? toast('To paste a chart, copy a table with a column of labels and one of numbers') : undefined
-      if (!canChart(table)) return toast('No column of numbers in what you pasted')
+      if (!canChart(table, mark)) return toast('No column of numbers in what you pasted')
       const seen = facing(full), { turned, by, latest, choice } = seen, ready = seen.table.slice(0, MAX_ROWS + 1)
-      add({ ...draft(ready, undefined, undefined, turned ? seen.table.length - 1 : total), source, title, description: aboutOf(seen, { title, about }) })
+      add({ ...draft(ready, undefined, mark, turned ? seen.table.length - 1 : total), ...(mark !== 'auto' && { unsure: true as const }), source: credited(source, foot), title, description: aboutOf(seen, { title, about }) })
       toast(tally(table) ? `Counted answers for ${ready[0][0]}` : choice ? `New chart of ${choice.value}, one of ${choice.options.length} in your data. Use New chart to choose another` : latest ? `New chart of ${latest}, the latest in your data` : by ? `New chart, with a column for each ${by}` : turned ? 'New chart, with the dates across the top turned to run down' : total > MAX_ROWS ? `New chart from the first ${MAX_ROWS.toLocaleString('en-US')} of ${total.toLocaleString('en-US')} rows` : 'New chart from your clipboard')
     }
     const by = (e: Event) => { if (e.type === 'pointerdown') delete document.documentElement.dataset.by; else if (/^(Tab|Arrow)/.test((e as KeyboardEvent).key) && !typing(e.target)) document.documentElement.dataset.by = 'keys' }
@@ -120,7 +122,7 @@ export function App() {
       <nav className="skips" aria-label="Skip to">
         {[['Chart', '.paper-svg'], ['Tools', '.tools button'], ['Your charts', '.strip button']].map(([name, to]) => <button key={name} onClick={() => document.querySelector<HTMLElement>(to)?.focus()}>Skip to {name.toLowerCase()}</button>)}
       </nav>
-      <Bar onPlaces={() => setPlaces(true)} onVersions={setVersions} onAll={() => setAll(true)} data={data} onData={() => setData(!data)} onWeb={() => setWeb(true)} onNew={() => start()} onSearch={openSearch} />
+      <Bar onKeys={() => setListed(true)} onPlaces={() => setPlaces(true)} onVersions={setVersions} onAll={() => setAll(true)} data={data} onData={() => setData(!data)} onWeb={() => setWeb(true)} onNew={() => start()} onSearch={openSearch} />
       <main className="work" data-tall={tall || undefined}>
         <Canvas onSearch={openSearch} onData={() => setData(true)} />
         {data && <DataDrawer tall={tall} onClose={() => setData(false)} onReuse={setReuse} />}
@@ -130,21 +132,22 @@ export function App() {
       {places && <Destinations onClose={() => setPlaces(false)} />}
       {versions && <Versions of={versions} onClose={() => setVersions(null)} />}
       {gallery && <gallery.Gallery list={gallery.list} shelf={shelf ?? here} onClose={() => { setGallery(null); setShelf(null) }} onMade={() => { setGallery(null); setShelf(null); setAll(false) }} />}
-      <Palette onPlaces={() => setPlaces(true)} open={search} onOpen={setSearch} onNew={() => start()} onWeb={() => setWeb(true)} onData={() => setData(true)} onAll={() => setAll(true)} onExamples={browse} onVersions={setVersions} onReplace={() => setReuse('replace')} onSet={() => setReuse('set')} />
+      <Palette onKeys={() => setListed(true)} onPlaces={() => setPlaces(true)} open={search} onOpen={setSearch} onNew={() => start()} onWeb={() => setWeb(true)} onData={() => setData(true)} onAll={() => setAll(true)} onExamples={browse} onVersions={setVersions} onReplace={() => setReuse('replace')} onSet={() => setReuse('set')} />
       {reuse === 'replace' && <ReplaceData onClose={() => setReuse(null)} />}
       {reuse === 'set' && <MakeSet onClose={() => setReuse(null)} onMade={() => { setReuse(null); setAll(true) }} />}
       <NewChart data={making} onData={(v) => { setMaking(v); if (!v) setShelf(null) }} shelf={shelf ?? here} onMade={() => setAll(false)} onExamples={browse} />
+      {listed && <Keys onClose={() => setListed(false)} />}
       <WebDialog open={web} onOpen={setWeb} />
       <Toast />
     </div>
   )
 }
 
-interface Actions { onPlaces: () => void; onVersions: (of: 'chart' | 'deleted') => void; onNew: () => void; onAll: () => void; onSearch: () => void; onWeb: () => void; data: boolean; onData: () => void }
+interface Actions { onKeys: () => void; onPlaces: () => void; onVersions: (of: 'chart' | 'deleted') => void; onNew: () => void; onAll: () => void; onSearch: () => void; onWeb: () => void; data: boolean; onData: () => void }
 
 const SIGNS = { type: <ChartLine />, theme: <PaintBrushBroad />, size: <FrameCorners /> }
 
-function Bar({ onPlaces, onVersions, onNew, onAll, onSearch, onWeb, data, onData }: Actions) {
+function Bar({ onKeys, onPlaces, onVersions, onNew, onAll, onSearch, onWeb, data, onData }: Actions) {
   const spec = useChart()
   const part = useStore((s) => s.part), past = useStore((s) => s.past.length > 0 || s.aside !== null), future = useStore((s) => s.future.length), failed = useStore((s) => s.saveFailed)
   const run = (fn: () => Promise<unknown>, done?: string) => async () => {
@@ -153,7 +156,7 @@ function Bar({ onPlaces, onVersions, onNew, onAll, onSearch, onWeb, data, onData
   return (
     <header className="bar">
       <div>
-        <Brand onNew={onNew} onAll={onAll} onDeleted={() => onVersions('deleted')} />
+        <Brand onKeys={onKeys} onNew={onNew} onAll={onAll} onDeleted={() => onVersions('deleted')} />
         <h1>{nameOf(spec)}</h1>
         {failed && <span className="bad" role="alert">Not saved, browser storage is full</span>}
       </div>
@@ -197,7 +200,7 @@ function Compare({ spec }: { spec: Spec }) {
   )
 }
 
-function Brand({ onNew, onAll, onDeleted }: { onDeleted: () => void; onNew: () => void; onAll: () => void }) {
+function Brand({ onKeys, onNew, onAll, onDeleted }: { onKeys: () => void; onDeleted: () => void; onNew: () => void; onAll: () => void }) {
   const file = useRef<HTMLInputElement>(null)
   const mode = useMode((s) => s.mode)
   async function read(f?: File) {
@@ -219,6 +222,7 @@ function Brand({ onNew, onAll, onDeleted }: { onDeleted: () => void; onNew: () =
         <Menu.Item className="menu-item" onClick={() => file.current?.click()}>Restore a backup</Menu.Item>
         <Menu.Separator className="menu-line" />
         <Menu.Item className="menu-item" onClick={toggleMode}>{mode === 'dark' ? 'Light interface' : 'Dark interface'}</Menu.Item>
+        <Menu.Item className="menu-item" onClick={onKeys}>Keyboard and pointer</Menu.Item>
         <p className="menu-note">Charts are saved in this browser</p>
       </Menu.Popup></Menu.Positioner></Menu.Portal>
     </Menu.Root>

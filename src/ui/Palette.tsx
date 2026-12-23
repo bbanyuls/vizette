@@ -23,7 +23,7 @@ export function rank(value: string, search: string, keywords: string[] = []) {
   return Math.min(...scores)
 }
 
-export function Palette({ onPlaces, open, onOpen, onNew, onWeb, onData, onAll, onExamples, onVersions, onReplace, onSet }: { onPlaces: () => void; onExamples: () => void; onVersions: (of: 'chart' | 'deleted') => void; open: boolean; onOpen: (v: boolean) => void; onNew: () => void; onWeb: () => void; onData: () => void; onAll: () => void; onReplace: () => void; onSet: () => void }) {
+export function Palette({ onKeys, onPlaces, open, onOpen, onNew, onWeb, onData, onAll, onExamples, onVersions, onReplace, onSet }: { onKeys: () => void; onPlaces: () => void; onExamples: () => void; onVersions: (of: 'chart' | 'deleted') => void; open: boolean; onOpen: (v: boolean) => void; onNew: () => void; onWeb: () => void; onData: () => void; onAll: () => void; onReplace: () => void; onSet: () => void }) {
   const spec = useChart()
   const [query, setQuery] = useState('')
   useEffect(() => { if (!open) setQuery('') }, [open])
@@ -50,7 +50,7 @@ export function Palette({ onPlaces, open, onOpen, onNew, onWeb, onData, onAll, o
     ['Copy style', 'theme', () => copyStyle(spec)], ['Paste style', 'theme', pasteStyle],
     ['Copy as PNG', 'export image clipboard', async () => { await copyPng(spec); toast('Copied as PNG') }], ['Download PNG', 'export image', () => savePng(spec)], ['Download PNG for print', 'export image large 4x', () => savePng(spec, 4)], ['Download PNG, no background', 'export image transparent', () => savePng(spec, 2, true)], ['Download SVG', 'export vector', () => saveSvg(spec)], ['Download CSV', 'export data table', () => saveCsv(spec)],
     ['Download a backup', 'save export all charts json', () => saveBackup(charts, mine, useTemplates.getState().list)],
-    ['Use light or dark interface', 'mode theme night', toggleMode], ['Undo', '', undo], ['Redo', '', redo],
+    ['Use light or dark interface', 'mode theme night', toggleMode], ['Keyboard and pointer', 'shortcuts keys hotkeys help mouse', onKeys], ['Undo', '', undo], ['Redo', '', redo],
   ]
   // Before anything is typed, what can be done is more use than a list of settings.
   const doing = (<Command.Group heading="Actions">

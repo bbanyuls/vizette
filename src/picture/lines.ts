@@ -1,5 +1,5 @@
 import { colorOf, drawn, render } from '../chart/render'
-import { sized } from '../chart/themes'
+import { sheetScale, sized } from '../chart/themes'
 import type { Spec } from '../chart/types'
 import { heightOf, POINTS, type Lines } from './paint'
 import { lch } from './shades'
@@ -59,9 +59,10 @@ export function colorsIn(spec: Spec) {
 }
 
 /** A chart on a picture of its own lines: the sheet with room around it, where it lies, and what to paint. */
-export function onPicture(spec: Spec, { width, height, clear = [0, 0] }: { width: number; height: number; clear?: [number, number] }) {
+export function onPicture(spec: Spec, { width, height, clear = [0, 0], by = 1 }: { width: number; height: number; clear?: [number, number]; by?: number }) {
   const edge = Math.round(Math.min(width, height) * 0.09), above = Math.max(edge, clear[0]), below = Math.max(edge, clear[1])
-  const own = sized(spec, width - 2 * edge, height - above - below), host = document.createElement('div')
+  // The sheet is smaller than the picture, but its text is read at the same size.
+  const on = { width: width - 2 * edge, height: height - above - below }, own = sized(spec, on.width, on.height, by * Math.min(1.25, sheetScale({ width, height: height - clear[0] - clear[1] }) / sheetScale(on))), host = document.createElement('div')
   host.style.cssText = `position:fixed;left:-9999px;top:0;width:${own.width}px;visibility:hidden`
   host.innerHTML = render(own, { edit: true })
   document.body.append(host)

@@ -27,7 +27,9 @@ function taken(svg: SVGSVGElement, skip: string): { words: Box[]; marks: Box[]; 
 export function clearSpot(spec: Spec, note: Note, to: { x: number; y: number } | null, keep = false): { x: number; y: number } | null {
   const svg = document.querySelector<SVGSVGElement>('.paper-svg svg')
   if (!svg?.viewBox.baseVal.width || !svg.getBoundingClientRect().width) return null
-  const { width: W, height: H } = spec, fs = spec.style.textSize, said = note.text || 'New note'
+  const { width: W, height: H } = spec, fs = spec.style.textSize
+  // A note that is not written yet will be longer than what it says now.
+  const said = note.text || 'What there is to say about it'.padEnd(48)
   const wide = Math.min(W * note.wide, said.length * fs * 0.56), tall = Math.max(1, Math.ceil((said.length * fs * 0.56) / (W * note.wide))) * fs * 1.3
   const { words, marks, dots } = taken(svg, 'note:' + note.id), aim: [number, number] = to ? [to.x * W, to.y * H] : [W / 2, H / 2]
   const share = (a: Box, b: Box) => Math.max(0, Math.min(a[2], b[2]) - Math.max(a[0], b[0])) * Math.max(0, Math.min(a[3], b[3]) - Math.max(a[1], b[1]))

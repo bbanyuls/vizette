@@ -1,4 +1,4 @@
-import { BezierCurve, CaretRight, EyeSlash, GridFour, Highlighter, NotePencil, PencilSimple, Tag, TextAlignCenter, TextAlignLeft, TextAlignRight, TextB, Trash } from '@phosphor-icons/react'
+import { BezierCurve, CaretRight, EyeSlash, Highlighter, NotePencil, PencilSimple, Tag, TextAlignCenter, TextAlignLeft, TextAlignRight, TextB, Trash } from '@phosphor-icons/react'
 import type { ReactNode } from 'react'
 import { bare, dataOf } from '../chart/data'
 import { colorOf, entities, plotData } from '../chart/render'
@@ -19,7 +19,6 @@ export function Toolbar({ spec, picked, spot, onSpot, style }: { spec: Spec; pic
   const kind = picked.split(':')[0], id = picked.slice(kind.length + 1)
   const tools = kind === 'series' ? <Series spec={spec} name={id} spot={spot} /> : kind === 'note' ? <NoteTools spec={spec} id={id} />
     : kind === 'title' || kind === 'description' || kind === 'source' ? <Text spec={spec} kind={kind} />
-    : kind === 'values' || kind === 'labels' ? <Do name="Gridlines" on={spec[kind].grid} act={() => put([kind, 'grid'], !spec[kind].grid)}><GridFour /></Do>
     : drops[kind] ? <Do name="Delete" act={() => drops[kind](id)}><Trash /></Do> : null
   if (!tools) return null
   return (

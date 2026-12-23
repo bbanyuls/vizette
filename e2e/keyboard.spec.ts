@@ -19,10 +19,13 @@ test('Tab moves to the next cell after typing', async ({ editor, page }) => {
   await editor.expectChart({ table: expect.arrayContaining([['2017', '77', '8', '5', '3']]) })
 })
 
-test('Escape brings back what was there', async ({ editor, page }) => {
+test('Escape keeps a title that was typed, and brings back a number', async ({ editor, page }) => {
   await editor.sheet.locator('[data-part=title]').dblclick()
   await page.keyboard.type('Oops')
   await page.keyboard.press('Escape')
+  await expect(page.getByLabel('Edit title')).toHaveCount(0)
+  await editor.expectChart({ title: 'Oops' })
+  await page.keyboard.press('ControlOrMeta+z')
   await expect(editor.sheet.getByText('Cycling took off')).toBeVisible()
   await editor.tool('Data')
   const cell = page.locator('[data-cell="1-1"]')
@@ -85,7 +88,7 @@ test('search puts the best match first', async ({ editor, page }) => {
   }
 })
 
-test('Tab follows the chart text and Escape cancels only the current field', async ({ editor, page }) => {
+test('Tab follows the chart text and Escape leaves the field with what was typed', async ({ editor, page }) => {
   await editor.newChart('Town,Visits\nNorth,12\nSouth,30')
   await page.getByLabel('Edit title').fill('Visits by town')
   await page.keyboard.press('Tab')
@@ -96,7 +99,7 @@ test('Tab follows the chart text and Escape cancels only the current field', asy
   await page.keyboard.type('Town records')
   await page.keyboard.press('Shift+Tab')
   await expect(page.getByLabel('Edit description')).toBeFocused()
-  await page.keyboard.type('Discard this')
+  await page.keyboard.type('This spring')
   await page.keyboard.press('Escape')
-  await editor.expectChart({ title: 'Visits by town', description: 'This year', source: 'Town records' })
+  await editor.expectChart({ title: 'Visits by town', description: 'This spring', source: 'Town records' })
 })

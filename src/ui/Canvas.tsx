@@ -1,4 +1,4 @@
-import { Minus, Plus, Warning } from '@phosphor-icons/react'
+import { Minus, Plus, Question, Warning } from '@phosphor-icons/react'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useMaps } from './Chart'
 import { runChecks } from '../chart/checks'
@@ -10,7 +10,7 @@ import { onColor } from '../chart/color'
 import { hasPoints, isLine, SIZE, type Note, type Spec } from '../chart/types'
 import { setAt, partName, type Part } from '../chart/settings'
 import { guided } from '../chart/guides'
-import { asOpened, edit, mark, openPart, pick, put, rewind, settle, useChart, useStore, write } from '../store'
+import { asOpened, edit, openPart, pick, put, settle, useChart, useStore, write } from '../store'
 import { Inspector, togglePoint } from './Inspector'
 import { scrub } from './scrub'
 import { Toolbar, type Spot } from './Toolbar'
@@ -83,7 +83,6 @@ export function Canvas({ onData, onSearch }: { onSearch: () => void; onData: () 
   const [guides, setGuides] = useState<{ x?: number; y?: number }>({})
   /** A target on its way to another value. */
   const [pull, setPull] = useState<{ side: 'x' | 'y'; at: number; text: string } | null>(null)
-  const undoText = useRef<ReturnType<typeof mark>>(null)
   const maps = useMaps(), warning = useMemo(() => runChecks(own).find((c) => c.serious), [own, maps])
   /** A title that is about to be written has its room already, so nothing moves with the first letter. */
   const blank = (editing === 'title' || editing === 'description') && !spec[editing] ? editing : ''
@@ -92,7 +91,7 @@ export function Canvas({ onData, onSearch }: { onSearch: () => void; onData: () 
   // The zoom always leaves room for the card, so the chart keeps its size when the card opens.
   const fit = Math.min(1.6, (room.w - CARD - GAP - 48) / spec.width, (room.h - 104) / spec.height)
   /** While an edge is dragged the sheet stays where it is, so the edge follows the pointer. */
-  const [held, setHeld] = useState<{ scale: number; x: number; y: number; card: number } | null>(null)
+  const [held, setHeld] = useState<{ scale: number; x: number; y: number } | null>(null)
   /** Closer than the whole sheet, and how far it is moved from the middle. */
   const [near, setNear] = useState<{ scale: number; x: number; y: number } | null>(null)
   useEffect(() => setNear(null), [spec.id])
@@ -100,7 +99,6 @@ export function Canvas({ onData, onSearch }: { onSearch: () => void; onData: () 
   const side = (room.w - spec.width * scale) / 2, above = (room.h - spec.height * scale) / 2
   const rest = (room.w - spec.width * (near ? fit : scale)) / 2, aside = carded ? Math.max(0, CARD + GAP + 16 - rest) : 0
   const shift = held ? side - held.x : aside
-  const card = held?.card ?? room.w - rest - aside + GAP
   const farthest = (k: number) => ({ x: (spec.width * k + room.w) / 2 - 120, y: (spec.height * k + room.h) / 2 - 80 })
   /** Comes closer to a place on the desk, which stays under the pointer. Some of the sheet is always in view. */
   const zoom = (to: number, at = { x: room.w / 2 - aside, y: room.h / 2 }, by = { x: 0, y: 0 }) => {
@@ -108,11 +106,11 @@ export function Canvas({ onData, onSearch }: { onSearch: () => void; onData: () 
     const far = farthest(k)
     setNear({ scale: k, x: clamp(x, -far.x, far.x), y: clamp(y, -far.y, far.y) })
   }
-  /** The desk is held while the space bar is down, and moves with the pointer. */
+  /** The desk is held while the space bar is down, and moves with the pointer. A button that was clicked keeps the focus, but only the keyboard presses it with the space bar. */
   const [grab, setGrab] = useState(false)
   useEffect(() => {
     const on = (e: KeyboardEvent) => {
-      if (e.key !== ' ' || (e.target as Element).closest?.('input, textarea, select, button, a, [role=dialog], [contenteditable]') || document.querySelector('[role=dialog]')) return
+      if (e.key !== ' ' || (e.target as Element).closest?.('input, textarea, select, [role=dialog], [contenteditable]' + (document.documentElement.dataset.by === 'keys' ? ', button, a' : '')) || document.querySelector('[role=dialog]')) return
       e.preventDefault()
       setGrab(e.type === 'keydown')
     }
@@ -248,7 +246,7 @@ export function Canvas({ onData, onSearch }: { onSearch: () => void; onData: () 
   function resize(e: React.PointerEvent, ax: number, ay: number) {
     e.preventDefault()
     const { width, height } = spec
-    setHeld({ scale, x: side - shift + pan.x, y: above + pan.y, card })
+    setHeld({ scale, x: side - shift + pan.x, y: above + pan.y })
     drag(e, (dx, dy) => edit((s) => ({
       ...s, width: clamp(Math.round(width + dx * ax), ...SIZE.width), height: clamp(Math.round(height + dy * ay), ...SIZE.height),
     }), 'resize'), () => setHeld(null))
@@ -324,7 +322,7 @@ export function Canvas({ onData, onSearch }: { onSearch: () => void; onData: () 
             {runs([written], editing === 'source' ? [] : spec.words)[0].map((r, i) => <span key={i} style={r.word && { color: r.word.mark ? onColor(r.word.color || size.palette[0]) : r.word.color || undefined, background: r.word.mark ? r.word.color || size.palette[0] : undefined, WebkitTextStroke: r.word.bold ? '0.03em' : undefined }}>{r.text}</span>)}
           </div>
           <textarea key={editing} className="inline-edit" autoFocus aria-label={`Edit ${kind}`} placeholder={kind === 'title' ? 'What does the chart show?' : kind === 'description' ? 'Add a description' : kind === 'source' ? 'Add a source' : undefined} value={written}
-            onFocus={(e) => { if (e.relatedTarget?.closest('.word-bar')) return; undoText.current = mark(); e.target.select() }} onChange={(e) => writeText(editing, e.target.value)}
+            onFocus={(e) => { if (e.relatedTarget?.closest('.word-bar')) return; settle(); e.target.select() }} onChange={(e) => writeText(editing, e.target.value)}
             onSelect={(e) => { const el = e.currentTarget; setChosen(el.value.slice(el.selectionStart, el.selectionEnd).trim()) }} onScroll={(e) => { mirror.current!.scrollTop = e.currentTarget.scrollTop }}
             onBlur={(e) => { if (!e.relatedTarget?.closest('.word-bar')) setEditing(null) }}
             onKeyDown={(e) => {
@@ -334,7 +332,6 @@ export function Canvas({ onData, onSearch }: { onSearch: () => void; onData: () 
               }
               if (e.key === 'Escape' || (e.key === 'Enter' && !e.shiftKey)) {
                 e.preventDefault(); e.stopPropagation()
-                if (e.key === 'Escape') rewind(undoText.current!)
                 setEditing(null); paper.current?.focus()
               }
             }}
@@ -359,8 +356,8 @@ export function Canvas({ onData, onSearch }: { onSearch: () => void; onData: () 
       <svg className="unseen" aria-hidden><filter id="see-blind"><feColorMatrix values="0.367 0.861 -0.228 0 0  0.280 0.673 0.047 0 0  -0.012 0.043 0.969 0 0  0 0 0 1 0" /></filter></svg>
       {sight !== 'normal' && <button className="btn sight" style={{ left: side - shift + (spec.width * scale) / 2 }} onClick={() => useStore.setState({ sight: 'normal' })}>{sight === 'blind' ? 'Seen as color blind' : 'Seen as grey print'}, back to normal</button>}
       {trial && trial === asOpened(own) && <span className="btn sight" style={{ left: side - shift + (spec.width * scale) / 2 }}>As you opened it</span>}
-      {warning && !trial && sight === 'normal' && <button className="btn sight" style={{ left: side - shift + (spec.width * scale) / 2 }} onClick={() => openPart('checks')}><Warning />{warning.text}</button>}
-      {room.w > 0 && <Inspector onSearch={onSearch} left={card} onData={onData} />}
+      {warning && !trial && sight === 'normal' && <button className="btn sight" style={{ left: side - shift + (spec.width * scale) / 2 }} onClick={() => openPart('checks')}>{warning.text.endsWith('?') ? <Question /> : <Warning />}{warning.text}</button>}
+      {room.w > 0 && <Inspector onSearch={onSearch} onData={onData} />}
       <div className="zoom" role="group" aria-label="Zoom">
         <button className="icon" aria-label="Zoom out" onClick={() => zoom(scale / 1.25)}><Minus /></button>
         <button aria-label={`${Math.round(scale * 100)}%, show the whole chart`} title="Show the whole chart" onClick={() => setNear(null)}>{Math.round(scale * 100)}%</button>

@@ -50,6 +50,6 @@ export function draft(table: string[][], type: ChartType = mapOfWords(table) ?? 
   // Beyond ten billion the zeros hide the number.
   if (all.series.some((x) => x.values.some((v) => v !== null && Math.abs(v) >= 1e10))) spec.format.compact = true
   // Show numbers the way the pasted data writes them.
-  if (mark === 'auto' && decimalMark(table.slice(1).flatMap((r) => r.slice(1))) === ',') spec.format.locale = table.slice(1).some((r) => r.slice(1).some((c) => /\d[ \u00a0\u202f]\d{3}\b/.test(c))) ? 'fr-FR' : 'es-ES'
+  if ((mark === 'auto' ? decimalMark(table.slice(1).flatMap((r) => r.slice(1))) : mark) === ',') spec.format.locale = table.slice(1).some((r) => r.slice(1).some((c) => /\d[ \u00a0\u202f]\d{3}\b/.test(c))) ? 'fr-FR' : 'es-ES'
   return spec
 }

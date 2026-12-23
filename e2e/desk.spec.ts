@@ -65,3 +65,32 @@ test('a target is dragged to a round value, and one undo brings it back', async 
   await page.keyboard.press('ControlOrMeta+z')
   await editor.expectChart({ lines: [{ value: '20' }] })
 })
+
+test('the space bar moves the desk also after a button was clicked', async ({ editor, page }) => {
+  await page.getByRole('button', { name: 'Zoom in' }).click()
+  const before = (await editor.sheet.boundingBox())!, at = { x: before.x + before.width / 2, y: before.y + 60 }
+  await page.keyboard.down('Space')
+  await page.mouse.move(at.x, at.y)
+  await page.mouse.down()
+  await page.mouse.move(at.x + 80, at.y + 30, { steps: 4 })
+  await page.mouse.up()
+  await page.keyboard.up('Space')
+  const after = (await editor.sheet.boundingBox())!
+  expect(after.width).toBeCloseTo(before.width, 0)
+  expect(after.x - before.x).toBeCloseTo(80, 0)
+})
+
+test('the settings card stays where it is while the sheet changes size', async ({ editor, page }) => {
+  await editor.tool('Size')
+  const place = async () => { const b = (await editor.panel.boundingBox())!; return [b.x, b.y] }
+  await editor.panel.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)))
+  const was = await place()
+  for (const width of ['500', '1400']) {
+    await page.getByLabel('Sheet width in pixels').fill(width)
+    await page.keyboard.press('Enter')
+    await editor.expectChart({ width: +width })
+    expect(await place()).toEqual(was)
+  }
+  await editor.tool('Data')
+  expect(await place()).toEqual(was)
+})

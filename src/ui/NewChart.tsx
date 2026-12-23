@@ -1,7 +1,7 @@
 import { Dialog } from '@base-ui/react/dialog'
 import { ClipboardText, Trash } from '@phosphor-icons/react'
 import { useDeferredValue, useMemo, useRef, useState } from 'react'
-import { decimalMark, MAX_ROWS, readPaste, readTable, skipped, suggestTypes, toNumber, unclear } from '../chart/data'
+import { credited, decimalMark, markOf, MAX_ROWS, readPaste, readTable, skipped, suggestTypes, toNumber, unclear } from '../chart/data'
 import { aboutOf, facing, tally, type Facing } from '../chart/long'
 import { areCities, isRoutes, mapOfWords, siteOf, siteState } from '../chart/maps'
 import { baseFrom, labelOf, matchPlaces, positions } from '../chart/places'
@@ -21,7 +21,8 @@ const EXAMPLE = 'Month\tMadrid\tBarcelona\tValencia\nJan\t10\t14\t16\nFeb\t12\t1
 
 export function NewChart({ data, onData, shelf, onMade, onExamples }: { onExamples: () => void; data: Incoming | null; onData: (v: Incoming | null) => void; shelf: string; onMade: () => void }) {
   const text = data?.text ?? null, mark = data?.mark ?? 'auto'
-  const onText = (v: string) => onData({ text: v, mark, sheets: [] })
+  // What was chosen for the decimals stays while the text is changed.
+  const onText = (v: string) => { const now = typed(v); onData(mark === markOf(text ?? '') ? now : { ...now, mark }) }
   const file = useRef<HTMLInputElement>(null), maps = useMaps()
   /** A chart was just made, so its title is next and the window must not take the focus back. */
   const made = useRef(false)
@@ -29,7 +30,7 @@ export function NewChart({ data, onData, shelf, onMade, onExamples }: { onExampl
   const settled = useDeferredValue(text ?? '')
   /** Which numbers to draw, when the table holds several. */
   const [about, setAbout] = useState<string>()
-  const { raw, table, total, named, ready, turned, by, latest, left, choice: several, topic, source, full, title, notes } = useMemo(() => {
+  const { raw, table, total, named, ready, turned, by, latest, left, choice: several, topic, source, foot, full, title, notes } = useMemo(() => {
     const read = readPaste(settled), ready = canChart(read.table, mark)
     const seen: Facing = ready ? facing(read.full, about) : { table: read.table, turned: false }
     return { ...read, notes: read.left, left: undefined, by: undefined, ...seen, topic: aboutOf(seen, read), raw: read.table, ready, table: seen.table.slice(0, MAX_ROWS + 1), total: seen.turned ? seen.table.length - 1 : read.total }
@@ -48,7 +49,7 @@ export function NewChart({ data, onData, shelf, onMade, onExamples }: { onExampl
     // Positions have no other use than a map. A long list of places reads best as one too.
     const best: ChartType[] = isRoutes(table) ? ['route-map', ...(series.length ? [first] : [])] : !series.length ? mapOfWords(table) === 'locator-map' ? ['locator-map', 'region-map'] : ['region-map', 'symbol-map', 'locator-map'] : positions(series) ? series.length > 2 ? ['symbol-map', 'locator-map'] : ['locator-map', 'symbol-map'] : first === 'histogram' && found > cats.length * 0.9 ? [...maps, first, ...others] : [first, ...maps, ...others]
     return [...best.slice(0, 5), ...(series.length ? ['table' as const] : [])].map((type) => {
-      const spec = { ...draft(facingFor(type), type, mark, total), source, title, description: type === 'table' ? '' : topic }
+      const spec = { ...draft(facingFor(type), type, mark, total), source: credited(source, foot), title, description: type === 'table' ? '' : topic }
       const bounds = [...spec.fills.flatMap(f => [f.from, f.to]), ...spec.overlays.flatMap(o => [o.column, o.to])].filter(Boolean)
       const optional = Object.keys(spec.series).filter(n => spec.series[n].hidden && !bounds.includes(n))
       if (restored?.table === table && restored.type === type) {
@@ -86,7 +87,7 @@ export function NewChart({ data, onData, shelf, onMade, onExamples }: { onExampl
               {several && <label className="several"><span>{several.label}</span><Pick label={`${several.label} to draw`} value={several.value} options={several.options.map((o) => ({ value: o, label: o }))} onChange={setAbout} /></label>}
               {vague && <label className="several"><span>{vague} is</span><Pick label={`How to read ${vague}`} value={read} options={(['.', ','] as const).map((m) => ({ value: m, label: `${toNumber(vague, m)!.toLocaleString('en-US')}${m === (vague.includes(',') ? ',' : '.') ? ', a decimal' : ', in thousands'}` }))} onChange={(m) => onData({ text: text ?? '', sheets: data?.sheets ?? [], mark: m as '.' | ',' })} /></label>}
               <p className="hint" role="status">{!settled.trim() ? 'Or drop a CSV or Excel file here' : !ready ? odd ? `“${odd.cell}”${odd.name ? ` under ${odd.name}` : ''} is not a number we can read` : 'Needs a column of labels and a column of numbers, or places and words for a map'
-                : total > MAX_ROWS ? `Using the first ${MAX_ROWS.toLocaleString('en-US')} of ${total.toLocaleString('en-US')} rows` : `${total} ${total === 1 ? 'row' : 'rows'}, ${table[0].length - 1} ${table[0].length === 2 ? 'column' : 'columns'}${latest ? `. Only ${latest} is drawn` : by ? `. Each ${by} got a column of its own` : tally(raw) ? '. Answers are counted' : turned ? '. The dates across the top now run down' : ''}${source ? '. The last line became the source' : ''}${left ? `. ${left} is the sum of the others and is not drawn` : ''}${notes.length ? `. Left out: “${notes[0].slice(0, 60)}${notes[0].length > 60 ? '…' : ''}”${notes.length > 1 ? ` and ${notes.length - 1} more` : ''}` : ''}${named ? '. No names in the first row, so some were added' : ''}`}</p>
+                : total > MAX_ROWS ? `Using the first ${MAX_ROWS.toLocaleString('en-US')} of ${total.toLocaleString('en-US')} rows` : `${total} ${total === 1 ? 'row' : 'rows'}, ${table[0].length - 1} ${table[0].length === 2 ? 'column' : 'columns'}${latest ? `. Only ${latest} is drawn` : by ? `. Each ${by} got a column of its own` : tally(raw) ? '. Answers are counted' : turned ? '. The dates across the top now run down' : ''}${foot.length ? `. The ${foot.length > 1 ? 'footnotes stand' : 'footnote stands'} beside the source` : source ? '. The last line became the source' : ''}${left ? `. ${left} is the sum of the others and is not drawn` : ''}${notes.length ? `. Left out: “${notes[0].slice(0, 60)}${notes[0].length > 60 ? '…' : ''}”${notes.length > 1 ? ` and ${notes.length - 1} more` : ''}` : ''}${named ? '. No names in the first row, so some were added' : ''}`}</p>
               {selected && (selected.bounds.length > 0 || selected.optional.length > 0 || selected.spec.panels) && <div className="import-fields">
                 <p><strong>{selected.spec.panels ? 'Separate panels' : 'Drawn'}</strong> · {drawn(selected.spec).series.map(x => x.name).join(', ')}</p>
                 {selected.bounds.length > 0 && <p><strong>Range</strong> · {selected.bounds.join(' to ')}</p>}
