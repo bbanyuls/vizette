@@ -455,3 +455,19 @@ test('pasted chart titles preserve place names and omit unused text columns', as
   await table.blur()
   await expect(page.locator('.made .sheet')).toContainText('Rome and Paris by year')
 })
+
+test('a pasted table stays in its tab until opened in the editor', async ({ page, context }) => {
+  const title = 'Tree census'
+  await page.getByLabel('Your table').fill(title + '\nPark\tOaks\nJasper Grove\t9327\nLakeview\t235')
+  await page.getByLabel('Your table').blur()
+  await expect(page.locator('.made .sheet')).toContainText('Jasper Grove')
+  const other = await context.newPage()
+  await other.goto('/')
+  await other.locator('#paste').scrollIntoViewIfNeeded()
+  await expect(other.getByLabel('Your table')).toHaveValue(/Are the buses on time/)
+  await page.getByRole('button', { name: 'Open this chart in the editor' }).click()
+  await expect(page.locator('.paper')).toContainText(title)
+  await page.goto('/')
+  await other.goto('/app/')
+  await expect(other.locator('.paper')).toContainText('Jasper Grove')
+})

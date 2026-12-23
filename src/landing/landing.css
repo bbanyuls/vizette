@@ -61,7 +61,7 @@ h2 { font-size: clamp(34px, 4.1vw, 72px); line-height: 1.02; }
 .sheet:focus-visible { outline-offset: 4px; }
 .said { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 /* First screen. Until the first chart is drawn, a sheet stands in its place. */
-#hero:empty { background: linear-gradient(160deg, #fd9a76, #ffc3c6 48%, #d8452a 52%, #f0703a); }
+#hero:empty { background: linear-gradient(145deg, oklch(78% .15 12), oklch(89% .09 67) 36%, oklch(72% .18 46) 62%, oklch(66% .22 6)); }
 #hero:empty::before { content: ''; width: min(84%, 900px); height: 72%; margin-inline: auto; background: #fff; box-shadow: 0 24px 48px -24px rgb(0 0 0 / .28); }
 .touch { display: none; }
 @media (hover: none) { .mouse { display: none; } .touch { display: inline; } }

@@ -15,7 +15,7 @@ import { versionsFor } from './ui/kept'
 import type { Template } from './ui/templates'
 import type { Spec } from './chart/types'
 import type { OnPicture } from './picture/lines'
-import { paint, settled } from './picture/paint'
+import { gradientAngle, gradientStops, paint, settled } from './picture/paint'
 import { css, shades } from './picture/shades'
 
 const FILES: Record<string, string> = {
@@ -108,9 +108,11 @@ export const toPng = (s: Spec, scale = 2, bare = false, [above, below]: [number,
 export const toPicture = ({ spec: s, x, y, lines, width, height }: OnPicture, color: string, scale: number) => onCanvas(s, false, (c, g, sheet, high) => {
   c.width = width * scale
   c.height = height * scale
-  const colors = shades(color), way = g.createLinearGradient(0, 0, c.width * 0.35, c.height)
-  // This shows where a browser cannot paint the lines.
-  for (const [at, i] of [[0, 2], [0.48, 3], [0.52, 1], [1, 0]]) way.addColorStop(at, css(colors[i]))
+  // Match the CSS fallback in the preview, including its angle on tall pictures.
+  const colors = shades(color), angle = gradientAngle * Math.PI / 180, dx = Math.sin(angle), dy = -Math.cos(angle)
+  const x0 = c.width / 2, y0 = c.height / 2, span = x0 * Math.abs(dx) + y0 * Math.abs(dy)
+  const way = g.createLinearGradient(x0 - dx * span, y0 - dy * span, x0 + dx * span, y0 + dy * span)
+  for (const [at, i] of gradientStops) way.addColorStop(at, css(colors[i]))
   g.fillStyle = way
   g.fillRect(0, 0, c.width, c.height)
   paint(c, settled(lines, colors), scale)
