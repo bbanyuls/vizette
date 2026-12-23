@@ -42,18 +42,20 @@ const room = Math.min(innerWidth < 1080 ? 500 : 760, Math.max(320, innerHeight -
 
 // The changes are still there when a visitor comes back from the editor.
 const KEY = 'datahandle.tried'
-const keep = (specs: Spec[], first: Spec[]) => { try { if (specs.some((s, i) => s !== first[i])) sessionStorage.setItem(KEY, JSON.stringify(specs.map((s, i) => (s === first[i] ? null : s)))); else sessionStorage.removeItem(KEY) } catch { /* they last as long as the page */ } }
-const kept = (first: Spec[]): Spec[] => { try { const all = JSON.parse(sessionStorage.getItem(KEY) ?? '[]') as (Spec | null)[]; return first.map((s, i) => (all[i] ? { ...s, ...all[i] } : s)) } catch { return first } }
+const keep = (specs: Spec[], first: Spec[], on: number) => { try { if (specs.some((s, i) => s !== first[i])) sessionStorage.setItem(KEY, JSON.stringify({ on, all: specs.map((s, i) => (s === first[i] ? null : s)) })); else sessionStorage.removeItem(KEY) } catch { /* they last as long as the page */ } }
+const kept = (first: Spec[]) => { try { const { on, all } = JSON.parse(sessionStorage.getItem(KEY)!) as { on: number; all: (Spec | null)[] }; return { on, specs: first.map((s, i) => (all[i] ? { ...s, ...all[i] } : s)) } } catch { return { on: FIRST, specs: first } } }
 
 /** The editor in small: a desk of charts, where every part can be clicked. */
 export function Hero() {
-  const [first] = useState(charts), [specs, setSpecs] = useState(() => kept(first)), [on, setOn] = useState(FIRST), [picked, setPicked] = useState(START), row = useRef<HTMLUListElement>(null)
+  const [first] = useState(charts), [was] = useState(() => kept(first)), [specs, setSpecs] = useState(was.specs), [on, setOn] = useState(was.on), [picked, setPicked] = useState(on === FIRST ? START : ''), row = useRef<HTMLUListElement>(null)
   const spec = specs[on], text = TEXTS.find((t) => t === picked), edit = (change: (s: Spec) => Spec) => setSpecs((all) => all.map((s, i) => (i === on ? change(s) : s))), put = (path: string[], value: unknown) => edit((s) => setAt(s, path, value))
   const go = (to: number, behavior: ScrollBehavior = matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth') => { const r = row.current!, el = r.children[to] as HTMLElement; r.scrollTo({ left: el.offsetLeft - (r.clientWidth - el.offsetWidth) / 2, behavior }) }
+  /** Where the last click sent the row. Quick clicks count from there, not from the chart it is passing. */
+  const sent = useRef({ to: on, at: -1e9 }), step = (by: number) => { const now = performance.now(), to = (now - sent.current.at < 700 ? sent.current.to : on) + by; if (specs[to]) { sent.current = { to, at: now }; go(to) } }
   // Another width moves every chart, so the one in the middle is put back there.
-  const middle = useRef(FIRST); middle.current = on
+  const middle = useRef(on); middle.current = on
   useLayoutEffect(() => { const seen = new ResizeObserver(() => go(middle.current, 'instant')); seen.observe(row.current!); return () => seen.disconnect() }, [])
-  useEffect(() => { if (spec !== first[on]) changed.set(spec); keep(specs, first) }, [spec])
+  useEffect(() => { if (spec !== first[on]) changed.set(spec); keep(specs, first, on) }, [spec])
   const settle = () => { const r = row.current!, mid = r.scrollLeft + r.clientWidth / 2, near = [...r.children].findIndex((c) => { const el = c as HTMLElement; return mid < el.offsetLeft + el.offsetWidth + 20 }); if (near >= 0 && near !== on) { setOn(near); setPicked('') } }
 
   // The picture behind the sheet is painted from the line that was picked last, in the color of the one that stands out.
@@ -61,7 +63,7 @@ export function Hero() {
   if (colored(now)) last.current = now
   const plain = spec.type === 'heatmap' || spec.type === 'table', lead = plain ? undefined : [last.current, spec.highlight[0], all.series[0]?.name].find((n) => n && colored(n)), color = lead ? colorOf({ ...spec, highlight: [] }, all, lead) : spec.style.palette[0]
   const shape = all.series.some((x) => x.name === now) ? now : lead, { lines, onDrawn, ready } = useLines(spec, shape), colors = useMemo(() => shades(color), [color])
-  useEffect(() => front.set({ lines, color }), [lines, color])
+  useEffect(() => front.set({ spec, name: shape, color }), [spec, shape, color])
 
   return (
     <>
@@ -75,8 +77,8 @@ export function Hero() {
         ))}
       </ul>
       <div className="turn" role="group" aria-label={`Chart ${on + 1} of ${specs.length}`}>
-        <button aria-label="Chart before" aria-disabled={!on} onClick={() => on && go(on - 1)}><CaretLeft /></button>
-        <button aria-label="Chart after" aria-disabled={on === specs.length - 1} onClick={() => on < specs.length - 1 && go(on + 1)}><CaretRight /></button>
+        <button aria-label="Chart before" aria-disabled={!on} onClick={() => step(-1)}><CaretLeft /></button>
+        <button aria-label="Chart after" aria-disabled={on === specs.length - 1} onClick={() => step(1)}><CaretRight /></button>
       </div>
       <div className="dock">
         <b className="kind" aria-hidden="true">{KINDS.find(([id]) => id === spec.type)?.[1]}</b>

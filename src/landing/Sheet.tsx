@@ -82,8 +82,11 @@ export function Sheet({ spec, height, picked = '', can = () => true, onPick, bar
     const data = all('[data-part^="series:"] :is([data-tip], text)'), step = dots && marks.length > 1 ? marks[1].x - marks[0].x : 0, under = [...data, ...marks].filter((m) => m.x + m.w >= left - 1 && m.x < left + w + step)
     // What is seen of a line is its way between the points, and the circles on it.
     const ways = [...box.current!.querySelectorAll<SVGPathElement>('[data-part^="series:"] path[fill=none]')].flatMap((line) => { const long = line.getTotalLength(), m = line.getScreenCTM()!; return Array.from({ length: Math.ceil(long / 12) + 1 }, (_, i) => { const q = line.getPointAtLength(i * 12).matrixTransform(m); return { x: q.x - p.x - 3, y: q.y - p.y - 3, w: 6, h: 6 } }) })
-    const full = [...data, ...ways, ...all('[data-part^="series:"] circle:not([fill=transparent])'), ...marks, ...all(['title', 'description', 'labels'].map((x) => `[data-part=${x}] text`).join())], free = (y: number) => y >= 0 && y + h <= tall && !full.some((m) => m.x < left + w && m.x + m.w > left && m.y < y + h && m.y + m.h > y)
+    const full = [...data, ...ways, ...all('[data-part^="series:"] circle:not([fill=transparent])'), ...marks, ...all(['title', 'description', 'labels', 'legend', 'source'].map((x) => `[data-part=${x}] text`).join())], open = (x: number, y: number) => x + w <= width && y >= 0 && y + h <= tall && !full.some((m) => m.x < x + w && m.x + m.w > x && m.y < y + h && m.y + m.h > y), free = (y: number) => open(left, y)
     const above = Math.min(...under.map((m) => m.y)) - h - 12, below = Math.max(...under.map((m) => m.y + m.h)) + 12, close = Math.min(...marks.map((m) => m.y)) - h - 8
+    // A key has room beside it, on its own line.
+    const beside = { x: marks[0].x + marks[0].w + 10, y: marks[0].y + (marks[0].h - h) / 2 }
+    if (picked === 'legend' && open(beside.x, beside.y)) { el.style.left = `${beside.x}px`; el.style.top = `${beside.y}px`; return }
     el.style.left = `${left}px`; el.style.top = `${side ? [marks[0].y, marks[0].y + marks[0].h - h].find(free) ?? -50 : axis ? [marks[0].y + marks[0].h + 10, close].find(free) ?? -50 : WORDS.has(picked) ? Math.max(-50, close) : (dots ? [above, below, close] : [close, above, below]).find(free) ?? -50}px`
   }, [marks, width, bar, line, tall])
   /** Clicked words can be typed at once. */

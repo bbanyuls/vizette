@@ -17,7 +17,7 @@ const base = newSpec(), make = (over: Partial<Spec>) => newSpec({ source: SAMPLE
 const CHARTS: { spec: Spec; after: string }[] = [
   { after: 'The rise was six points, from 43% to 49%.', spec: make({ type: 'column', title: 'Trust in the council keeps growing', description: 'People who trust the council', values: { ...base.values, min: '40' }, format: { ...base.format, suffix: '%' }, table: parseText('Year,Trust\n2022,43\n2023,44\n2024,46\n2025,49') }) },
   { after: 'The festival took 510 in 2025, not 1,020.', spec: make({ type: 'column-stacked', title: 'The festival earns more every year', description: 'Income, thousands of euros', table: parseText('Year,Tickets,Food,Total\n2022,310,120,430\n2023,335,131,466\n2024,352,140,492\n2025,361,149,510') }) },
-  { after: 'That is 22 of every 100 people there, not half of all.', spec: make({ type: 'donut', title: 'Unemployment is highest in the South', description: 'Unemployment rate', format: { ...base.format, suffix: '%' }, table: parseText('Region,Unemployment rate\nSouth,22\nIslands,9\nCentre,7\nNorth,6') }) },
+  { after: 'That is 22% of the workforce there, not half of everyone out of work.', spec: make({ type: 'donut', title: 'Unemployment is highest in the South', description: 'Unemployment rate', format: { ...base.format, suffix: '%' }, table: parseText('Region,Unemployment rate\nSouth,22\nIslands,9\nCentre,7\nNorth,6') }) },
 ]
 
 /** Charts that mislead on purpose, on one picture. A single line of light goes through all of them, and follows each fix. */

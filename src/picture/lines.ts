@@ -50,4 +50,4 @@ function through(points: Spot[]): number[] | null {
 /** The way of the line in front, when the chart has one from left to right. Its sheet is in the middle, or on its way there. */
 export const edgeOf = (spec: Spec, sheet: Element, on: Box, front?: string) => through(spots(spec, sheet, on, (on.width - sheet.getBoundingClientRect().width) / 2, front))
 /** One line that goes through several charts on the same picture. */
-export const edgeThrough = (all: { spec: Spec; sheet: Element }[], on: DOMRect) => through(all.flatMap(({ spec, sheet }) => spots(spec, sheet, on, sheet.getBoundingClientRect().x - on.x)))
+export const edgeThrough = (all: { spec: Spec; sheet: Element; front?: string }[], on: DOMRect) => through(all.flatMap(({ spec, sheet, front }) => spots(spec, sheet, on, sheet.getBoundingClientRect().x - on.x, front)))

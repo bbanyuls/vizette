@@ -13,7 +13,7 @@ const SHOWN: [title: string, wide: number, high: number][] = [
 
 /** The whole band puts on the look that is chosen. */
 export function Looks({ band }: { band: HTMLElement }) {
-  const [on, setOn] = useState('condensed'), theme = THEMES.find((t) => t.id === on)!.style, ground = contrast(theme.background, '#ffffff') < 2 ? css(pale(theme.palette[0])) : theme.grid
+  const [on, setOn] = useState(matchMedia('(prefers-color-scheme: dark)').matches ? 'graphite' : 'condensed'), theme = THEMES.find((t) => t.id === on)!.style, ground = contrast(theme.background, '#ffffff') < 2 ? css(pale(theme.palette[0])) : theme.grid
   const charts = useMemo(() => { const all = examples(); return SHOWN.flatMap(([title, wide, high]) => { const x = all.find((e) => e.spec.title === title); return x ? [{ spec: { ...x.spec, title: title.split(', and')[0], notes: [], width: 720, height: 460 }, wide, high }] : [] }) }, [])
   useEffect(() => { for (const [k, v] of Object.entries({ '--ground': ground, '--ink': theme.text, '--soft': `color-mix(in srgb, ${theme.text} 76%, ${ground})`, '--face': `'${theme.font}'` })) band.style.setProperty(k, v) }, [theme, band])
   return (

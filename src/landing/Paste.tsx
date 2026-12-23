@@ -14,8 +14,8 @@ import { shades } from '../picture/shades'
 import { Sheet } from './Sheet'
 
 const TABLES = [
-  ['Budget', 'Table 3.2: What households spend\n€ million\nItem\t2023\t2024\nHousing\t1.204,5\t1.318,2*\nFood\t892,0\t941,7\nTransport\t610,4\t588,9\nLeisure\t301,8\t344,1\nTotal\t3.008,7\t3.192,9\n* Provisional\nSource: Sample data, not real figures'],
   ['Survey', 'Table 7. Are the buses on time?\n\tAlways\tOften\tRarely\tNever\tBase\nAll\t12%\t41%\t33%\t14%\t2,014\n18–34\t9%\t36%\t38%\t17%\t512\n35–54\t11%\t42%\t33%\t14%\t701\n55+\t16%\t45%\t28%\t11%\t801\nSource: Sample data, not real figures'],
+  ['Budget', 'Table 3.2: What households spend\n€ million\nItem\t2023\t2024\nHousing\t1.204,5\t1.318,2*\nFood\t892,0\t941,7\nTransport\t610,4\t588,9\nLeisure\t301,8\t344,1\nTotal\t3.008,7\t3.192,9\n* Provisional\nSource: Sample data, not real figures'],
   ['Flights', 'Where people fly from Madrid\nFrom\tTo\tPassengers\nMadrid\tNew York\t1,204,000\nMadrid\tBogotá\t980,000\nMadrid\tSão Paulo\t760,000\nMadrid\tDubai\t410,000\nMadrid\tTokyo\t240,000\nSource: Sample data, not real figures'],
 ] as const
 
@@ -30,7 +30,8 @@ function read(text: string, rows: string[][]): { spec: Spec; tags: Tag[] } | nul
   const seen = facing(p.full), cells = p.table.slice(1).flatMap((r) => r.slice(1)), swapped = decimalMark(cells) === ',' ? cells.find((c) => /\d,\d/.test(c)) : undefined
   const base = sampleSize(seen.table), sum = totalColumn(readTable(seen.table)), drawn = draft(seen.table)
   // A table without a name gets what stands out in it.
-  const spec: Spec = { ...drawn, title: p.title || (findings(drawn)[0]?.text ?? seen.table[0].slice(1).join(', ')), description: aboutOf(seen, p), source: p.source, series: sum ? { ...drawn.series, [sum]: { hidden: true } } : drawn.series }
+  const said = p.title || findings(drawn)[0]?.text, [by, ...what] = seen.table[0]
+  const spec: Spec = { ...drawn, title: said || what.join(', ') + (by && ` by ${by.toLowerCase()}`), description: said ? aboutOf(seen, p) : '', source: p.source, series: sum ? { ...drawn.series, [sum]: { hidden: true } } : drawn.series }
   const head = rows.findIndex((r) => p.table[0].filter(Boolean).every((c) => r.includes(c)))
   // A table with its years across is turned to be drawn, and then a sum is one of its lines.
   const at = (what?: string | null | false) => (what ? rows.findIndex((r) => r.join(' ').toLowerCase().includes(what.toLowerCase())) : -1), column = (name: string | null): Partial<Tag> => { const j = name ? (rows[head]?.indexOf(name) ?? -1) : -1; return j < 0 ? { row: name ? rows.findIndex((r) => r[0].trim() === name) : -1 } : { row: head, column: j } }
@@ -54,7 +55,7 @@ export function Paste() {
   const take = (i: number) => { const empty = i === TABLES.length && !own; setShown(i); setTyping(empty); if (empty) field.current!.focus() }
   // The stops of the field stand as far apart as its longest cell needs.
   const stop = Math.max(6, ...rows.slice(0, 200).filter((r) => r.slice(1).some((c) => c.trim())).flatMap((r) => r.map((c) => Math.min(24, c.length)))) + 2
-  const wide = Math.max(1, ...rows.map((r) => r.length)), out = made?.tags.find((t) => t.column !== undefined)
+  const wide = Math.max(1, ...rows.map((r) => r.length)), cells = rows.filter((r) => r.slice(1).some((c) => c.trim())), counted = Array.from({ length: wide }, (_, j) => j > 0 && cells.filter((r) => /\d/.test(r[j] ?? '') && !/\p{L}{4}/u.test(r[j])).length * 2 > cells.length), out = made?.tags.find((t) => t.column !== undefined)
   // The picture keeps the last chart while there is none.
   const last = useRef(made?.spec); if (made) last.current = made.spec
   const chart = last.current, lines = useMemo(() => chart && linesOf(chart), [chart]), colors = useMemo(() => shades(chart ? colorIn(chart) : '#0b84a5'), [chart])
@@ -71,7 +72,7 @@ export function Paste() {
         {!typing && text && <div className="seen" tabIndex={0} role="region" aria-label="What was read, scrolls" onClick={() => field.current!.focus()}><table aria-label="What was read"><tbody>
           {rows.slice(0, SEEN).map((r, i) => { const tag = made?.tags.find((t) => t.row === i), lone = r.slice(1).every((c) => !c.trim()); return (
             <tr key={i} data-kind={tag && tag.column === undefined ? tag.kind : undefined}>
-              {lone ? <td colSpan={wide}>{r[0]}</td> : r.map((c, j) => <td key={j} data-kind={out && j === out.column && !made!.tags.some((t) => t.row === i && t.column === undefined) ? out.kind : undefined}>{c}</td>)}
+              {lone ? <td colSpan={wide}>{r[0]}</td> : r.map((c, j) => <td key={j} className={counted[j] ? 'number' : undefined} data-kind={out && j === out.column && !made!.tags.some((t) => t.row === i && t.column === undefined) ? out.kind : undefined}>{c}</td>)}
               <td className="tag" data-kind={tag?.kind}>{tag?.label.split(/(?=left out)/).map((x, k, all) => <span key={k} className={k < all.length - 1 ? 'long' : undefined}>{x}</span>)}</td>
             </tr>) })}
           {rows.length > SEEN && <tr className="rest"><td colSpan={wide + 1}>{`And ${rows.length - SEEN} more rows`}</td></tr>}

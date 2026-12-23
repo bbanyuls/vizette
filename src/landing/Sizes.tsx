@@ -18,7 +18,7 @@ const [ABOVE, BELOW] = SHOWN[3].clear!.map((n) => n / SHOWN[3].height)
 export function Sizes() {
   // The chart that was changed at the top of the page comes along.
   const [first] = useState(() => samples().find((s) => s.type === 'column-stacked')!), spec = useDeferredValue(useSyncExternalStore(changed.hear, changed.get)) ?? first
-  const stage = useRef<HTMLDivElement>(null), [place, setPlace] = useState(innerWidth < 760 ? 1 : 0), [size, setSize] = useState<Size>({ w: 0, h: 0, clear: 0 }), now = useRef(size), moving = useRef(0), pulled = useRef<{ x: number; y: number; from: Size } | null>(null)
+  const stage = useRef<HTMLDivElement>(null), [place, setPlace] = useState(innerWidth < 1080 ? 1 : 0), [size, setSize] = useState<Size>({ w: 0, h: 0, clear: 0 }), now = useRef(size), moving = useRef(0), pulled = useRef<{ x: number; y: number; from: Size } | null>(null)
   const lines = useMemo(() => linesOf(spec), [spec]), colors = useMemo(() => shades(colorIn(spec)), [spec])
   const put = (s: Size) => { now.current = s; setSize(s) }
   const most = () => { const { paddingInlineStart: x, paddingBlockStart: y, paddingBlockEnd: z } = getComputedStyle(stage.current!); return { w: Math.min(1040, stage.current!.clientWidth - 2 * parseFloat(x)), h: stage.current!.clientHeight - parseFloat(y) - parseFloat(z) } }

@@ -17,11 +17,10 @@
       <section class="hero">
         <header class="top wrap">
           <a class="logo" href="/"><svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="8" /><path d="M16 2v28M2 16h28" /></svg>DataHandle</a>
-          <a class="press main editor" href="/app/">Open the editor</a>
         </header>
         <div class="intro wrap">
           <h1><span class="mouse">Click</span><span class="touch">Tap</span> any part of the chart to change it</h1>
-          <p class="lead">A chart editor for people who make a lot of charts. <span class="more">Paste a table, finish it by hand, export a picture or an interactive page.</span></p>
+          <div class="lead"><p>A chart editor for people who make a lot of charts. <span class="more">Paste a table, finish it by hand, export a picture or an interactive page.</span></p> <a class="press main editor" href="/app/">Open the editor</a></div>
           <p class="phone"><button class="press main" data-share>Send the link to your computer</button> <span>The editor needs a larger screen, but the charts here work</span></p>
           <p class="said" data-shared role="status"></p>
         </div>
@@ -60,17 +59,19 @@
       </section>
 
       <section class="yours wrap">
-        <div class="end tile">
-          <div id="end"></div>
-          <h2>Your data stays with you</h2>
-          <p class="editor"><a class="press main" href="/app/">Open the editor</a></p>
-          <p class="phone"><button class="press main" data-share>Send the link to your computer</button></p>
+        <div class="last">
+          <div id="end" class="tile"></div>
+          <div class="kept">
+            <h2>Your data stays with you</h2>
+            <ul>
+              <li><b>Kept on your computer.</b> Charts are saved in this browser. There is no account, and nothing you paste is uploaded.</li>
+              <li><b>Easy to take along.</b> A backup puts every chart, theme and earlier version in one file.</li>
+              <li><b>Online only when you ask.</b> The editor fetches one thing: a table you linked yourself, when you press refresh.</li>
+            </ul>
+            <p class="editor"><a class="press main" href="/app/">Open the editor</a></p>
+            <p class="phone"><button class="press main" data-share>Send the link to your computer</button></p>
+          </div>
         </div>
-        <ul>
-          <li><h3>Kept on your computer</h3><p>Charts are saved in this browser. There is no account, and nothing you paste is uploaded.</p></li>
-          <li><h3>Easy to take along</h3><p>A backup puts every chart, theme and earlier version in one file, for another browser or computer.</p></li>
-          <li><h3>Online only when you ask</h3><p>The editor fetches one thing: a table you linked yourself, when you press refresh.</p></li>
-        </ul>
         <footer><a class="logo" href="/"><svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="8" /><path d="M16 2v28M2 16h28" /></svg>DataHandle</a><p>All charts on this page use sample data, not real figures.</p></footer>
       </section>
     </main>

@@ -1,5 +1,4 @@
 import type { Spec } from '../chart/types'
-import type { Lines } from '../picture/paint'
 
 function keep<T>(value: T) {
   const heard = new Set<() => void>()
@@ -7,5 +6,5 @@ function keep<T>(value: T) {
 }
 /** The chart that was last changed at the top, for the sections below it. */
 export const changed = keep<Spec | null>(null)
-/** The line and the color that the picture at the top is painted from. The one at the end takes them over. */
-export const front = keep<{ lines: Lines; color: string } | null>(null)
+/** The chart in the middle at the top, with the line and the color its picture is painted from. The one at the end is the same. */
+export const front = keep<{ spec: Spec; name?: string; color: string } | null>(null)

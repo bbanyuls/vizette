@@ -194,8 +194,8 @@ test('the picture is painted in the color of the line, at the end of the page to
   await expect.poll(ground).toBe('yellow')
   await page.getByRole('button', { name: 'Color 1' }).click()
   await expect.poll(ground).toBe('blue')
-  await page.locator('.end').scrollIntoViewIfNeeded()
-  await expect.poll(async () => { const [r, , b] = await painted(page, '.end'); return b > r }).toBe(true)
+  await page.locator('#end').scrollIntoViewIfNeeded()
+  await expect.poll(async () => { const [r, , b] = await painted(page, '#end'); return b > r }).toBe(true)
   await page.getByRole('button', { name: 'Start over' }).click()
   await expect.poll(ground).toBe('orange')
 })
@@ -270,9 +270,9 @@ test('the corner of a sheet follows the pointer and the arrow keys', async ({ pa
 
 test('each example table says what was read, and routes become a map', async ({ page }) => {
   await page.getByLabel('Your table').scrollIntoViewIfNeeded()
-  await expect(page.getByLabel('What was read', { exact: true })).toContainText('Decimal commas')
-  await page.getByRole('button', { name: 'Survey' }).click()
   await expect(page.getByLabel('What was read', { exact: true })).toContainText('People asked, left out')
+  await page.getByRole('button', { name: 'Budget' }).click()
+  await expect(page.getByLabel('What was read', { exact: true })).toContainText('Decimal commas')
   await page.getByRole('button', { name: 'Flights' }).click()
   await expect(page.locator('#paste .sheet')).toContainText('Tokyo')
 })
@@ -302,4 +302,24 @@ for (const look of ['light', 'dark'] as const) test(`the landing page passes the
   for (const id of ['paste', 'looks', 'checks', 'sizes']) { await page.locator('#' + id).scrollIntoViewIfNeeded(); await page.locator(`#${id} svg`).first().waitFor() }
   const { violations } = await new AxeBuilder({ page }).analyze()
   expect(violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target).join(' ')}`)).toEqual([])
+})
+
+test('quick clicks on the arrow all count, and the chart that was changed is there after a visit to the editor', async ({ page }) => {
+  const after = page.getByRole('button', { name: 'Chart after' })
+  await after.dispatchEvent('click')
+  await after.dispatchEvent('click')
+  await expect(page.getByRole('group', { name: 'Chart 4 of 4' })).toHaveCount(1)
+  await page.locator('.dock').getByRole('button', { name: 'Columns' }).click()
+  await page.locator('#end').scrollIntoViewIfNeeded()
+  await expect(page.locator('#end .sheet')).toContainText('Nearly half of all homes')
+  await page.reload()
+  await expect(page.getByRole('group', { name: 'Chart 4 of 4' })).toHaveCount(1)
+})
+
+test('the tools for a key stand beside it and hide no words', async ({ page }) => {
+  await page.locator('.dock').getByRole('button', { name: 'Heatmap' }).click()
+  await page.locator('#hero li[data-on] [data-part=legend]').click()
+  const bar = (await page.locator('.near').boundingBox())!, key = (await page.locator('#hero li[data-on] [data-part=legend]').boundingBox())!
+  expect(Math.abs(bar.y + bar.height / 2 - key.y - key.height / 2)).toBeLessThan(12)
+  expect(bar.x - key.x - key.width).toBeLessThan(24)
 })
