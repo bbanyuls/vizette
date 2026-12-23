@@ -53,10 +53,11 @@ export function Hero() {
   /** Where the last click sent the row. Quick clicks count from there, not from the chart it is passing. */
   const sent = useRef({ to: on, at: -1e9 }), step = (by: number) => { const now = performance.now(), to = (now - sent.current.at < 700 ? sent.current.to : on) + by; if (specs[to]) { sent.current = { to, at: now }; go(to) } }
   // Another width moves every chart, so the one in the middle is put back there.
-  const middle = useRef(on); middle.current = on
-  useLayoutEffect(() => { const seen = new ResizeObserver(() => go(middle.current, 'instant')); seen.observe(row.current!); return () => seen.disconnect() }, [])
+  const middle = useRef(on), wide = useRef(0); middle.current = on
+  useLayoutEffect(() => { const seen = new ResizeObserver(() => { wide.current = row.current!.clientWidth; go(middle.current, 'instant') }); seen.observe(row.current!); return () => seen.disconnect() }, [])
   useEffect(() => { if (spec !== first[on]) changed.set(spec); keep(specs, first, on) }, [spec])
-  const settle = () => { const r = row.current!, mid = r.scrollLeft + r.clientWidth / 2, near = [...r.children].findIndex((c) => { const el = c as HTMLElement; return mid < el.offsetLeft + el.offsetWidth + 20 }); if (near >= 0 && near !== on) { setOn(near); setPicked('') } }
+  // Safari tells of the scroll that a new width causes before the chart is put back.
+  const settle = () => { if (row.current!.clientWidth !== wide.current) return; const r = row.current!, mid = r.scrollLeft + r.clientWidth / 2, near = [...r.children].findIndex((c) => { const el = c as HTMLElement; return mid < el.offsetLeft + el.offsetWidth + 20 }); if (near >= 0 && near !== on) { setOn(near); setPicked('') } }
 
   // The picture behind the sheet is painted from the line that was picked last, in the color of the one that stands out.
   const last = useRef(''), all = drawn(spec), colored = (n: string) => all.series.some((x) => x.name === n) && (!spec.highlight.length || spec.highlight.includes(n)), now = picked.replace('series:', '')
