@@ -4,6 +4,7 @@ import { geoArea } from 'd3-geo'
 import { feature, quantize } from 'topojson-client'
 import type { GeometryCollection, Topology } from 'topojson-specification'
 import { useOwnMaps } from '../chart/places'
+import { inBox } from './box'
 import { toast } from './toast'
 
 /** Maps from the user's own files. Their names are at hand; their land is large and stays in the browser's database. */
@@ -12,31 +13,19 @@ export interface OwnMap { id: string; name: string }
 const stored = (): OwnMap[] => { try { const v = JSON.parse(localStorage.getItem(KEY) ?? '[]'); return Array.isArray(v) ? v.filter((m) => /^[\w-]+$/.test(m?.id) && typeof m.name === 'string') : [] } catch { return [] } }
 export const useOwn = create<{ list: OwnMap[] }>(() => ({ list: stored() }))
 
-const box = () => new Promise<IDBDatabase>((ok, no) => {
-  const r = indexedDB.open('datahandle', 1)
-  r.onupgradeneeded = () => r.result.createObjectStore('maps')
-  r.onsuccess = () => ok(r.result)
-  r.onerror = () => no(r.error)
-})
-async function inBox<T>(mode: IDBTransactionMode, act: (s: IDBObjectStore) => IDBRequest<T>): Promise<T> {
-  const db = await box()
-  try {
-    return await new Promise<T>((ok, no) => { const t = db.transaction('maps', mode), r = act(t.objectStore('maps')); t.oncomplete = () => ok(r.result); t.onerror = t.onabort = () => no(t.error) })
-  } finally { db.close() }
-}
-const get = async (id: string) => { const t = await inBox('readonly', (s) => s.get(id)); if (!t) throw new Error('Not here'); return t }
+const get = async (id: string) => { const t = await inBox('maps', 'readonly', (s) => s.get(id)); if (!t) throw new Error('Not here'); return t }
 const tell = (list: OwnMap[]) => { useOwn.setState({ list }); useOwnMaps(list, get) }
 useOwnMaps(stored(), get)
 window.addEventListener('storage', (e) => { if (e.key === KEY) tell(stored()) })
 
 async function keep(m: OwnMap, topology: unknown) {
-  await inBox('readwrite', (s) => s.put(topology, m.id))
+  await inBox('maps', 'readwrite', (s) => s.put(topology, m.id))
   const list = [...stored().filter((x) => x.id !== m.id), m]
   localStorage.setItem(KEY, JSON.stringify(list))
   tell(list)
 }
 export async function removeMap(id: string) {
-  await inBox('readwrite', (s) => s.delete(id))
+  await inBox('maps', 'readwrite', (s) => s.delete(id))
   const list = stored().filter((m) => m.id !== id)
   localStorage.setItem(KEY, JSON.stringify(list))
   tell(list)
