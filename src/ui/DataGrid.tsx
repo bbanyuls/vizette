@@ -41,6 +41,8 @@ export function DataGrid() {
     'data-cell': `${r}-${c}`, value, tabIndex: cell.r === r && cell.c === c ? 0 : -1,
     onFocus: () => { setAt({ r, c }); start.current = { mark: mark(), value } },
     onKeyDown: (e: React.KeyboardEvent<HTMLInputElement>) => key(e, r, c),
+    // The first click picks the whole cell, so typing replaces it as in a spreadsheet. The next one places the caret.
+    onMouseDown: (e: React.MouseEvent<HTMLInputElement>) => { if (document.activeElement !== e.currentTarget) { e.preventDefault(); e.currentTarget.focus(); e.currentTarget.select() } },
     onPaste: (e: React.ClipboardEvent) => paste(e, r, c),
     onChange: (e: React.ChangeEvent<HTMLInputElement>) => { entering.current = true; edit((s) => setCell(s, r, c, e.target.value), `cell${r}-${c}`) },
   })
@@ -63,7 +65,7 @@ export function DataGrid() {
     if (!/[\t\n]/.test(text.trim())) return
     e.preventDefault()
     const block = parseText(text)
-    if (r === 0 && c === 0) return setTable(readPaste(text).table)
+    if (r === 0 && c === 0) { const { table, total } = readPaste(text); return edit((s) => ({ ...s, table, cut: Math.max(0, total - LIMIT) })) }
     const next = square([...table, ...Array.from({ length: Math.max(0, r + block.length - table.length) }, () => [])]
       .map((row, i) => { const src = block[i - r]; if (!src) return row; const out = [...row]; src.forEach((v, j) => { out[c + j] = v }); return Array.from(out, (v) => v ?? '') }))
     setTable(next.slice(0, LIMIT + 1))

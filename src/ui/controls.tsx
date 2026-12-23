@@ -11,11 +11,11 @@ import { useChart } from '../store'
 
 interface Props { label: string; value: any; onChange: (v: any) => void }
 
-export function ColorButton({ label, value, onChange, children, className = 'swatch' }: Props & { children?: ReactNode; className?: string }) {
+export function ColorButton({ label, value, onChange, children, className = 'swatch', shown = value }: Props & { children?: ReactNode; className?: string; shown?: string }) {
   const palette = useChart().style.palette
   return (
     <Popover.Root>
-      <Popover.Trigger className={className} aria-label={`${label}, ${value}`} style={{ '--c': value } as React.CSSProperties}>{children}</Popover.Trigger>
+      <Popover.Trigger className={className} aria-label={`${label}, ${value}`} style={{ '--c': shown } as React.CSSProperties}>{children}</Popover.Trigger>
       <Popover.Portal>
         <Popover.Positioner sideOffset={8} className="layer">
           <Popover.Popup className="popup picker">

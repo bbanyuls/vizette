@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import { runChecks } from './checks'
-import { nameOf, parseText, readPaste, readTable, readUnit, suggestTypes, timesOf } from './data'
+import { facing, inOrder, isWeek, nameOf, parseText, readPaste, readTable, readUnit, suggestTypes, timesOf } from './data'
 import { axisEnds, colorOf, formatter, render } from './render'
-import { newSpec, readSpec, scaled, sheetScale, THEMES, wear } from './themes'
+import { bins, hundred, places, squarify } from './more'
+import { contrast, onColor } from './color'
+import { newNote, newSpec, readSpec, scaled, sheetScale, THEMES, wear } from './themes'
 import { toPage } from './page'
 import { TYPES, type Spec } from './types'
 
@@ -119,8 +121,8 @@ describe('target lines', () => {
   const table = parseText('a,b\nx,2\ny,4')
   it('names the average and stretches the axis to fit a target', () => {
     const svg = render(newSpec({ table, lines: [{ id: '1', value: 'average', label: '' }, { id: '2', value: '90', label: 'Goal' }] }))
-    expect(svg).toContain('Average 3')
-    expect(svg).toContain('Goal 90')
+    expect(svg).toMatch(/Average<tspan[^>]*>3</)
+    expect(svg).toMatch(/Goal<tspan[^>]*>90</)
   })
   it('skips values that are not numbers', () => {
     expect(render(newSpec({ table, lines: [{ id: '1', value: 'soon', label: 'Goal' }] }))).not.toContain('Goal')
@@ -213,6 +215,32 @@ describe('charts tell the truth', () => {
     const out = words(chart('donut', 'p,v\n' + Array.from({ length: 40 }, (_, i) => `n${i},${i + 1}`).join('\n')))
     expect(out.some((t) => t.startsWith('29 others'))).toBe(true)
   })
+  it('keeps the largest slices when many small ones are equal', () => {
+    const csv = 'p,v\n' + Array.from({ length: 14 }, (_, i) => `n${i},1`).join('\n') + '\nKenya,11\nStates,126'
+    const out = words(chart('donut', csv)).join(' ')
+    expect(out).toContain('States')
+    expect(out).toContain('Kenya')
+    expect(out).toContain('others')
+  })
+  it('does not count a total from the table twice', () => {
+    const out = words(chart('column-waterfall', 'p,v\nTickets,310\nFood,95\nArtists,-240\nTotal,165'))
+    expect(out.filter((t) => t === 'Total')).toHaveLength(1)
+    expect(out).toContain('165')
+    expect(out).not.toContain('330')
+    expect(words(chart('column-waterfall', 'p,v\na,5\nb,5\nc,10'))).toContain('20')
+  })
+  it('makes bars wider all the way to full thickness', () => {
+    const wide = (thickness: number) => { const x = /M([\d.]+),[\d.]+V[^H]*H([\d.]+)/.exec(render(chart('column-stacked', 'p,x,y\na,1,2\nb,2,3\nc,3,4', { marks: { ...base.marks, thickness, radius: 0 } })))!; return +x[2] - +x[1] }
+    const sizes = [30, 68, 80, 90, 100].map(wide)
+    expect(sizes).toEqual([...sizes].sort((a, b) => a - b))
+    expect(new Set(sizes).size).toBe(5)
+  })
+  it('says what a scatter leaves out', () => {
+    const says = (csv: string, size = '') => runChecks(chart('scatter', csv, { marks: { ...base.marks, size } })).find((c) => c.id === 'pair')?.text
+    expect(says('p,a\nx,1\ny,2')).toContain('the table has one')
+    expect(says('p,a,b,c\nx,1,2,3\ny,2,3,4')).toContain('Only a and b are shown')
+    expect(says('p,a,b,c\nx,1,2,3\ny,2,3,4', 'c')).toBeUndefined()
+  })
   it('says so when only some rows are drawn', () => {
     expect(words(chart('bar', 'p,v\na,1\nb,2\nc,3', { marks: { ...base.marks, limit: 2, sort: 'desc' } }))).toEqual(expect.arrayContaining(['c', 'b', 'Showing 2 of 3']))
   })
@@ -283,4 +311,206 @@ describe('charts tell the truth', () => {
   it('names a chart without a title after its columns', () => {
     expect(nameOf(chart('line', 'y,Cases,Deaths\n2020,1,2'))).toBe('Untitled, Cases and Deaths')
   })
+
+  it('writes the number of a zero column above its base', () => {
+    const svg = render(chart('column', 'p,v\nAlpha,900\nBeta,0'))
+    const y = (t: string) => +new RegExp(`<text x="[\\d.]+" y="([\\d.]+)"[^>]*>${t}<`).exec(svg)![1]
+    expect(y('Beta') - y('0')).toBeGreaterThan(15)
+  })
+  it('starts each waterfall bar where the last one stopped and ends on the sum', () => {
+    const s = chart('column-waterfall', 'p,v\nIn,100\nOut,-30\nMore,5')
+    expect(words(s)).toEqual(expect.arrayContaining(['+100', '−30', '+5', '75', 'Total']))
+    const bars = [...render(s).matchAll(/<path d="M[\d.]+,([\d.]+)V[\d.]+Q[\d.]+,([\d.]+) /g)].map((m) => [+m[1], +m[2]])
+    expect(bars[1][0]).toBeCloseTo(bars[0][1])
+    expect(bars[2][0]).toBeCloseTo(bars[1][1])
+    expect(bars[3][1]).toBeCloseTo(bars[2][1])
+  })
+  it('counts every value once in a histogram, also at the edges', () => {
+    for (const list of [[1, 2, 2, 3, 10], [5, 5, 5], [0.1, 0.2, 0.3, 0.35], [-4, 0, 4]]) {
+      const out = bins(list, 0)
+      expect(out.reduce((a, b) => a + b.count, 0)).toBe(list.length)
+      expect(out[0].from).toBeLessThanOrEqual(Math.min(...list))
+    }
+  })
+  it('shares out exactly a hundred squares', () => {
+    for (const list of [[1, 1, 1], [34, 27, 22, 11, 6], [0.4, 999]]) expect(hundred(list).reduce((a, v) => a + v, 0)).toBe(100)
+  })
+  it('gives treemap areas the size of their values', () => {
+    const list = [50, 20, 15, 10, 5], area = ([l, t, r, b]: number[]) => (r - l) * (b - t)
+    const boxes = squarify(list, [0, 0, 300, 200])
+    boxes.forEach((q, i) => expect(area(q)).toBeCloseTo(list[i] * 600))
+  })
+  it('gives equal values the same place', () => {
+    expect(places([{ v: [5] }, { v: [9] }, { v: [5] }, { v: [null] }], 1).map((p) => p[0]?.place)).toEqual([2, 1, 2, undefined])
+  })
+  it('turns a table with years across the top, and leaves others alone', () => {
+    const wide = parseText('Country,Code,2019,2020,2021\nSpain,ES,1,2,3\nItaly,IT,4,5,6')
+    expect(facing(wide)).toEqual({ turned: true, table: [['Country', 'Spain', 'Italy'], ['2019', '1', '4'], ['2020', '2', '5'], ['2021', '3', '6']] })
+    expect(facing(parseText('City,2015,2025\nMadrid,3,4')).turned).toBe(false)
+  })
+  it('reads times of day, and keeps weekdays in order', () => {
+    expect(timesOf(['2024-05-01 08:00', '2024-05-01T18:30'])).toEqual([Date.UTC(2024, 4, 1, 8), Date.UTC(2024, 4, 1, 18, 30)])
+    expect(suggestTypes(parseText('t,v\n2024-05-01 08:00,1\n2024-05-01 12:00,4\n2024-05-01 18:00,2'))[0]).toBe('line')
+    expect(isWeek(['Mon', 'Tue', 'Wed'])).toBe(true)
+    expect(isWeek(['Monaco', 'Tuesday', 'Wednesday'])).toBe(false)
+  })
+  it('marks hours when a crowded axis covers a day or two', () => {
+    const csv = 't,v\n' + Array.from({ length: 48 }, (_, i) => `2024-05-0${1 + Math.floor(i / 24)} ${String(i % 24).padStart(2, '0')}:00,${i}`).join('\n')
+    expect(words(chart('line', csv))).toEqual(expect.arrayContaining(['1 May', '06:00', '2 May']))
+  })
+  it('gives panels their own scale only when asked', () => {
+    const s = chart('column', 'p,Small,Large\na,1,100\nb,2,90', { panels: true, values: { ...base.values, axis: 'on' }, marks: { ...base.marks, numbers: 'off' } })
+    expect(words(s).filter((t) => t === '100')).toHaveLength(2)
+    expect(words({ ...s, free: true }).filter((t) => t === '100')).toHaveLength(1)
+  })
+  it('shades a range behind the columns it names', () => {
+    const s = chart('column', 'p,v\na,1\nb,2\nc,3\nd,4', { bands: [{ id: 'x', from: 'b', to: 'c', label: 'Break' }] })
+    expect(words(s)).toContain('Break')
+    expect(render(s)).toMatch(/fill-opacity="0.35"/)
+    expect(render({ ...s, bands: [{ ...s.bands[0], from: 'gone' }] })).not.toMatch(/fill-opacity="0.35"/)
+  })
+  it('writes the name of a narrow range in full where there is space beside it', () => {
+    const years = Array.from({ length: 12 }, (_, i) => `${2010 + i},${i}`).join('\n')
+    const at = (from: string, to: string) => render(chart('line', 'y,v\n' + years, { bands: [{ id: 'x', from, to, label: 'Lockdowns' }] }))
+    expect(at('2013', '2014')).toContain('>Lockdowns<')
+    expect(at('2020', '2021')).toContain('>Lockdowns<')
+  })
+  it('only takes a logo that is carried inside the chart', () => {
+    const logo = (v: string) => readSpec({ ...base, style: { ...base.style, logo: v } })!.style.logo
+    expect(logo('https://example.com/a.png')).toBe('')
+    expect(logo('data:image/png;base64,iVBORw0KGgo=')).toContain('data:image/png')
+  })
 })
+
+describe('ink on a fill', () => {
+  it('reads at 4.2:1 or more on every colour of every theme', () => {
+    for (const t of Object.values(THEMES)) for (const c of t.style.palette!) expect(contrast(onColor(c), c)).toBeGreaterThan(4.2)
+  })
+})
+
+describe('what the fifth review found', () => {
+  const chart = (type: Spec['type'], csv: string, patch: Partial<Spec> = {}) => newSpec({ type, table: parseText(csv), ...patch })
+  const texts = (svg: string) => [...svg.matchAll(/<text x="([\d.-]+)" y="([\d.-]+)"[^>]*>([^<]*)/g)].map((m) => ({ x: +m[1], y: +m[2], t: m[3] }))
+  it('quotes the font, because a name with a number is not valid without', () => {
+    expect(render(chart('bar', 'a,b\nx,1'))).toContain(`font-family="'Schibsted Grotesk Variable', sans-serif"`)
+  })
+  it('warns when a layer of a stacked area crosses zero', () => {
+    const found = (csv: string) => runChecks(chart('area-stacked', csv)).find((c) => c.id === 'turns')
+    expect(found('q,A,B\n2021,12,4\n2022,-8,6\n2023,9,5')?.serious).toBe(true)
+    expect(found('q,A,B\n2021,12,-4\n2022,8,-6\n2023,9,-5')).toBeUndefined()
+  })
+  it('wraps a long source instead of cutting it', () => {
+    const source = 'Ministry of Housing and Urban Affairs, National Statistics Institute, Regional Observatory of Mobility, City Council open data portal and a great many other institutions'
+    const svg = render(chart('bar', 'a,b\nx,1', { source }))
+    expect(svg).toContain('institutions')
+    expect(texts(svg).filter((t) => /Source:|institutions/.test(t.t)).length).toBe(2)
+  })
+  it('keeps column numbers off a target line', () => {
+    const svg = render(chart('column', 'a,b\nx,12.4\ny,20.1', { lines: [{ id: 'l', value: '13', label: 'Goal' }] }))
+    const line = +svg.match(/y1="([\d.]+)" x2="[\d.]+" y2="\1"[^>]*stroke-dasharray="6 4"/)![1]
+    const label = texts(svg).find((t) => t.t === '12.4')!
+    expect(line > label.y || line < label.y - 13 * 0.8).toBe(true)
+  })
+  it('says why there is nothing to draw', () => {
+    for (const t of ['donut', 'treemap', 'waffle'] as const) expect(render(chart(t, 'a,b\nx,0\ny,0'))).toContain('Nothing above zero in b')
+  })
+  it('counts rows in whole numbers', () => {
+    const svg = render(chart('histogram', 'a,b\n' + [1.5, 2.5, 2.6, 4.1].map((v, i) => `r${i},${v}`).join('\n')))
+    expect([...svg.matchAll(/text-anchor="end">([\d.]+)</g)].map((m) => m[1])).toEqual(['0', '1', '2'])
+  })
+  it('writes every point of a line when asked', () => {
+    const s = chart('line', 'y,A,B\n2020,11,50\n2021,22,60\n2022,33,70')
+    const on = render({ ...s, marks: { ...s.marks, numbers: 'on', all: true } })
+    for (const n of [11, 22, 50, 60]) expect(on).toContain(`>${n}</text>`)
+    expect(render({ ...s, marks: { ...s.marks, numbers: 'on' } })).not.toContain('>22</text>')
+  })
+  it('draws an arrow from a note, and reads notes saved before there were arrows', () => {
+    const s = chart('line', 'y,A\n2020,1\n2021,2')
+    const plain = render({ ...s, notes: [newNote({ text: 'Here' })] }), pointed = render({ ...s, notes: [newNote({ text: 'Here', to: { x: 0.8, y: 0.2, bend: true } })] })
+    expect(pointed.length).toBeGreaterThan(plain.length)
+    expect(pointed).not.toContain('NaN')
+    expect(readSpec({ ...s, notes: [{ id: 'n', text: 'Old', x: 0.1, y: 0.2 }] })!.notes[0]).toEqual({ id: 'n', text: 'Old', x: 0.1, y: 0.2, wide: 0.4, align: 'left', color: '', bold: false, to: null })
+  })
+})
+
+describe('what the sixth review found', () => {
+  const chart = (type: Spec['type'], csv: string, patch: Partial<Spec> = {}) => newSpec({ type, table: parseText(csv), ...patch })
+  const ids = (s: Spec) => runChecks(s).map((c) => c.id)
+  it('does not call European numbers over a million unreadable', () => {
+    for (const rows of ['Spain\t1.462.070\nItaly\t2.085.376\nMalta\t18.000', 'Spain\t1.462.070,50\nMalta\t18.000,10', 'Spain\t1,462,070\nMalta\t18,000'])
+      expect(ids(chart('bar', 'a\tb\n' + rows))).not.toContain('unread')
+    expect(ids(chart('bar', 'a\tb\nx\t1.462.070\ny\t18.000\nz\tmany'))).toContain('unread')
+  })
+  it('names treemap parts of one letter', () => {
+    const svg = render(chart('treemap', 'p,s\nA,40\nB,25\nC,12'))
+    for (const n of 'ABC') expect(svg).toContain(`>${n}</text>`)
+  })
+  it('shows both dots of a pair with the same value', () => {
+    const dots = [...render(chart('dots', 'c,2015,2025\nAville,40,40\nBville,38,30')).matchAll(/<circle cx="([\d.]+)" cy="([\d.]+)"/g)].map((m) => m[1] + ' ' + m[2])
+    expect(new Set(dots).size).toBe(4)
+  })
+  it('knows labels that have an order of their own', () => {
+    expect(inOrder(['0–14', '15–24', '25–44', '65+'])).toBe(true)
+    expect(inOrder(['2019', '2020'])).toBe(true)
+    expect(inOrder(['Madrid', 'Paris', 'District 9'])).toBe(false)
+  })
+  it('names the baseline of a panel with its own scale', () => {
+    const svg = render(chart('line', 'y,N,W\n2020,5,100\n2021,7,200\n2022,10,150', { panels: true, free: true }))
+    expect(svg).toContain('>5</text>')
+  })
+  it('says what an average is of', () => {
+    const s = chart('line', 'y,A,B\n2020,1,5\n2021,3,7', { lines: [{ id: 'l', value: 'average', label: '' }] })
+    expect(render({ ...s, highlight: ['A'] })).toContain('A average')
+    expect(render(s)).toContain('>Average<')
+  })
+  it('keeps saying that rows were left out until told it is fine', () => {
+    const found = runChecks(chart('line', 'y,A\n2020,1\n2021,3', { cut: 1000 })).find((c) => c.id === 'cut')!
+    expect(found.text).toContain('of 1,002 rows')
+    expect(found.dismiss!.apply(newSpec({ cut: 5 })).cut).toBe(0)
+  })
+})
+
+describe('what the seventh review found', () => {
+  const chart = (type: Spec['type'], csv: string, patch: Partial<Spec> = {}) => newSpec({ type, table: parseText(csv), ...patch })
+  const goal = [{ id: 'g', value: '90', label: 'Goal' }, { id: 'a', value: 'average', label: '' }]
+  const grid = 'y,A,B,C,D\n' + [2020, 2021, 2022, 2023, 2024].map((y, i) => `${y},${100 + i * 5},${130 + i * 20},${50 + i * 9},${80 + i * 3}`).join('\n')
+  it('shrinks dots so that no row covers the next', () => {
+    const svg = render(chart('dots', 'a,x,y\n' + Array.from({ length: 200 }, (_, i) => `Town ${i},${1e6 / (i + 1)},${7e5 / (i + 1)}`).join('\n')))
+    const dots = [...svg.matchAll(/<circle cx="[\d.]+" cy="([\d.]+)" r="([\d.]+)"[^>]*stroke-width="([\d.]+)"/g)].map((m) => ({ y: +m[1], reach: +m[2] + +m[3] / 2 }))
+    const pitch = [...new Set(dots.map((d) => d.y))].sort((a, b) => a - b)
+    expect(dots.length).toBe(400)
+    expect(Math.max(...dots.map((d) => d.reach))).toBeLessThan((pitch.at(-1)! - pitch[0]) / 199 + 0.5)
+  })
+  it('writes every column number, or shows the axis', () => {
+    for (const lines of [[], [{ id: 'l', value: '150', label: 'Goal set by council' }]]) {
+      const s = chart('column', grid, { lines }), svg = render({ ...s, marks: { ...s.marks, numbers: 'on' } })
+      const all = ['100', '130', '150', '170', '190', '210', '50', '59'].every((n) => svg.includes(`>${n}</text>`))
+      expect(all || /text-anchor="end">0</.test(svg)).toBe(true)
+    }
+  })
+  it('keeps the names of two close lines apart above bars', () => {
+    const svg = render(chart('bar', grid, { lines: goal }))
+    const at = (name: string) => { const m = svg.match(new RegExp(`<text x="([\\d.]+)" y="([\\d.]+)"[^>]*>${name}<`))!; return [+m[1], +m[2]] }
+    const [a, b] = [at('Goal'), at('Average')]
+    expect(Math.abs(a[0] - b[0]) > 70 || Math.abs(a[1] - b[1]) > 12).toBe(true)
+  })
+  it('names lines once above panels, and reaches a target in all of them', () => {
+    const svg = render(chart('column', grid, { lines: [{ id: 'g', value: '400', label: 'Goal' }], panels: true, free: true }))
+    expect(svg.match(/>Goal</g)).toHaveLength(1)
+    // One in the key and one in each of the four panels.
+    expect(svg.match(/stroke-dasharray="6 4"/g)).toHaveLength(5)
+  })
+  it('keeps the end of names that start alike', () => {
+    const svg = render(chart('column', 'a,b\n' + Array.from({ length: 30 }, (_, i) => `Municipality of the northern region number ${i + 1},${i + 1}`).join('\n')))
+    const names = [...svg.matchAll(/>([^<]*…[^<]*)</g)].map((m) => m[1])
+    expect(names.length).toBeGreaterThan(5)
+    expect(new Set(names).size).toBe(names.length)
+  })
+  it('does not stack shares of separate groups', () => {
+    expect(suggestTypes(parseText('Vote,Women,Men,All\n2016,60%,58%,59%\n2020,66%,61%,64%\nMore,50%,51%,52%')).some((t) => /stacked|share/.test(t))).toBe(false)
+  })
+  it('leaves the background out when asked', () => {
+    expect(render(chart('bar', 'a,b\nx,1'), { bare: true })).not.toContain('<rect width="720" height="460"')
+  })
+})
+

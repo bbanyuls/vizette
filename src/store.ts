@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import { decimalMark, readUnit, suggestTypes } from './chart/data'
+import { decimalMark, inOrder, MAX_ROWS, readTable, readUnit, suggestTypes } from './chart/data'
 import { setAt, type Part } from './chart/settings'
 import { newSpec, readSpec, scaled, sheetScale } from './chart/themes'
 import type { ChartType, Spec, Style } from './chart/types'
@@ -25,6 +25,8 @@ interface State extends Snapshot {
   saveFailed: boolean
   /** How the sheet is shown while checking its colours. Never saved or exported. */
   sight: 'normal' | 'blind' | 'grey'
+  /** Takes back a change made outside the charts, such as a deleted theme, when it was the last one. */
+  aside: (() => void) | null
 }
 
 function stored(key: string): Snapshot | null {
@@ -37,7 +39,11 @@ function stored(key: string): Snapshot | null {
 
 function load(): Snapshot {
   const saved = stored(KEY)
-  if (saved) return saved
+  if (saved) {
+    // Each tab comes back to its own chart.
+    const own = sessionStorage.getItem(KEY)
+    return saved.charts.some((c) => c.id === own) ? { ...saved, current: own! } : saved
+  }
   const charts = samples()
   // Charts made in the first version move over; its samples are replaced.
   charts.unshift(...(stored(OLD_KEY)?.charts ?? []).filter((c) => c.source !== SAMPLE_SOURCE))
@@ -45,7 +51,7 @@ function load(): Snapshot {
 }
 
 export const useStore = create<State>(() => ({
-  ...load(), past: [], future: [], part: 'all', picked: null, flash: null, copiedStyle: null, saveFailed: false, sight: 'normal',
+  ...load(), past: [], future: [], part: 'all', picked: null, flash: null, copiedStyle: null, saveFailed: false, sight: 'normal', aside: null,
 }))
 const { getState: get, setState: set } = useStore
 
@@ -59,7 +65,7 @@ function commit(next: Partial<Snapshot>, key = '') {
   const merge = key !== '' && key === lastKey && now - lastAt < 800
   lastKey = key
   lastAt = now
-  set((s) => ({ ...next, past: merge ? s.past : [...s.past.slice(-99), snap()], future: [] }))
+  set((s) => ({ ...next, past: merge ? s.past : [...s.past.slice(-99), snap()], future: [], aside: null }))
 }
 
 export function edit(fn: (s: Spec) => Spec, key?: string) {
@@ -85,7 +91,12 @@ export const rewind = (to: Marked) => { lastKey = ''; set(to) }
 /** End the current undo step, so the next change starts a new one. */
 export const settle = () => { lastKey = '' }
 
-export const undo = () => travel('past', 'future')
+export const undo = () => {
+  const { aside } = get()
+  if (!aside) return travel('past', 'future')
+  set({ aside: null })
+  aside()
+}
 export const redo = () => travel('future', 'past')
 
 export const open = (id: string) => set({ current: id, picked: null })
@@ -94,9 +105,9 @@ export function add(spec: Spec) {
   set((s) => ({ picked: null, part: s.part && 'all' }))
 }
 /** A new chart ready to look at, before it is added to the list. */
-export function draft(table: string[][], type: ChartType = suggestTypes(table)[0], mark: Spec['mark'] = 'auto'): Spec {
-  const spec = newSpec({ table, type, mark })
-  if (type === 'bar') spec.marks.sort = 'desc'
+export function draft(table: string[][], type: ChartType = suggestTypes(table)[0], mark: Spec['mark'] = 'auto', total = 0): Spec {
+  const spec = newSpec({ table, type, mark, cut: Math.max(0, total - MAX_ROWS) })
+  if ((type === 'bar' || type === 'bar-lollipop') && !inOrder(readTable(table).cats)) spec.marks.sort = 'desc'
   Object.assign(spec.format, readUnit(table))
   // Show numbers the way the pasted data writes them.
   if (mark === 'auto' && decimalMark(table.slice(1).flatMap((r) => r.slice(1))) === ',') spec.format.locale = 'es-ES'
@@ -108,14 +119,14 @@ export function styleAll(from: Spec) {
 }
 
 /** Add charts from a backup next to the ones already here. Returns how many were readable and how many were new. */
-export function restore(raw: unknown): { read: number; added: number } {
+export function restore(raw: unknown): { read: number; added: number; lost: number } {
   const found = ((raw as Snapshot | null)?.charts ?? [])
   const have = new Set(get().charts.map((c) => JSON.stringify({ ...c, id: '' })))
   const read = (Array.isArray(found) ? found : []).flatMap((c) => readSpec(c) ?? [])
   // Charts that are already here, unchanged, are not added a second time.
   const charts = read.filter((c) => !have.has(JSON.stringify({ ...c, id: '' }))).map((c) => ({ ...c, id: crypto.randomUUID() }))
   if (charts.length) { commit({ charts: [...charts, ...get().charts], current: charts[0].id }); set((s) => ({ picked: null, part: s.part && 'all' })) }
-  return { read: read.length, added: charts.length }
+  return { read: read.length, added: charts.length, lost: Array.isArray(found) ? found.length - read.length : 0 }
 }
 export function duplicate(id: string) {
   const c = get().charts.find((x) => x.id === id)
@@ -136,7 +147,7 @@ export function remove(id: string) {
 export function pick(id: string | null) {
   if (!id || id === 'chart') return set((s) => ({ picked: null, part: s.part && 'all' }))
   const kind = id.split(':')[0]
-  set({ picked: id, part: ({ note: 'notes', ref: 'refs' }[kind] ?? kind) as Part })
+  set({ picked: id, part: ({ note: 'notes', ref: 'refs', band: 'refs' }[kind] ?? kind) as Part })
 }
 export const openPart = (part: View) => set({ part, picked: null })
 export function jump(part: Part, settingId: string) {
@@ -147,6 +158,7 @@ export function jump(part: Part, settingId: string) {
 let timer = 0
 useStore.subscribe((s, prev) => {
   if (s.charts === prev.charts && s.current === prev.current) return
+  try { sessionStorage.setItem(KEY, s.current) } catch { /* the chart last used opens instead */ }
   clearTimeout(timer)
   timer = window.setTimeout(save, 250)
 })

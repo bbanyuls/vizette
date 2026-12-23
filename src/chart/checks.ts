@@ -1,8 +1,8 @@
 import { contrast } from './color'
-import { dataOf, isTime, unclear, unlike, unread } from './data'
+import { dataOf, inOrder, isTime, unclear, unlike, unread } from './data'
 import { axisEnds, colorOf, drawn, entities, reach } from './render'
 import type { Part } from './settings'
-import { isBar, isFlat, isLine, isShare, isStacked, type Spec } from './types'
+import { isBar, isFlat, isLine, isParts, isShare, isSingle, isStacked, type Spec } from './types'
 
 export interface Check {
   id: string
@@ -27,11 +27,16 @@ export function runChecks(s: Spec): Check[] {
   if (!d.series.length) return out
   const { names } = entities(s, d)
   const values = d.series.flatMap((x) => x.values)
-  const ordered = isTime(d.cats) || d.cats.some((c) => /\d/.test(c))
+  const ordered = inOrder(d.cats)
 
   const vague = s.mark === 'auto' ? unclear(s.table) : null
   if (vague)
     out.push({ id: 'mark', part: 'marks', serious: true, text: `${vague} is read as a decimal. Is it ${vague.replace('.', ',')}, in thousands?`, fix: { label: 'Read as thousands', apply: (c) => ({ ...c, mark: ',', format: { ...c.format, locale: 'es-ES' } }) }, dismiss: { label: 'Decimal is right', apply: (c) => ({ ...c, mark: '.' }) } })
+
+  if (s.cut > 0) {
+    const n = (v: number) => v.toLocaleString('en-US'), kept = s.table.length - 1
+    out.push({ id: 'cut', part: 'marks', serious: true, text: `Only the first ${n(kept)} of ${n(kept + s.cut)} rows are in this chart.`, dismiss: { label: 'That is fine', apply: (c) => ({ ...c, cut: 0 }) } })
+  }
 
   const odd = unread(s)
   if (odd.length)
@@ -44,9 +49,10 @@ export function runChecks(s: Spec): Check[] {
   if (lost)
     out.push({ id: 'lost', part: 'marks', serious: true, text: `${lost} of ${d.cats.length} rows ${lost === 1 ? 'is' : 'are'} not drawn. A dot needs both ${d.series[0].name} and ${d.series[1].name}.` })
 
-  const apart = s.type !== 'scatter' && s.type !== 'donut' && !s.panels && s.values.scale !== 'log' ? unlike(d) : null
+  const both = isBar(s.type) || isLine(s.type) || s.type === 'dots' || s.type === 'butterfly' || (s.type === 'heatmap' && !s.marks.each)
+  const apart = both && !(s.panels && s.free) && s.values.scale !== 'log' ? unlike(d) : null
   if (apart)
-    out.push({ id: 'unlike', part: 'marks', serious: isStacked(s.type), text: `${apart[0]} is so much larger than ${apart[1]} that one axis cannot show both.`, ...(d.cats.length > 2 && !isTime(d.cats) && { fix: { label: 'Use a scatter', apply: as('scatter') } }) })
+    out.push({ id: 'unlike', part: 'marks', serious: isStacked(s.type), text: `${apart[0]} is so much larger than ${apart[1]} that one axis cannot show both.`, ...(s.type === 'heatmap' ? { fix: { label: 'Shade each column on its own', apply: as('heatmap', { each: true }) } } : s.panels ? { fix: { label: 'Give each panel its scale', apply: (c: Spec) => ({ ...c, free: true }) } } : d.cats.length > 2 && !isTime(d.cats) && { fix: { label: 'Use a scatter', apply: as('scatter') } }) })
 
   const none = (list: (number | null)[]) => list.some((v) => v !== null && v <= 0)
   if (s.type === 'line' ? s.values.scale === 'log' && none(values)
@@ -59,17 +65,33 @@ export function runChecks(s: Spec): Check[] {
   if (isBar(s.type) && (axisEnds(s, reach(s, d)).min ?? 0) > 0)
     out.push({ id: 'zero', part: 'values', serious: true, text: 'Bars that do not start at zero exaggerate differences.', fix: { label: 'Start at zero', apply: (c) => ({ ...c, values: { ...c.values, min: '' } }) } })
 
-  if (s.type === 'donut' ? d.series[0].values.some((v) => (v ?? 0) < 0) : isShare(s.type) && values.some((v) => (v ?? 0) < 0))
-    out.push({ id: 'negative', part: 'marks', serious: true, text: s.type === 'donut' ? 'Negative values are left out, a slice cannot show them.' : 'Negative values do not add up in a parts-of-a-whole chart.', fix: { label: 'Use columns', apply: as('column') } })
+  const slices = isParts(s.type)
+  if (slices || s.type === 'butterfly' ? (slices ? d.series[0].values : values).some((v) => (v ?? 0) < 0) : isShare(s.type) && values.some((v) => (v ?? 0) < 0))
+    out.push({ id: 'negative', part: 'marks', serious: true, text: slices || s.type === 'butterfly' ? 'Negative values are left out, this chart cannot show them.' : 'Negative values do not add up in a parts-of-a-whole chart.', fix: { label: 'Use columns', apply: as('column') } })
 
-  if ((isStacked(s.type) && values.includes(null)) || (s.type === 'donut' && d.series[0].values.includes(null)))
+  const turns = s.type === 'area-stacked' ? d.series.find((x) => x.values.some((v) => (v ?? 0) > 0) && x.values.some((v) => (v ?? 0) < 0)) : undefined
+  if (turns)
+    out.push({ id: 'turns', part: 'marks', serious: true, text: `${turns.name} goes above and below zero, so its layer is wrong between the dates.`, fix: { label: 'Use stacked columns', apply: as('column-stacked') } })
+
+  if ((isStacked(s.type) && values.includes(null)) || (slices && d.series[0].values.includes(null)))
     out.push({ id: 'missing', part: 'marks', serious: true, text: 'Some values are missing, so the total looks smaller than it is.' })
 
-  if (s.type === 'donut' && d.series.length > 1)
-    out.push({ id: 'first', part: 'marks', serious: true, text: `Only ${d.series[0].name} is shown. A donut has room for one column.`, fix: { label: 'Use share bars', apply: as('bar-share') } })
+  const total = dataOf(s).series.length
+  if (isSingle(s.type) && total > 1)
+    out.push({ id: 'first', part: 'marks', serious: true, text: `Only ${d.series[0].name} is shown. This chart has room for one column.`, fix: slices ? { label: 'Use share bars', apply: as('bar-share') } : { label: 'Use columns', apply: as('column') } })
+  if (s.type === 'butterfly' && total !== 2)
+    out.push({ id: 'two', part: 'marks', serious: true, text: total > 2 ? `Only ${d.series.map((x) => x.name).join(' and ')} are shown. This chart has two sides.` : 'This chart compares two columns, and the table has one.', fix: { label: 'Use bars', apply: as('bar') } })
+
+  const sum = d.series[0].values.reduce<number>((a, v) => a + Math.max(0, v ?? 0), 0), specks = s.type === 'treemap' ? d.cats.filter((_, k) => { const v = d.series[0].values[k] ?? 0; return v > 0 && v < sum * 0.0005 }) : []
+  if (specks.length)
+    out.push({ id: 'specks', part: 'marks', text: `${specks.length > 1 ? `${specks[0]} and ${specks.length - 1} more are` : `${specks[0]} is`} too small to see.`, fix: { label: 'Use sorted bars', apply: as('bar', { sort: 'desc' }) } })
 
   if (s.type === 'slope' && dataOf(s).cats.length > 2)
     out.push({ id: 'ends', part: 'marks', text: `Only ${d.cats[0]} and ${d.cats.at(-1)} are shown.`, fix: { label: 'Use lines', apply: as('line') } })
+
+  if (s.type === 'scatter' && total !== 2 && !(total === 3 && s.marks.size))
+    out.push({ id: 'pair', part: 'marks', serious: true, ...(total < 2 ? { text: `A scatter compares two columns of numbers, and the table has one.`, fix: { label: 'Use bars', apply: as('bar') } }
+      : { text: `Only ${d.series[0].name} and ${d.series[1].name}${s.marks.size ? `, with ${s.marks.size} as size,` : ''} are shown. A scatter has room for two columns${s.marks.size ? ' and a size' : ''}.`, ...(!s.marks.size && { fix: { label: `Show ${d.series[2].name} as size`, apply: as('scatter', { size: d.series[2].name }) } }) }) })
 
   const noAnswer = isShare(s.type) ? d.series.find((x) => NO_ANSWER.test(x.name) && !s.series[x.name]?.color) : undefined
   if (noAnswer)
@@ -78,11 +100,11 @@ export function runChecks(s: Spec): Check[] {
   if (s.type.startsWith('column') && d.cats.some((c) => c.length > 14) && d.cats.length > 5)
     out.push({ id: 'long', part: 'labels', text: 'These labels are long. They read better beside horizontal bars.', fix: { label: 'Use bars', apply: (c) => ({ ...c, type: c.type.replace('column', 'bar') as Spec['type'] }) } })
 
-  if (s.type === 'donut' && d.cats.length > 6)
-    out.push({ id: 'slices', part: 'marks', text: `${d.cats.length} slices are hard to compare. Sorted bars show the ranking.`, fix: { label: 'Use sorted bars', apply: as('bar', { sort: 'desc' }) } })
-  else if (isFlat(s.type) && d.cats.length * s.style.textSize * 1.3 > s.height - 100)
+  if ((s.type === 'donut' || s.type === 'waffle') && d.cats.length > 6)
+    out.push({ id: 'slices', part: 'marks', text: `${d.cats.length} parts are hard to compare. Sorted bars show the ranking.`, fix: { label: 'Use sorted bars', apply: as('bar', { sort: 'desc' }) } })
+  else if ((isFlat(s.type) || s.type === 'butterfly' || s.type === 'heatmap') && d.cats.length * s.style.textSize * 1.3 > s.height - 100)
     out.push({ id: 'rows', part: 'marks', text: `${d.cats.length} rows are more than fit, so some names are left out.`, fix: { label: 'Show the 15 largest', apply: (c) => ({ ...c, marks: { ...c.marks, sort: 'desc', limit: 15 } }) } })
-  else if (isBar(s.type) && s.marks.sort === 'none' && !ordered && d.series.length === 1 && d.cats.length > 4)
+  else if (isBar(s.type) && s.type !== 'column-waterfall' && s.marks.sort === 'none' && !ordered && d.series.length === 1 && d.cats.length > 4)
     out.push({ id: 'order', part: 'marks', text: 'Sorted by size, the ranking is easier to see.', fix: { label: 'Largest first', apply: (c) => ({ ...c, marks: { ...c.marks, sort: 'desc' } }) } })
 
   if ((s.type === 'line' || s.type.startsWith('area')) && !ordered && d.cats.length > 2)
@@ -96,7 +118,9 @@ export function runChecks(s: Spec): Check[] {
   if (contrast(s.style.text, s.style.background) < 4.5 || contrast(s.style.muted, s.style.background) < 4.5)
     out.push({ id: 'text', part: 'chart', text: 'Some text is hard to read on this background.' })
 
-  const faint = names.filter((n) => (!s.highlight.length || s.highlight.includes(n)) && !s.series[n]?.hidden && contrast(colorOf(s, d, n), s.style.background) < 1.8)
+  // A donut draws the largest eleven by name, and the rest as one grey slice.
+  const seen = s.type === 'donut' && names.length > 12 ? [...names].sort((a, b) => (d.series[0].values[names.indexOf(b)] ?? 0) - (d.series[0].values[names.indexOf(a)] ?? 0)).slice(0, 11) : names
+  const faint = seen.filter((n) => (!s.highlight.length || s.highlight.includes(n)) && !s.series[n]?.hidden && contrast(colorOf(s, d, n), s.style.background) < 1.8)
   if (faint.length) out.push({ id: 'faint', part: 'series', text: `${faint[0]} is hard to see on this background.` })
 
   if (!s.title) out.push({ id: 'title', part: 'title', text: 'Add a title that says what the chart shows.', go: { label: 'Write a title', setting: 'title.title' } })

@@ -41,11 +41,11 @@ test('drag a note, then delete it with the keyboard', async ({ editor, page }) =
 })
 
 test('target lines are added and removed', async ({ editor, page }) => {
-  await editor.openPart('Target lines')
+  await editor.openPart('Lines and ranges')
   await page.getByRole('button', { name: 'Target', exact: true }).click()
   await page.keyboard.type('20')
   await page.getByLabel('Name of line 1').fill('City goal')
-  await editor.sheet.locator('text', { hasText: 'City goal 20%' }).click()
+  await editor.sheet.locator('text', { hasText: 'City goal' }).click()
   await page.keyboard.press('Delete')
   await editor.expectChart({ lines: [] })
 })
@@ -65,9 +65,8 @@ test('resize by dragging the edge and by typing', async ({ editor, page }) => {
   const left = (await editor.sheet.boundingBox())!.x
   await page.mouse.move(grip.x - 54, grip.y + 100, { steps: 4 })
   // The edge stays under the pointer and the opposite one stays put.
-  const held = (await editor.sheet.boundingBox())!
-  expect(Math.abs(held.x + held.width - (grip.x - 54))).toBeLessThan(10)
-  expect(Math.abs(held.x - left)).toBeLessThan(1)
+  await expect.poll(async () => { const b = (await editor.sheet.boundingBox())!; return Math.abs(b.x + b.width - (grip.x - 54)) }).toBeLessThan(10)
+  expect(Math.abs((await editor.sheet.boundingBox())!.x - left)).toBeLessThan(1)
   await page.mouse.up()
   await page.getByLabel('Sheet width in pixels').fill('640')
   await page.keyboard.press('Enter')
@@ -90,9 +89,9 @@ test('a deleted chart comes back with undo', async ({ editor, page }) => {
   await editor.charts.first().hover()
   await page.locator('.strip .more').first().click()
   await page.getByRole('menuitem', { name: 'Delete' }).click()
-  await expect(editor.charts).toHaveCount(5)
+  await expect(editor.charts).toHaveCount(8)
   await page.keyboard.press('ControlOrMeta+z')
-  await expect(editor.charts).toHaveCount(6)
+  await expect(editor.charts).toHaveCount(9)
 })
 
 test('an axis end that would hide data is refused and explained', async ({ editor, page }) => {
@@ -170,9 +169,9 @@ test('a note stays under the pointer when the card is closed', async ({ editor, 
 })
 
 test('all charts can be seen, filtered and opened', async ({ editor, page }) => {
-  await page.getByRole('button', { name: 'All 6 charts' }).click()
+  await page.getByRole('button', { name: 'All 9 charts' }).click()
   const all = page.getByRole('dialog', { name: 'Your charts' })
-  await expect(all.locator('li')).toHaveCount(6)
+  await expect(all.locator('li')).toHaveCount(9)
   await all.getByLabel('Filter charts').fill('scatter')
   await expect(all.locator('li')).toHaveCount(1)
   await all.locator('.tile').click()
@@ -189,4 +188,107 @@ test('search finds choices by their own names', async ({ page }) => {
     await page.keyboard.press('Escape')
     await expect(page.locator('[cmdk-root]')).toHaveCount(0)
   }
+})
+
+test('a look with a logo is saved as a theme and used on another chart', async ({ editor, page }) => {
+  await editor.openPart('Logo')
+  const pixel = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64')
+  await page.getByLabel('Logo file').setInputFiles({ name: 'logo.png', mimeType: 'image/png', buffer: pixel })
+  await expect(editor.sheet.locator('image')).toHaveCount(1)
+  await editor.tool('Theme')
+  await page.getByLabel('Name for your theme').fill('House style')
+  await page.keyboard.press('Enter')
+  await page.keyboard.press('Escape')
+  await editor.charts.nth(1).locator('.tile').click()
+  await expect(editor.sheet.locator('image')).toHaveCount(0)
+  await editor.tool('Theme')
+  await page.getByRole('button', { name: 'House style', exact: true }).click()
+  await expect(editor.sheet.locator('image')).toHaveCount(1)
+  await page.reload()
+  await editor.tool('Theme')
+  await expect(page.getByRole('button', { name: 'House style', exact: true })).toBeVisible()
+})
+
+test('one click on an empty title is enough to write it', async ({ editor, page }) => {
+  await editor.newChart('Place\tValue\nMadrid\t5\nParis\t3')
+  await editor.sheet.getByText('Add a title').click()
+  await page.keyboard.type('Madrid leads')
+  await page.keyboard.press('Enter')
+  await editor.expectChart({ title: 'Madrid leads' })
+})
+
+test('a range is shaded, moved and removed', async ({ editor, page }) => {
+  await editor.openPart('Lines and ranges')
+  await page.getByRole('button', { name: 'Range', exact: true }).click()
+  await page.getByLabel('Name of range 1').fill('Works')
+  await page.getByRole('combobox', { name: 'End of range 1' }).click()
+  await page.getByRole('option', { name: '2024' }).click()
+  await editor.expectChart({ bands: [{ to: '2024', label: 'Works' }] })
+  await editor.sheet.locator('text', { hasText: 'Works' }).click()
+  await page.keyboard.press('Delete')
+  await editor.expectChart({ bands: [] })
+})
+
+test('every chart type can be chosen and exported', async ({ editor, page }) => {
+  await editor.newChart('Year\tNorth\tSouth\tEast\n2021\t5\t3\t8\n2022\t6\t4\t7\n2023\t9\t2\t6')
+  await editor.tool('Type')
+  const types = page.locator('.types button')
+  await expect(types).toHaveCount(21)
+  for (let i = 0; i < 21; i++) {
+    await types.nth(i).click()
+    await expect(types.nth(i)).toHaveAttribute('aria-pressed', 'true')
+    expect(await editor.sheet.locator('svg').innerHTML()).not.toMatch(/NaN|undefined|Infinity/)
+  }
+})
+
+test('point a note at something with an arrow', async ({ editor, page }) => {
+  await editor.openPart('Notes')
+  await page.getByRole('button', { name: 'Add a note' }).click()
+  await page.getByLabel('Note 1', { exact: true }).fill('A new lane opened')
+  await page.getByRole('switch', { name: 'Arrow', exact: true }).click()
+  const tip = page.getByRole('button', { name: /^Arrow tip/ }), from = (await tip.boundingBox())!
+  await page.mouse.move(from.x + 12, from.y + 12)
+  await page.mouse.down()
+  await page.mouse.move(from.x + 72, from.y - 28, { steps: 4 })
+  await page.mouse.up()
+  const to = (await tip.boundingBox())!
+  expect(Math.abs(to.x - from.x - 60) + Math.abs(to.y - from.y + 40)).toBeLessThan(4)
+  await expect.poll(async () => (await editor.saved())?.charts[0].notes[0].to?.bend).toBe(true)
+})
+
+test('the sheet holds still while its corner is dragged', async ({ editor, page }) => {
+  const before = (await editor.sheet.boundingBox())!, grip = (await page.locator('.grip.se').boundingBox())!
+  await page.mouse.move(grip.x + 10, grip.y + 10)
+  await page.mouse.down()
+  await page.mouse.move(grip.x - 70, grip.y - 90, { steps: 5 })
+  const held = (await editor.sheet.boundingBox())!
+  expect(Math.abs(held.y - before.y)).toBeLessThan(1)
+  expect(Math.abs(before.y + before.height - held.y - held.height - 100)).toBeLessThan(2)
+  await page.mouse.up()
+})
+
+test('a deleted theme comes back with undo, and nothing else changes', async ({ editor, page }) => {
+  await page.getByLabel('Sheet width in pixels').fill('700')
+  await page.keyboard.press('Enter')
+  await editor.tool('Theme')
+  await page.getByLabel('Name for your theme').fill('Brand')
+  await page.getByRole('button', { name: 'Save theme' }).click()
+  await page.getByRole('button', { name: 'Delete theme Brand' }).click()
+  await expect(page.getByRole('button', { name: 'Brand', exact: true })).toHaveCount(0)
+  await page.keyboard.press('Escape')
+  await page.keyboard.press('ControlOrMeta+z')
+  await editor.tool('Theme')
+  await expect(page.getByRole('button', { name: 'Brand', exact: true })).toBeVisible()
+  await editor.expectChart({ width: 700 })
+})
+
+test('typing after one click on a cell replaces it', async ({ editor, page }) => {
+  await editor.tool('Data')
+  await page.locator('[data-cell="1-1"]').click()
+  await page.keyboard.type('9')
+  await expect(page.locator('[data-cell="1-1"]')).toHaveValue('9')
+  await page.locator('[data-cell="1-1"]').click()
+  await page.keyboard.press('ArrowRight')
+  await page.keyboard.type('5')
+  await expect(page.locator('[data-cell="1-1"]')).toHaveValue('95')
 })

@@ -35,5 +35,17 @@ export const samples = (): Spec[] => {
       marks: { ...base.marks, numbers: 'on', radius: 0 },
       table: parseText(`Age,Daily,Weekly,Rarely\n18–29,28,45,27\n30–44,41,42,17\n45–64,55,33,12\n65+,68,24,8`),
     }),
+    newSpec({
+      type: 'heatmap', title: 'The pool is busiest on weekday evenings', description: 'Swimmers per hour', source: SAMPLE_SOURCE, style: theme('harbour'),
+      table: parseText(`Time,Mon,Tue,Wed,Thu,Fri,Sat,Sun\n7–9,42,45,40,44,31,12,8\n9–12,18,20,22,19,24,46,51\n12–15,30,28,33,27,25,58,62\n15–18,48,52,55,50,41,49,44\n18–21,71,78,74,69,38,21,17`),
+    }),
+    newSpec({
+      type: 'column-waterfall', title: 'Grants kept the festival out of the red', description: 'Income and costs in 2025, thousands of euros', source: SAMPLE_SOURCE, style: theme('gazette'),
+      table: parseText(`Item,Amount\nTickets,310\nFood,95\nArtists,-240\nVenue,-118\nCrew,-76\nGrants,54`),
+    }),
+    newSpec({
+      type: 'bump', title: 'Lisbon climbed from last to second', description: 'Rank by new cultural venues each year', source: SAMPLE_SOURCE, style: theme('signal'), highlight: ['Lisbon'],
+      table: parseText(`Year,Madrid,Paris,Rome,Berlin,Lisbon\n2019,10,12,9,7,3\n2020,11,10,9,8,4\n2021,9,12,10,11,6\n2022,13,12,8,11,9\n2023,14,10,9,11,12\n2024,15,11,9,10,13`),
+    }),
   ]
 }

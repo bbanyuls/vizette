@@ -27,7 +27,7 @@ export class Editor {
   async openPart(name: string) { await this.overview(); await this.panel.locator('.row', { hasText: name }).click() }
   async exportAs(name: string) {
     await this.page.getByRole('button', { name: 'Export' }).click()
-    await this.page.getByRole('menuitem', { name }).click()
+    await this.page.getByRole('menuitem', { name, exact: true }).click()
   }
   async newChart(data: string) {
     await this.page.getByRole('button', { name: 'New chart' }).click()
