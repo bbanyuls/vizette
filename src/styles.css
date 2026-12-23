@@ -509,6 +509,17 @@ textarea.field { resize: vertical; display: block; }
 .spot { display: grid; place-items: center; height: min(200px, calc((100vh - 340px) / 2)); }
 .spot > span { display: flex; flex-direction: column; border-radius: 4px; overflow: hidden; }
 .spot svg { display: block; width: 100%; height: auto; }
+.spot > span { position: relative; isolation: isolate; }
+.spot .art { position: absolute; inset: 0; z-index: -1; width: 100%; height: 100%; }
+.spot .on { border-radius: 3px; overflow: hidden; box-shadow: 0 2px 8px rgb(0 0 0 / .22); }
+.places .dialog-foot { gap: 8px; }
+.behind { margin-right: auto; }
+.behind > span { margin-right: 4px; color: var(--t2); }
+.behind button { width: 28px; height: 28px; border-radius: 50%; box-shadow: inset 0 0 0 1px rgb(0 0 0 / .08); transition: transform .12s; }
+.behind button:active { transform: scale(.94); }
+.behind button[aria-pressed='true'] { outline: 2px solid var(--accent); outline-offset: 2px; }
+.behind button:focus-visible { outline: 2px solid var(--t1); outline-offset: 2px; }
+.behind .none { background: linear-gradient(135deg, var(--panel) 47%, var(--t2) 47% 53%, var(--panel) 53%); box-shadow: inset 0 0 0 1px var(--line); }
 .dialog.replace { max-height: calc(100vh - 32px); overflow: auto; }
 .dialog.replace .data { min-height: min(320px, calc(100vh - 340px)); }
 .feed-changes { display: grid; gap: 6px; padding: 12px; border: 1px solid var(--line); border-radius: 8px; overflow-wrap: anywhere; max-height: 160px; overflow: auto; font-variant-numeric: tabular-nums; }

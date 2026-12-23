@@ -71,16 +71,18 @@ function start() {
   return { gl, to: (name: string) => { if (!known.has(name)) known.set(name, gl.getUniformLocation(program, name)); return known.get(name)! } }
 }
 
-/** Paints a scene into a canvas. Without WebGL the canvas stays clear, and shows the plain gradient behind it. */
-export function paint(canvas: HTMLCanvasElement, s: Scene) {
+/** Paints a scene into a canvas, with grain of `scale` pixels. Without WebGL the canvas stays clear, and shows the plain gradient behind it. */
+export function paint(canvas: HTMLCanvasElement, s: Scene, scale = canvas.width / canvas.clientWidth) {
   if (painter === undefined) painter = start()
   const { width: w, height: h } = canvas
   if (!painter || !w || !h) return
   const { gl, to } = painter, own = gl.canvas as HTMLCanvasElement
   if (own.width !== w || own.height !== h) { own.width = w; own.height = h; gl.viewport(0, 0, w, h) }
-  gl.uniform2f(to('size'), w, h); gl.uniform1f(to('scale'), w / canvas.clientWidth); gl.uniform1f(to('seed'), s.seed); gl.uniform1f(to('open'), s.open); gl.uniform2f(to('press'), ...s.at)
+  gl.uniform2f(to('size'), w, h); gl.uniform1f(to('scale'), scale); gl.uniform1f(to('seed'), s.seed); gl.uniform1f(to('open'), s.open); gl.uniform2f(to('press'), ...s.at)
   gl.uniform4fv(to('line'), s.lines[0].flatMap((v, i) => [v, s.lines[1][i], s.lines[2][i], 0])); gl.uniform3fv(to('before'), s.from.flat()); gl.uniform3fv(to('after'), s.to.flat())
   gl.drawArrays(gl.TRIANGLES, 0, 3)
   canvas.getContext('2d')!.drawImage(own, 0, 0)
 }
+/** What a canvas shows when it does not move to another scene. */
+export const settled = (lines: Lines, colors: Lab[], seed = 4.4): Scene => ({ lines, from: colors, to: colors, at: [0.5, 0.5], open: 9, seed })
 export const plain = (c: Lab[]) => `linear-gradient(160deg, ${css(c[2])}, ${css(c[3])} 48%, ${css(c[1])} 52%, ${css(c[0])})`

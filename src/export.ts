@@ -14,6 +14,9 @@ import { allMaps } from './ui/maps'
 import { versionsFor } from './ui/kept'
 import type { Template } from './ui/templates'
 import type { Spec } from './chart/types'
+import type { OnPicture } from './picture/lines'
+import { paint, settled } from './picture/paint'
+import { css, shades } from './picture/shades'
 
 const FILES: Record<string, string> = {
   'Schibsted Grotesk Variable': schibsted, 'Source Serif 4 Variable': serif, 'Sofia Sans Condensed Variable': sofia,
@@ -78,8 +81,8 @@ async function drawable(url: string, s: Spec, faces: number): Promise<HTMLImageE
   }
 }
 
-/** `clear` is room above and below the sheet, in its own color. */
-export async function toPng(s: Spec, scale = 2, bare = false, [above, below]: [number, number] = [0, 0]) {
+/** Draws the sheet as an image, which goes on for `high` units because of the test letters below it. */
+async function onCanvas(s: Spec, bare: boolean, put: (c: HTMLCanvasElement, g: CanvasRenderingContext2D, sheet: HTMLImageElement, high: number) => void) {
   const said = letters(s), faces = said.length + 1, high = s.height + BELOW
   const svg = (await toSvg(s, bare)).replace(/viewBox="0 0 (\S+) \S+" width="(\S+)" height="\S+"/, `viewBox="0 0 $1 ${high}" width="$2" height="${high}"`)
     .replace(/<\/svg>$/, ['H', ...said.map((x) => x[3])].map((t, i) => `<text x="${i * ROOM + 8}" y="${high - 10}" font-size="24">${t}</text>`).join('') + '</svg>')
@@ -87,17 +90,43 @@ export async function toPng(s: Spec, scale = 2, bare = false, [above, below]: [n
   try {
     const img = await drawable(url, s, faces)
     const c = document.createElement('canvas')
-    c.width = s.width * scale
-    c.height = (above + s.height + below) * scale
-    const g = c.getContext('2d')!
-    g.drawImage(img, 0, above * scale, c.width, high * scale)
-    g.fillStyle = s.style.background
-    g.fillRect(0, 0, c.width, above * scale)
-    // This also covers the test letters, which stand below the sheet.
-    g.fillRect(0, (above + s.height) * scale, c.width, below * scale)
+    put(c, c.getContext('2d')!, img, high)
     return await new Promise<Blob>((ok, no) => c.toBlob((b) => (b ? ok(b) : no(new Error('PNG failed'))), 'image/png'))
   } finally { URL.revokeObjectURL(url) }
 }
+/** `clear` is room above and below the sheet, in its own color. */
+export const toPng = (s: Spec, scale = 2, bare = false, [above, below]: [number, number] = [0, 0]) => onCanvas(s, bare, (c, g, sheet, high) => {
+  c.width = s.width * scale
+  c.height = (above + s.height + below) * scale
+  g.drawImage(sheet, 0, above * scale, c.width, high * scale)
+  g.fillStyle = s.style.background
+  g.fillRect(0, 0, c.width, above * scale)
+  // This also covers the test letters, which stand below the sheet.
+  g.fillRect(0, (above + s.height) * scale, c.width, below * scale)
+})
+/** The sheet on a picture painted from its own lines, in the shades of `color`. */
+export const toPicture = ({ spec: s, x, y, lines, width, height }: OnPicture, color: string, scale: number) => onCanvas(s, false, (c, g, sheet, high) => {
+  c.width = width * scale
+  c.height = height * scale
+  const colors = shades(color), way = g.createLinearGradient(0, 0, c.width * 0.35, c.height)
+  // This shows where a browser cannot paint the lines.
+  for (const [at, i] of [[0, 2], [0.48, 3], [0.52, 1], [1, 0]]) way.addColorStop(at, css(colors[i]))
+  g.fillStyle = way
+  g.fillRect(0, 0, c.width, c.height)
+  paint(c, settled(lines, colors), scale)
+  g.scale(scale, scale)
+  const round = Math.min(width, height) * 0.015
+  g.beginPath()
+  g.roundRect(x, y, s.width, s.height, round)
+  g.shadowColor = 'rgb(0 0 0 / .22)'
+  g.shadowBlur = round * 3 * scale
+  g.shadowOffsetY = round * scale
+  g.fillStyle = s.style.background
+  g.fill()
+  g.shadowColor = 'transparent'
+  g.clip()
+  g.drawImage(sheet, x, y, s.width, high)
+})
 
 const fileName = (s: Pick<Spec, 'title'>) => (s.title || 'chart').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').replace(/^(.{1,60})(-.*)?$/, '$1').slice(0, 60) || 'chart'
 
@@ -134,11 +163,12 @@ export async function saveAll(charts: Spec[], name: string, step: (done: number)
   await zip(files, fileName({ title: name }))
 }
 /** One chart at several sizes: a picture on its own, or all of them in one file. */
-export async function savePictures(list: { name: string; spec: Spec; scale: number; clear?: [number, number] }[], title: string, step: (done: number) => void) {
+export async function savePictures(list: { name: string; spec: Spec; scale: number; clear?: [number, number]; on?: OnPicture }[], color: string | undefined, title: string, step: (done: number) => void) {
   const base = fileName({ title }), as = (name: string) => `${base}-${fileName({ title: name })}.png`
-  if (list.length === 1) return save(await toPng(list[0].spec, list[0].scale, false, list[0].clear), as(list[0].name))
+  const draw = (p: (typeof list)[number]) => (p.on && color ? toPicture(p.on, color, p.scale) : toPng(p.spec, p.scale, false, p.clear))
+  if (list.length === 1) return save(await draw(list[0]), as(list[0].name))
   const files: Record<string, Uint8Array> = {}
-  for (const [i, p] of list.entries()) { step(i); files[as(p.name)] = await bytes(toPng(p.spec, p.scale, false, p.clear)) }
+  for (const [i, p] of list.entries()) { step(i); files[as(p.name)] = await bytes(draw(p)) }
   await zip(files, base)
 }
 export const saveBackup = async (charts: Spec[], themes: Theme[], templates: Template[]) => save(new Blob([JSON.stringify({ app: 'datahandle', charts, themes, templates, maps: await allMaps(), versions: await versionsFor(charts) })], { type: 'application/json' }), `datahandle-${new Date().toISOString().slice(0, 10)}.json`)
