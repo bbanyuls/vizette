@@ -196,6 +196,7 @@ h1 { font-size: clamp(44px, 5.05vw, 96px); line-height: .98; }
 /* The dotted desk of the editor, as wide as the page. It fades where it ends. */
 .stage::before { content: ''; position: absolute; inset: 0; z-index: -1; background: radial-gradient(circle, light-dark(#c4c4ca, #45454a) 1px, transparent 1.4px) 50% 50% / 20px 20px; mask: linear-gradient(transparent, #000 16% 84%, transparent); }
 .stage .dock { position: absolute; bottom: 24px; left: 50%; translate: -50%; margin: 0; gap: 20px; padding: 6px 6px 6px 8px; }
+.stage select { display: none; }
 .stage .picks { font-size: 14px; } .stage .picks button { height: 32px; padding: 0 12px; white-space: nowrap; }
 .stage output { color: var(--t2); font-variant-numeric: tabular-nums; } .stage output[data-words] { font-variant-numeric: normal; }
 .pulled { position: relative; box-shadow: 0 0 0 1px light-dark(rgb(23 23 23 / .06), rgb(237 237 237 / .1)), 0 24px 48px -20px rgb(0 0 0 / .3); }
@@ -250,6 +251,11 @@ h1 { font-size: clamp(44px, 5.05vw, 96px); line-height: .98; }
   .dock { margin-top: 0; }
   .near { left: 50% !important; top: calc(100% + 12px) !important; translate: -50% 0; max-width: 100%; }
 }
+@media (max-width: 880px) {
+  .stage .picks { display: none; }
+  .stage select { display: block; min-width: 0; height: 40px; padding: 0 8px; border: 0; border-radius: 9px; background: var(--well); color: inherit; font: inherit; }
+  .stage .dock { bottom: 16px; }
+}
 @media (max-width: 759px) {
   :root { --stage: 470px; font-size: 17px; line-height: 26px; }
   .yours footer { display: grid; }
@@ -266,17 +272,18 @@ h1 { font-size: clamp(44px, 5.05vw, 96px); line-height: .98; }
   .seen td { padding-inline: 6px; }
   .seen td:first-child { padding-left: 8px; }
   .seen td[colspan] { white-space: normal; }
-  .bar { flex-wrap: wrap; justify-content: flex-start; }
-  .picks { gap: 0; margin-inline: calc(-1 * var(--side)); padding-inline: var(--side); max-width: 100vw; overflow-x: auto; scrollbar-width: none; font-size: 15px; }
-  .picks button:not(.press) { padding-inline: 11px; } .picks .press { margin-left: 6px; }
+  .picks { flex-wrap: wrap; gap: 4px 0; font-size: 14px; }
+  .picks button:not(.press) { padding-inline: 8px; } .picks .press { margin-left: 4px; padding-inline: 10px; }
   .picks button { white-space: nowrap; }
-  .sizes .picks button:first-child { display: none; }
   .row { --w: calc(100vw - 48px); }
   .stand span { display: none; }
   .near button:not(.swatch), .dock .icon, .look { min-width: 40px; height: 40px; }
   .near .swatch { width: 32px; height: 40px; }
   .dock { flex-wrap: wrap; justify-content: center; gap: 6px 4px; }
-  .stage .dock { width: calc(100vw - 24px); max-width: none; padding: 6px 10px; } .stage .picks { width: calc(100% + 20px); margin: 0 -10px; padding: 0 4px; max-width: none; } .stage .take { width: 100%; justify-content: space-between; }
+  .stage .dock { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; width: min(374px, 100vw - 24px); padding: 8px; }
+  .stage .take { display: contents; }
+  .stage output { grid-area: 2 / 1; padding-left: 8px; font-size: 13px; white-space: normal; }
+  .stage .take button { grid-area: 1 / 2 / span 2; height: 44px; }
   .dock > * { order: 1; }
   .dock > [aria-label=Type] { order: 0; flex: 1; justify-content: space-between; gap: 0; }
   .dock > div + div { gap: 4px; }
@@ -287,7 +294,10 @@ h1 { font-size: clamp(44px, 5.05vw, 96px); line-height: .98; }
   .wall > div { grid-column: auto; }
   .names { grid-template-columns: repeat(3, auto); gap: 0 22px; }
   .names button { min-height: 40px; font-size: 21px; }
-  .stage { padding: 32px 28px 140px; }
+  .stage { padding: 32px 28px 144px; }
   .top { height: 56px; } .intro { padding-top: 8px; } .intro .phone { margin-top: 16px; }
+}
+@media (max-width: 359px) {
+  .bar .picks .press { flex-basis: 100%; margin: 0; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
