@@ -4,6 +4,7 @@ import { useMaps } from './Chart'
 import { runChecks } from '../chart/checks'
 import { render, settled, type Spots } from '../chart/render'
 import { together } from '../chart/tip'
+import { sparkline } from '../chart/told'
 import { runs } from '../chart/words'
 import { onColor } from '../chart/color'
 import { hasPoints, SIZE, type Note, type Spec } from '../chart/types'
@@ -62,7 +63,7 @@ export function Canvas({ onData, onSearch }: { onSearch: () => void; onData: () 
   const [room, setRoom] = useState({ w: 0, h: 0 })
   const [boxes, setBoxes] = useState<Box[]>([])
   const [hover, setHover] = useState<Box[]>([])
-  const [tip, setTip] = useState<{ x: number; y: number; text: string; all: ReturnType<typeof together> } | null>(null)
+  const [tip, setTip] = useState<{ x: number; y: number; text: string; spark: string; all: ReturnType<typeof together> } | null>(null)
   const editing = useStore((s) => s.editing), setEditing = (id: string | null) => useStore.setState({ editing: id })
   const sight = useStore((s) => s.sight)
   const last = useRef<string | null>(null)
@@ -175,9 +176,9 @@ export function Canvas({ onData, onSearch }: { onSearch: () => void; onData: () 
     const id = partAt(e.target)
     setHover(id && id !== 'chart' && id !== picked ? find(id) : [])
     // The fill of an area may lie over the points of another.
-    const on = document.elementsFromPoint(e.clientX, e.clientY).find((el) => el.matches('.paper-svg circle[data-c]')) ?? (e.target as Element), text = on.getAttribute('data-tip')
+    const on = document.elementsFromPoint(e.clientX, e.clientY).find((el) => el.matches('.paper-svg circle[data-c]')) ?? (e.target as Element), text = spec.tip.show === 'none' ? null : on.getAttribute('data-tip')
     const p = paper.current!.getBoundingClientRect()
-    setTip(text ? { x: e.clientX - p.x, y: e.clientY - p.y, text, all: together(on) } : null)
+    setTip(text ? { x: e.clientX - p.x, y: e.clientY - p.y, text, spark: on.getAttribute('data-spark') ?? '', all: together(on) } : null)
   }
 
   const kind = picked?.split(':')[0] ?? ''
@@ -244,7 +245,7 @@ export function Canvas({ onData, onSearch }: { onSearch: () => void; onData: () 
             style={{ ...typing, caretColor: size.text, color: written ? 'transparent' : size.text }} />
           {phrase && <WordBar spec={spec} text={phrase} left={edBox.x - 7} top={top - 7 + high + 8} onDone={() => { setEditing(null); paper.current?.focus() }} />}
         </>}
-        {tip && <div className="tip" style={{ left: tip.x, top: tip.y - 14 }}>{tip.all ? <><b>{tip.all.head}</b>{tip.all.rows.map((r, i) => <div key={i} data-on={r.on || undefined}><i style={{ background: r.color }} />{r.name}<em>{r.value}</em></div>)}</> : tip.text}</div>}
+        {tip && <div className="tip" style={{ left: tip.x, top: tip.y - 14 }}>{tip.all ? <><b>{tip.all.head}</b>{tip.all.rows.map((r, i) => <div key={i} data-on={r.on || undefined}><i style={{ background: r.color }} />{r.name}<em>{r.value}</em></div>)}</> : tip.text}{tip.spark && <svg className="spark" viewBox="0 0 120 32"><polyline points={sparkline(tip.spark, 120, 32)} /></svg>}</div>}
         {aimed?.to && !editing && <button className="aim" aria-label="Arrow tip. Arrow keys move it" style={{ left: aimed.to.x * spec.width * scale, top: aimed.to.y * spec.height * scale }}
           onPointerDown={(e) => { const from = aimed.to!; drag(e, (dx, dy) => aim(aimed, from.x + dx / spec.width, from.y + dy / spec.height, 'aim'), () => {}) }}
           onKeyDown={(e) => {
