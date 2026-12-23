@@ -213,6 +213,13 @@ export function writeDates(cats: string[], as: 'year' | 'month' | 'day' | 'full'
   const f = new Intl.DateTimeFormat(locale === 'en-US' ? 'en-GB' : locale, { ...(undated ? rest : { ...rest, ...(year && { year }) }), timeZone: 'UTC' })
   return ts.map((t) => f.format(t))
 }
+/** Labels as people read them. Dates written for computers, such as 2024-03-01, are rewritten unless the user chose a style. */
+export function sayCats(cats: string[], as: 'typed' | 'year' | 'month' | 'day' | 'full', locale: string): string[] {
+  if (as !== 'typed') return writeDates(cats, as, locale) ?? cats
+  if (!cats.length || !cats.every((c) => /^\d{4}-\d\d(-\d\d)?$/.test(c))) return cats
+  const months = cats.every((c) => c.length === 7 || c.endsWith('-01'))
+  return writeDates(cats, cats.length > 1 && cats.every((c) => c.endsWith('-01-01')) ? 'year' : months ? 'month' : 'full', locale) ?? cats
+}
 const DAY = 864e5
 /** Steps a time axis can take, from a quarter of an hour to a century: `[days, 0]` or `[0, months]`. */
 const STEPS: [number, number][] = [...[1 / 96, 1 / 24, 1 / 8, 1 / 4, 1 / 2].map((d): [number, number] => [d, 0]), [1, 0], [7, 0], [14, 0], [0, 1], [0, 2], [0, 3], [0, 6], ...[1, 2, 5, 10, 20, 50, 100].map((y): [number, number] => [0, y * 12])]
@@ -304,7 +311,9 @@ export function facing(table: string[][]): { table: string[][]; turned: boolean 
   const { cats, series } = readTable(table), names = series.map((x) => x.name)
   if (series.length < 3 || cats.length > 40 || isTime(cats) || !isTime(names)) return { table, turned: false }
   // Other columns, such as country codes, hold no numbers and would only be in the way.
-  return { table: transpose(table.map((r) => [r[0], ...series.map((x) => r[x.col] ?? '')])), turned: true }
+  const down = transpose(table.map((r) => [r[0], ...series.map((x) => r[x.col] ?? '')]))
+  // The heading of the old labels says nothing about the years that stand under it now.
+  return { table: [['', ...down[0].slice(1)], ...down.slice(1)], turned: true }
 }
 
 /** Whether most dates follow the one before by a single day. */

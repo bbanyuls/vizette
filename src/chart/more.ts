@@ -15,6 +15,8 @@ export interface Kit {
   s: Spec; d: Data; thumb: boolean; live: boolean; box: Box; cats: string[]; cols: Column[]
   w: (t: string, size?: number, weight?: number) => number
   text: (x: number, y: number, t: string, a?: TextLook) => string
+  /** A label as people read it, such as a date. */
+  say: (cat: string) => string
   fitted: (t: string, max: number, lines: number) => string[]
   clip: (t: string, max: number, weight?: number) => string
   part: (id: string, body: string) => string
@@ -62,6 +64,11 @@ export function scaleKey(k: Kit, L: number, T: number, R: number, whole: number[
   k.put(k.part('legend', k.text(L, T + fs, a) + stops.map((v, i) => rect(at + (wide * i) / 24, T + fs * 0.2, wide / 24 + 0.5, fs * 0.9, shade(v, whole))).join('') + k.text(at + wide + 8, T + fs, k.num(whole[1]))))
 }
 
+/** How many lines of a name fit in a row. */
+const rowsIn = (high: number, fs: number) => Math.max(1, Math.min(3, Math.floor(high / (fs * 1.15))))
+/** Lines of a name, centered on the middle of its row. */
+const stacked = (lines: string[], mid: number, fs: number, draw: (t: string, y: number) => string) => lines.map((t, i) => draw(t, mid + fs * 0.35 + (i - (lines.length - 1) / 2) * fs * 1.1)).join('')
+
 /** A table whose cells are shaded by value. */
 export function heatmap(k: Kit) {
   const { s, thumb, cats, cols } = k, { style: st, marks: mk } = s, fs = st.textSize
@@ -73,7 +80,7 @@ export function heatmap(k: Kit) {
     scaleKey(k, L, T, R, whole, shade)
     T += fs * 1.4 + 14
   }
-  const lab = thumb || !s.labels.show ? 0 : Math.min(Math.max(...cats.map((c) => k.w(c))) + 12, (R - L) * 0.32)
+  const lab = thumb || !s.labels.show ? 0 : Math.min(Math.max(...cats.map((c) => k.w(k.say(c)))) + 12, (R - L) * 0.32)
   const cw = (R - L - lab) / cols.length, gap = cw > 14 ? 2 : 0
   if (!thumb) {
     const heads = cols.map((c) => k.fitted(c.name, cw - 6, 3)), deep = Math.max(...heads.map((h) => h.length)), skip = Math.ceil((fs * 2.2) / cw)
@@ -81,7 +88,7 @@ export function heatmap(k: Kit) {
     T += deep * fs * 1.15 + 8
   }
   const ch = (B - T) / cats.length, vgap = ch > 8 ? gap : 0
-  if (lab) k.put(k.part('labels', cats.map((c, r) => (r % Math.ceil((fs * 1.15) / ch) ? '' : k.text(L, T + ch * (r + 0.5) + fs * 0.35, k.clip(c, lab - 10), { fill: st.text }))).join('')))
+  if (lab) k.put(k.part('labels', cats.map((c, r) => (r % Math.ceil((fs * 1.15) / ch) ? '' : stacked(k.fitted(k.say(c), lab - 10, rowsIn(ch, fs)), T + ch * (r + 0.5), fs, (t, y) => k.text(L, y, t, { fill: st.text })))).join('')))
   const widest = Math.max(0, ...every.map((v) => k.w(k.num(v), fs, 500)))
   const written = !thumb && mk.numbers !== 'off' && widest < cw - 8 && ch > fs * 1.3
   cols.forEach((c, i) => {
@@ -162,14 +169,14 @@ export function waffle(k: Kit) {
   const share = hundred(rows.map((q) => q.v))
   // A part too small for a square is not called a whole percent.
   const says = (q: (typeof rows)[number], i: number) => (mk.numbers === 'off' ? '' : mk.numbers === 'on' ? k.num(q.v) : percent(s.format.locale, share[i] ? q.v / total : 0.001))
-  const lh = Math.min(fs * 2, side / Math.max(1, rows.length)), room = R - x0 - side - 28
+  const each = side / Math.max(1, rows.length), room = R - x0 - side - 28, two = each >= fs * 2.7 && rows.some((q, i) => k.w(q.name, fs, 600) > room - fs * 1.8 - k.w(says(q, i), fs, 700)), lh = Math.min(fs * (two ? 2.9 : 2), each)
   let at = 0
   rows.forEach((q, i) => {
     const tip = k.tip(`${q.name}: ${k.num(q.v)}\n${percent(s.format.locale, q.v / total)} of total`)
     let g = Array.from({ length: share[i] }, () => { const c = at++; return rect(x0 + (c % 10) * cell, y0 + Math.floor(c / 10) * cell, cell * 0.9, cell * 0.9, q.color, ` rx="${thumb ? 0 : Math.min(mk.radius, cell / 2)}"${tip}`) }).join('')
     if (named) {
       const y = y0 + lh * (i + 0.5), box = fs * 0.85, n = says(q, i)
-      g += rect(x0 + side + 28 - cell * 0.1, y - box / 2, box, box, q.color, ` rx="${box / 4}"`) + k.text(x0 + side + 28 + fs * 1.3, y + fs * 0.35, k.clip(q.name, room - fs * 1.8 - k.w(n, fs, 700), 500), { fill: st.text, weight: s.highlight.includes(q.name) ? 700 : 500, tail: n })
+      g += rect(x0 + side + 28 - cell * 0.1, y - box / 2, box, box, q.color, ` rx="${box / 4}"`) + (() => { const lines = k.fitted(q.name, room - fs * 1.8 - k.w(n, fs, 700), two ? 2 : 1); return stacked(lines, y, fs, (t, at) => k.text(x0 + side + 28 + fs * 1.3, at, t, { fill: st.text, weight: s.highlight.includes(q.name) ? 700 : 500, tail: t === lines.at(-1) ? n : '' })) })()
     }
     k.put(k.part('series:' + q.name, g))
   })
@@ -179,7 +186,7 @@ export function waffle(k: Kit) {
 export function butterfly(k: Kit) {
   const { s, thumb, cats, cols } = k, { style: st, marks: mk } = s, fs = st.textSize
   let [L, T, R, B] = k.box
-  const lab = thumb ? 3 : !s.labels.show ? 12 : Math.min(Math.max(...cats.map((c) => k.w(c, fs, 400))) + 24, (R - L) * 0.34)
+  const lab = thumb ? 3 : !s.labels.show ? 12 : Math.min(Math.max(...cats.map((c) => k.w(k.say(c), fs, 400))) + 24, (R - L) * 0.34)
   const cx = (L + R) / 2, sides = [[cx - lab / 2, L, -1], [cx + lab / 2, R, 1]]
   const all = real(cols.flatMap((c) => c.v)).filter((v) => v > 0)
   if (!thumb) {
@@ -207,7 +214,7 @@ export function butterfly(k: Kit) {
         + (written ? k.text(end + way * 7, y + th / 2 + fs * 0.35, k.num(n), { anchor: way > 0 ? 'start' : 'end', weight: 500, fill: st.text }) : '')
     }).join('')))
   })
-  if (!thumb && s.labels.show) k.put(k.part('labels', cats.map((c, r) => (r % skip ? '' : k.text(cx, T + band * (r + 0.5) + fs * 0.35, k.clip(c, lab - 12), { anchor: 'middle', fill: st.text }))).join('')))
+  if (!thumb && s.labels.show) k.put(k.part('labels', cats.map((c, r) => (r % skip ? '' : stacked(k.fitted(k.say(c), lab - 16, rowsIn(band, fs)), T + band * (r + 0.5), fs, (t, y) => k.text(cx, y, t, { anchor: 'middle', fill: st.text })))).join('')))
 }
 
 /** Places in each row, 1 for the largest. Equal values share a place but keep a line of their own. */
@@ -226,7 +233,7 @@ export function bump(k: Kit) {
   let [L, T, R, B] = k.box
   const names = thumb || s.legend === 'none' ? 0 : Math.min(Math.max(...cols.map((c) => k.w(c.name, fs, 700))) + 14, (R - L) * 0.32)
   // Long names wrap when that keeps all of them. Dates are short, and thinned out instead.
-  const room = (R - L - names) / Math.max(1, cats.length) - 8, wrapped = room > fs * 4 && !isTime(cats) && cats.some((c) => k.w(c) > room), heads = cats.map((c) => (wrapped ? k.fitted(c, room, 3) : [c]))
+  const room = (R - L - names) / Math.max(1, cats.length) - 8, wrapped = room > fs * 4 && !isTime(cats) && cats.some((c) => k.w(c) > room), heads = cats.map((c) => (wrapped ? k.fitted(c, room, 3) : [k.say(c)]))
   if (!thumb && s.labels.show) B -= fs * (0.7 + 1.2 * Math.max(...heads.map((h) => h.length)))
   const step = (B - T) / cols.length, rad = thumb ? 1.6 : Math.min(step * 0.42, fs * 0.95)
   const l = L + rad, r = R - names - rad, x = (i: number) => (cats.length === 1 ? (l + r) / 2 : l + ((r - l) * i) / (cats.length - 1)), y = (slot: number) => T + step * (slot + 0.5)
@@ -247,7 +254,7 @@ export function bump(k: Kit) {
       }
       if (k.live) g += `<circle cx="${x(i)}" cy="${y(p.slot)}" r="${Math.max(9, rad)}" fill="transparent"${k.tip(`${cats[i]}\n${c.name}: ${p.place}. ${k.num(c.v[i]!)}`)}/>`
     })
-    if (names) g += k.text(x(last) + rad + 8, y(pts[last]!.slot) + fs * 0.35, k.clip(c.name, names - 10, 600), { fill: strong(c.name) || !s.highlight.length ? st.text : st.muted, weight: strong(c.name) ? 700 : 500, halo: last < cats.length - 1 })
+    if (names) g += stacked(k.fitted(c.name, names - 14, rowsIn(step, fs)), y(pts[last]!.slot), fs, (t, at) => k.text(x(last) + rad + 8, at, t, { fill: strong(c.name) || !s.highlight.length ? st.text : st.muted, weight: strong(c.name) ? 700 : 500, halo: last < cats.length - 1 }))
     k.put(k.part('series:' + c.name, g))
   })
   if (!thumb && s.labels.show) {

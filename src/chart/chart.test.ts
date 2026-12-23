@@ -349,7 +349,7 @@ describe('charts tell the truth', () => {
   })
   it('turns a table with years across the top, and leaves others alone', () => {
     const wide = parseText('Country,Code,2019,2020,2021\nSpain,ES,1,2,3\nItaly,IT,4,5,6')
-    expect(facing(wide)).toEqual({ turned: true, table: [['Country', 'Spain', 'Italy'], ['2019', '1', '4'], ['2020', '2', '5'], ['2021', '3', '6']] })
+    expect(facing(wide)).toEqual({ turned: true, table: [['', 'Spain', 'Italy'], ['2019', '1', '4'], ['2020', '2', '5'], ['2021', '3', '6']] })
     expect(facing(parseText('City,2015,2025\nMadrid,3,4')).turned).toBe(false)
   })
   it('reads times of day, and keeps weekdays in order', () => {

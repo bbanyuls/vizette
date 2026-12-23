@@ -133,7 +133,7 @@ export function table(k: Kit) {
     return { kind, head, id, cells, v, color, need: Math.max(need, Math.min(fair(head), wide * 0.2)), grow: { name: 0.4, word: 0.3, number: 0.4, shade: 0.8, bar: 3, trend: 2 }[kind], at: 0, wide: 0 }
   }
   const list = [
-    make('name', s.table[0][0], 'labels', cats),
+    make('name', s.table[0][0], 'labels', cats.map(k.say)),
     ...wordColumns(s).map((q) => make('word', q.name, 'labels', cats.map((c) => q.of.get(c) ?? ''))),
     ...cols.map((c) => { const say = k.writer(real(c.v)); return make(s.series[c.name]?.show ?? (cols.length === 1 ? 'bar' : 'number'), c.name, 'series:' + c.name, c.v.map((v) => (v === null ? '–' : say(v))), c.v, c.color) }),
     ...(trend ? [make('trend', `${cols[0].name} to ${cols.at(-1)!.name}`, 'marks', [])] : []),

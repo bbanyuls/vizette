@@ -41,6 +41,15 @@ function nearest(spots: Spots, x: number, y: number, most: number) {
 /** Space beside the sheet for the settings card and the height label. */
 const CARD = 296, GAP = 56
 
+const pen = document.createElement('canvas').getContext('2d')!
+/** How far below the top of a line of text its letters stand. */
+function baseline(font: string, weight: number, size: number, lead: number) {
+  pen.font = `${weight} ${size}px '${font}'`
+  // Browsers lay out lines with whole pixels above and below the letters.
+  const m = pen.measureText('A'), up = Math.round(m.fontBoundingBoxAscent), down = Math.round(m.fontBoundingBoxDescent)
+  return Math.floor((lead * size - up - down) / 2) + up
+}
+
 export function Canvas({ onData, onSearch }: { onSearch: () => void; onData: () => void }) {
   const spec = useChart()
   const picked = useStore((s) => s.picked)
@@ -161,9 +170,13 @@ export function Canvas({ onData, onSearch }: { onSearch: () => void; onData: () 
   const mirror = useRef<HTMLDivElement>(null)
   const written = editing ? textOf(spec, editing) : '', phrase = editing && editing !== 'source' && chosen !== written.trim() && written.includes(chosen) ? chosen : ''
   const wide = kind === 'note' && edBox ? Math.max(200, edBox.w + 40) : (spec.width - size.padding * 2) * scale + 14, high = edBox ? Math.max(edBox.h, 20) + 16 : 0
+  const letter = (kind === 'title' ? size.titleSize : size.textSize + 1) * scale, lead = kind === 'title' ? 1.16 : 1.4
+  // The words must not move when they become a field, so both stand on the same line.
+  const line = editing && paper.current?.querySelector(`[data-part="${CSS.escape(editing)}"] text`)?.getAttribute('y')
+  const top = edBox ? (line ? +line * scale - baseline(size.font, kind === 'title' ? size.titleWeight : 400, letter, lead) : edBox.y) : 0
   const typing: React.CSSProperties = edBox ? {
-    left: edBox.x - 7, top: edBox.y - 7, width: wide, height: high,
-    fontFamily: `'${size.font}'`, fontSize: (kind === 'title' ? size.titleSize : size.textSize + 1) * scale, fontWeight: kind === 'title' ? size.titleWeight : 400, lineHeight: kind === 'title' ? 1.16 : 1.4,
+    left: edBox.x - 7, top: top - 7, width: wide, height: high,
+    fontFamily: `'${size.font}'`, fontSize: letter, fontWeight: kind === 'title' ? size.titleWeight : 400, lineHeight: lead,
   } : {}
   const aimed = useMemo(() => { const n = kind === 'note' ? spec.notes.find((n) => n.id === name) : undefined; return n && settled(n, spots, spec) }, [spec, spots, kind, name])
   /** Point the arrow of a note somewhere. It sticks to a value it comes close to. */
@@ -200,7 +213,7 @@ export function Canvas({ onData, onSearch }: { onSearch: () => void; onData: () 
             onBlur={(e) => { if (!e.relatedTarget?.closest('.word-bar')) setEditing(null) }}
             onKeyDown={(e) => { if (e.key === 'Escape' || (e.key === 'Enter' && !e.shiftKey)) { e.preventDefault(); e.stopPropagation(); if (e.key === 'Escape') rewind(undoText.current!); setEditing(null); paper.current?.focus() } }}
             style={{ ...typing, caretColor: size.text, color: written ? 'transparent' : size.text }} />
-          {phrase && <WordBar spec={spec} text={phrase} left={edBox.x - 7} top={edBox.y - 7 + high + 8} onDone={() => { setEditing(null); paper.current?.focus() }} />}
+          {phrase && <WordBar spec={spec} text={phrase} left={edBox.x - 7} top={top - 7 + high + 8} onDone={() => { setEditing(null); paper.current?.focus() }} />}
         </>}
         {tip && <div className="tip" style={{ left: tip.x, top: tip.y - 14 }}>{tip.text}</div>}
         {aimed?.to && !editing && <button className="aim" aria-label="Arrow tip. Arrow keys move it" style={{ left: aimed.to.x * spec.width * scale, top: aimed.to.y * spec.height * scale }}

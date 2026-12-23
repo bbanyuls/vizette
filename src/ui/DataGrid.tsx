@@ -84,7 +84,7 @@ export function DataGrid() {
               </div>
             </th>
           ))}
-          <th className="add"><button className="icon" aria-label="Add a column" title="Add a column" onClick={() => setTable(table.map((row) => [...row, '']))}><Plus /></button></th>
+          <th className="add"><button className="icon" aria-label="Add a column" title="Add a column" onClick={() => { setTable(table.map((row) => [...row, ''])); requestAnimationFrame(() => focus(0, table[0].length)) }}><Plus /></button></th>
         </tr></thead>
         <tbody>
           {table.slice(1, MAX_ROWS + 1).map((row, i) => (

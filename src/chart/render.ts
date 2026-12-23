@@ -1,7 +1,7 @@
 import { scaleLinear, scaleLog } from 'd3-scale'
 import { arc, area, curveLinear, curveMonotoneX, curveStep, line } from 'd3-shape'
 import { mix, onColor } from './color'
-import { calendar, decimalMark, dataOf, isTime, timesOf, wordColumns, momentIn, writeDates, toNumber, type Data } from './data'
+import { calendar, decimalMark, dataOf, isTime, timesOf, wordColumns, momentIn, sayCats, writeDates, toNumber, type Data } from './data'
 import { bump, butterfly, heatmap, histogram, treemap, waffle, type Kit } from './more'
 import { baseOf, geographic, regionColor, emptyColor, hasGaps } from './maps'
 import { isPosition, placeName } from './places'
@@ -429,6 +429,7 @@ export function render(input: Spec, o: Options = {}): string {
   }
 
   // ---- data in drawing order
+  const sayings = sayCats(d.cats, s.labels.dates, s.format.locale), sayAll = new Map(d.cats.map((c, i) => [c, sayings[i]])), sayCat = (c: string) => sayAll.get(c) ?? c
   let order = rowOrder(s, d)
   const when = isLine(s.type) ? timesOf(d.cats) : null
   if (thumb && !isMap(s.type)) order = isLine(s.type) ? order : order.slice(0, isBar(s.type) && !isStacked(s.type) && d.series.length > 1 ? 3 : isFlat(s.type) ? 4 : s.type === 'scatter' ? 12 : s.type === 'histogram' || s.type === 'strip' || s.type === 'calendar' ? undefined : s.type === 'heatmap' ? 5 : 6)
@@ -526,7 +527,7 @@ export function render(input: Spec, o: Options = {}): string {
   }
 
   const own = { 'region-map': geographic, 'symbol-map': geographic, butterfly, histogram, bump, heatmap, treemap, waffle, strip, calendar: days, table }[s.type as 'bump']
-  if (own) own({ s, d, dom, all, words: tinted(s)?.words ?? null, wordOf: (row) => tinted(s)?.of.get(row) ?? '', title: placeName(s.format.locale), spot: (row, x, y) => { spots.set(spotKey(row, cols[0]?.name ?? ''), [x, y]) }, thumb, live: !!live, box: [L, T, R, B], cats, cols, w, text, fitted, clip, part, num, writer: (values) => formatter(s, values), gridline, thin,
+  if (own) own({ s, d, dom, all, words: tinted(s)?.words ?? null, wordOf: (row) => tinted(s)?.of.get(row) ?? '', title: placeName(s.format.locale), spot: (row, x, y) => { spots.set(spotKey(row, cols[0]?.name ?? ''), [x, y]) }, thumb, live: !!live, box: [L, T, R, B], cats, cols, w, text, say: sayCat, fitted, clip, part, num, writer: (values) => formatter(s, values), gridline, thin,
     put: (...x) => { out.push(...x) }, tip: tipAttr, paint: (name) => colorOf(s, d, name),
     ticksFor: (scale, count, across, plain) => ticksFor(scale, count, across, plain ? { ...s.format, prefix: '', suffix: '', decimals: 'auto' } : format, !plain) } satisfies Kit)
   else if (split) panels()
@@ -697,7 +698,7 @@ export function render(input: Spec, o: Options = {}): string {
     /** Moves a stretch of text past every target line that would run through it. */
     const clear = (lo: number, hi: number, way: number) => {
       let by = 0
-      for (const m of [...across].sort((p, q) => (p - q) * way)) if (m > lo + by - 3 && m < hi + by + 3) by = way > 0 ? m + 5 - lo : m - 5 - hi
+      for (const m of [...across].sort((p, q) => (p - q) * way)) if (m > lo + by - 5 && m < hi + by + 5) by = way > 0 ? m + 7 - lo : m - 7 - hi
       return by
     }
     const beyond = (x: number, sg: number, lw: number) => { const by = sg > 0 ? clear(x, x + lw, 1) : clear(x - lw, x, -1), to = x + by; return to + lw > W - 4 && sg > 0 ? x : to - lw < 4 && sg < 0 ? x : to }
@@ -768,7 +769,7 @@ export function render(input: Spec, o: Options = {}): string {
   }
 
   function labelRoom() {
-    return thumb || !s.labels.show || above ? 0 : Math.min(Math.max(...cats.map((c) => w(c, fs, strong(c) ? 700 : 400))) + mast + 12 * unit, (R - L) * 0.38)
+    return thumb || !s.labels.show || above ? 0 : Math.min(Math.max(...cats.map((c) => w(sayCat(c), fs, strong(c) ? 700 : 400))) + mast + 12 * unit, (R - L) * 0.38)
   }
   function barNumbers() {
     return showNumbers() && !isStacked(s.type) ? Math.max(...flatVals.map((v) => w(num(v), fs, 700))) + 10 * unit + (s.type === 'bar-lollipop' ? mk.dot : 0) : 0
@@ -871,11 +872,11 @@ export function render(input: Spec, o: Options = {}): string {
     const every = Math.ceil((fs * 1.15) / band)
     if (lab) out.push(part('labels', hit(L, T, lab, b - T) + cats.map((c, k) => {
       if (k % every) return ''
-      const lines = fitted(c, lab - 10 - mast, Math.max(1, Math.min(3, Math.floor(band / (fs * 1.1)))))
+      const lines = fitted(sayCat(c), lab - 10 - mast, Math.max(1, Math.min(3, Math.floor(band / (fs * 1.1)))))
       const right = s.labels.edge === 'right', y = place(k) + band / 2
       return (mast ? flag(c, right ? L + lab - 10 - fs * 1.4 : L, y - fs * 0.47, fs * 1.4, st.muted) : '') + lines.map((t, i) => text(right ? L + lab - 10 - mast : L + mast, place(k) + band / 2 + fs * 0.35 + (i - (lines.length - 1) / 2) * fs * 1.1, t, { fill: st.text, weight: strong(c) ? 700 : 400, anchor: s.labels.edge === 'right' ? 'end' : 'start' })).join('')
     }).join('')))
-    if (above) out.push(part('labels', cats.map((c, k) => (mast ? flag(c, L, place(k) + head * 0.85 - fs * 0.82, fs * 1.4, st.muted) : '') + text(L + mast, place(k) + head * 0.85, clip(c, R - L - mast), { fill: st.text, weight: strong(c) ? 700 : 500 })).join('')))
+    if (above) out.push(part('labels', cats.map((c, k) => (mast ? flag(c, L, place(k) + head * 0.85 - fs * 0.82, fs * 1.4, st.muted) : '') + text(L + mast, place(k) + head * 0.85, clip(sayCat(c), R - L - mast), { fill: st.text, weight: strong(c) ? 700 : 500 })).join('')))
     if (isBar(s.type)) { bars(v, dom, band, place, true, head); return refs(line, [l, T, r, b], false, averaged()) }
 
     cats.forEach((cat, k) => {
@@ -948,7 +949,7 @@ export function render(input: Spec, o: Options = {}): string {
     const gaps = ts?.slice(1).map((t, i) => t - ts[i]) ?? []
     // Months differ by a day or three. Only real gaps in the dates change the spacing.
     const said = s.labels.dates === 'typed' ? null : writeDates(cats, s.labels.dates, s.format.locale)
-    const names = said ?? cats
+    const names = said ?? cats.map(sayCat)
     const scaled = ts !== null && Math.min(...gaps) < Math.max(...gaps) * 0.85
     const columns = s.type === 'line' ? cols.filter((c) => s.series[c.name]?.columns) : []
     // Keep the outer columns inside the plot, even with irregular dates.

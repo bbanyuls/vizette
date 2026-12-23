@@ -3,7 +3,7 @@ import { Fragment, useEffect, useId, useLayoutEffect, useMemo, useRef, useState 
 import { runChecks } from '../chart/checks'
 import { baseOf } from '../chart/maps'
 import { labelOf, mapState, matchPlaces, positions } from '../chart/places'
-import { canPlace, dataOf, isTime } from '../chart/data'
+import { canPlace, dataOf, isTime, sayCats } from '../chart/data'
 import { axisEnds, colorOf, drawn, entities, formatter, reach, settled, sideways, spotKey, spotOf, spotsOf, tinted, tintOf, typedNumber } from '../chart/render'
 import { activeSettings, getAt, PARTS, partName, settingId, type Part } from '../chart/settings'
 import { FONTS, fitSize, newNote, scaled, sheetScale, themeOf } from '../chart/themes'
@@ -485,7 +485,7 @@ function Points({ spec }: { spec: Spec }) {
 }
 /** Shaded stretches of the label axis. */
 function Bands({ spec }: { spec: Spec }) {
-  const { cats } = drawn(spec), options = [...new Set(cats)].filter(Boolean).map((c) => ({ value: c, label: c }))
+  const { cats } = drawn(spec), all = [...new Set(cats)].filter(Boolean), said = sayCats(all, spec.labels.dates, spec.format.locale), options = all.map((c, i) => ({ value: c, label: said[i] }))
   const set = (id: string, patch: Partial<Spec['bands'][number]>) => edit((s) => ({ ...s, bands: s.bands.map((x) => (x.id === id ? { ...x, ...patch } : x)) }), 'band' + id + Object.keys(patch))
   const spans = spec.bands.filter((x) => x.to)
   return <>

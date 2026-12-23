@@ -257,7 +257,8 @@ th:hover .del, tr:hover td .del, .del:focus-visible { opacity: 1; }
 .field:focus-visible { outline-offset: 0; outline-width: 1px; }
 textarea.field { resize: vertical; display: block; }
 .select { display: flex; align-items: center; justify-content: space-between; text-align: left; }
-.select svg { color: var(--t3); }
+.select svg { color: var(--t3); flex: none; }
+.select > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .segment { display: flex; padding: 2px; border-radius: 8px; background: var(--raised); }
 .segment label { flex: 1; position: relative; }
 .segment input { position: absolute; inset: 0; opacity: 0; margin: 0; cursor: pointer; }
@@ -411,7 +412,7 @@ textarea.field { resize: vertical; display: block; }
 .grid input[aria-invalid] { box-shadow: none; }
 .sizes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; padding: 0 12px 16px; }
 .sizes button { display: grid; justify-items: center; gap: 4px; padding: 12px 0 8px; border-radius: 8px; font-size: 12px; line-height: 16px; color: var(--t2); }
-.sizes small { font-size: 12px; font-variant-numeric: tabular-nums; color: var(--t3); }
+.sizes small { font-size: 12px; font-variant-numeric: tabular-nums; color: var(--t2); }
 .sizes button:hover { background: var(--hover); color: var(--t1); }
 .sizes button > span { display: grid; place-items: center; height: 24px; }
 .sizes i { border: 1px solid currentColor; border-radius: 2px; }
