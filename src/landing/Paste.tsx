@@ -46,13 +46,13 @@ function read(text: string, rows: string[][]): { spec: Spec; tags: Tag[] } | nul
   // Words that no row, color or place is named by are not in the chart.
   const words = isMap(spec.type) || spec.type === 'table' ? [] : wordColumns(spec).filter((x) => x.name !== spec.marks.tint && x.name !== spec.marks.group)
   const found: Tag[] = [
-    ...unread(drawn).map((cell): Tag => ({ row: rows.findIndex((r) => r.includes(cell)), cell, kind: 'out', label: 'Not a number, left out' })),
+    ...unread(drawn).map((cell): Tag => ({ row: rows.findIndex((r) => r.includes(cell)), cell, kind: 'out', label: 'Not drawn: not a number' })),
     { row: at(p.title), kind: 'said', label: 'Title' }, { row: at(p.about), kind: 'said', label: 'Subtitle' }, { row: spec.type === 'route-map' ? head : -1, kind: 'read', label: 'Drawn as a map' },
-    { row: -1, ...column(base), kind: 'out', label: 'People asked, left out' }, { row: -1, ...column(sum), kind: 'out', label: 'A sum, left out' }, { row: none > 0 ? head : -1, columns: [none], kind: 'out', label: 'No numbers, left out' }, ...words.map((x): Tag => ({ row: -1, ...column(x.name), kind: 'out', label: 'Words, left out' })), { row: at(swapped), kind: 'read', label: 'Decimal commas' },
-    { row: seen.left ? rows.findIndex((r) => r[0].trim() === seen.left) : -1, kind: 'out', label: 'A sum, left out' }, ...p.left.map((x): Tag => ({ row: at(x), kind: 'out', label: 'Footnote' })), ...p.foot.map((x): Tag => ({ row: at(x), kind: 'said', label: 'Footnote' })), { row: at(p.source), kind: 'said', label: 'Source' },
+    { row: -1, ...column(base), kind: 'out', label: 'Not drawn: people asked' }, { row: -1, ...column(sum), kind: 'out', label: 'Not drawn: total' }, { row: none > 0 ? head : -1, columns: [none], kind: 'out', label: 'Not drawn: no numbers' }, ...words.map((x): Tag => ({ row: -1, ...column(x.name), kind: 'out', label: 'Not drawn: words' })), { row: at(swapped), kind: 'read', label: 'Decimal commas' },
+    { row: seen.left ? rows.findIndex((r) => r[0].trim() === seen.left) : -1, kind: 'out', label: 'Not drawn: total' }, ...p.left.map((x): Tag => ({ row: at(x), kind: 'out', label: 'Footnote' })), ...p.foot.map((x): Tag => ({ row: at(x), kind: 'said', label: 'Footnote' })), { row: at(p.source), kind: 'said', label: 'Source' },
   ]
   const above = found.filter((t) => t.columns && t.row >= 0), columns = [...new Set(above.flatMap((t) => t.columns!))]
-  if (columns.length > 1) above[0] = { ...above[0], columns, label: `${columns.length} columns, left out` }
+  if (columns.length > 1) above[0] = { ...above[0], columns, label: `Not drawn: ${columns.length} columns` }
   const all = [...found.filter((t) => !t.columns), ...above.slice(0, 1)]
   return { spec, tags: all.filter((t, i) => t.row >= 0 && all.findIndex((x) => x.row === t.row) === i) }
 }
@@ -93,7 +93,7 @@ export function Paste() {
           {rows.slice(0, SEEN).map((r, i) => { const tag = made?.tags.find((t) => t.row === i), lone = r.slice(1).every((c) => !c.trim()); return (
             <tr key={i} data-kind={tag && !tag.columns && !tag.cell ? tag.kind : undefined}>
               {lone ? <td colSpan={wide}>{r[0]}</td> : r.map((c, j) => <td key={j} className={counted[j] ? 'number' : undefined} data-kind={tag?.cell === c ? tag.kind : out?.columns!.includes(j) && !made!.tags.some((t) => t.row === i && !t.columns && !t.cell) ? out.kind : undefined}>{c}</td>)}
-              <td className="tag" data-kind={tag?.kind} data-above={tag?.columns && ''}>{tag?.label.split(/(?=left out)/).map((x, k, all) => <span key={k} className={k < all.length - 1 ? 'long' : undefined}>{x}</span>)}</td>
+              <td className="tag" data-kind={tag?.kind} data-above={tag?.columns && ''}>{tag?.label.split(/(?=: )/).map((x, k) => <span key={k} className={k ? 'long' : undefined}>{x}</span>)}</td>
             </tr>) })}
           {rows.length > SEEN && <tr className="rest"><td colSpan={wide + 1}>{`And ${rows.length - SEEN} more rows`}</td></tr>}
         </tbody></table></div>}

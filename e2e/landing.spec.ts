@@ -237,7 +237,7 @@ test('a visitor pastes a table of their own', async ({ page }) => {
   await table.fill('Fruit sold in May\nFruit\tKilos\nApples\t120\nPears\t80\nTotal\t200\nSource: The shop')
   await table.blur()
   await expect(page.locator('#paste .sheet')).toContainText('Fruit sold in May')
-  await expect(page.getByLabel('What was read', { exact: true })).toContainText('A sum, left out')
+  await expect(page.getByLabel('What was read', { exact: true })).toContainText('Not drawn: total')
   await expect(page.locator('#paste .sheet')).not.toContainText('Total')
   await table.fill('Region\t2023\t2024\nNorth\t120\t130\nSouth\t80\t85\n¹ Includes evening visits\n2 Counted by hand')
   await table.blur()
@@ -253,20 +253,20 @@ test('a table of their own is still there after looking at an example', async ({
   await page.getByRole('button', { name: 'Budget' }).click()
   await expect(page.locator('#paste .sheet')).toContainText('What households spend')
   await page.getByRole('button', { name: 'Paste your own' }).click()
-  await expect(page.getByLabel('What was read', { exact: true })).toContainText('A sum, left out')
+  await expect(page.getByLabel('What was read', { exact: true })).toContainText('Not drawn: total')
   await expect(page.locator('#paste .sheet')).toContainText('Female')
 })
 
 test('a sum is marked where it stands, also when the years go across', async ({ page }) => {
   await page.getByLabel('Your table').fill('Region\tQ1 2024\tQ2 2024\tQ3 2024\nNorth\t120\t130\t140\nSouth\t80\t85\t90\nTotal\t200\t215\t230')
   await page.getByLabel('Your table').blur()
-  await expect(page.getByLabel('What was read', { exact: true }).getByRole('row', { name: /^Total/ })).toContainText('A sum, left out')
+  await expect(page.getByLabel('What was read', { exact: true }).getByRole('row', { name: /^Total/ })).toContainText('Not drawn: total')
 })
 
 test('a total that is off by rounding is left out and marked too', async ({ page }) => {
   await page.getByLabel('Your table').fill('Sector\t2023\t2024\nEnergy\t24\t26\nFood\t16\t17\nTransport\t9\t10\nTotal\t50\t53')
   await page.getByLabel('Your table').blur()
-  await expect(page.getByLabel('What was read', { exact: true }).getByRole('row', { name: /^Total/ })).toContainText('A sum, left out')
+  await expect(page.getByLabel('What was read', { exact: true }).getByRole('row', { name: /^Total/ })).toContainText('Not drawn: total')
   await expect(page.locator('#paste .sheet')).toContainText('Transport')
   await expect(page.locator('#paste .sheet')).not.toContainText('Total')
 })
@@ -319,7 +319,7 @@ test('the corner of a sheet follows the pointer and the arrow keys', async ({ pa
 
 test('each example table says what was read, and routes become a map', async ({ page }) => {
   await page.getByLabel('Your table').scrollIntoViewIfNeeded()
-  await expect(page.getByLabel('What was read', { exact: true })).toContainText('People asked, left out')
+  await expect(page.getByLabel('What was read', { exact: true })).toContainText('Not drawn: people asked')
   await page.getByRole('button', { name: 'Budget' }).click()
   await expect(page.getByLabel('What was read', { exact: true })).toContainText('Decimal commas')
   await page.getByRole('button', { name: 'Flights' }).click()
@@ -357,8 +357,8 @@ test('a pasted total is left out of the chart and its title, and a cell that is 
   await page.getByLabel('Your table').fill('Region\tQ1\tQ2\tQ3\tTotal\nEMEA\t12\t13 (est.)\t14\t39\nAPAC\t8\t10\tten\t28\nAmericas\t22\t21\t23\t66')
   await page.getByLabel('Your table').blur()
   const made = page.locator('.made .sheet')
-  await expect(page.locator('.seen')).toContainText('Not a number, left out')
-  await expect(page.locator('.seen')).toContainText('A sum, left out')
+  await expect(page.locator('.seen')).toContainText('Not drawn: not a number')
+  await expect(page.locator('.seen')).toContainText('Not drawn: total')
   await expect(made).not.toContainText(/Total|66/)
 })
 
