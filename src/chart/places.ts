@@ -1,7 +1,8 @@
-import { geoAlbersUsa, geoAzimuthalEqualArea, geoConicConformal, geoEqualEarth, geoIdentity, geoPath, type GeoProjection } from 'd3-geo'
+import { geoAlbersUsa, geoArea, geoAzimuthalEqualArea, geoCentroid, geoConicConformal, geoDistance, geoEqualEarth, geoIdentity, geoPath, type GeoPermissibleObjects, type GeoProjection } from 'd3-geo'
 import type { Feature, Geometry } from 'geojson'
 import { feature } from 'topojson-client'
 import type { GeometryCollection, Topology } from 'topojson-specification'
+import regionNames from './atlas/regions.json'
 import spainFile from './atlas/spain.json'
 import statesFile from './atlas/states.json'
 import worldFile from './atlas/world.json'
@@ -9,29 +10,72 @@ import worldFile from './atlas/world.json'
 /** Maps to draw on. `auto` finds the one the places belong to. */
 export const BASES = [
   ['auto', 'Auto'], ['world', 'World'], ['europe', 'Europe'], ['africa', 'Africa'], ['asia', 'Asia'], ['north-america', 'North America'], ['south-america', 'South America'], ['oceania', 'Oceania'],
-  ['states', 'US states'], ['spain', 'Spain, provinces'], ['spain-regions', 'Spain, regions'],
+  ['states', 'US states'], ['spain-regions', 'Spain, regions'], ['spain', 'Spain, provinces'], ['municipalities', 'Spain, municipalities'],
 ] as const
-export type Base = (typeof BASES)[number][0]
-type Known = Exclude<Base, 'auto'>
+type Land = keyof typeof regionNames
+const LANDS = regionNames as Record<Land, { label: string; names: string[][] }>
+/** Every map, with the ones of a single country by name. */
+export const MAPS: { value: Base; label: string }[] = [...BASES.map(([value, label]) => ({ value, label })), ...(Object.keys(LANDS) as Land[]).map((value) => ({ value, label: LANDS[value].label })).sort((a, b) => (a.label < b.label ? -1 : 1))]
+export type Base = (typeof BASES)[number][0] | Land | `own:${string}`
+export type Known = Exclude<Base, 'auto'>
 
-interface Props { name: string; code?: string; code3?: string; part?: string }
+interface Props { name: string; code?: string; code3?: string; part?: string; far?: number; ways?: string[] }
 type Features = Feature<Geometry, Props>[]
 type Point = [number, number]
-export interface Region { id: number; name: string; code: string; part: string; path: string; center: Point; size: number
+export interface Region { id: number; name: string; code: string; path: string
+  /** Beside what the map is about, such as a country next to the chosen continent. */
+  aside: boolean
+  /** In a box of its own, away from the mainland. */
+  apart: boolean; center: Point; size: number
   /** Where a box of this size lies wholly on the land. */
   room: (w: number, h: number) => Point | null }
 /** A map laid out 960 units wide, ready to be scaled onto a sheet. */
-export interface View { base: Known; part: string; height: number; regions: Region[]; at: (lon: number, lat: number) => Point | null; frame: string }
+export interface View { height: number; regions: Region[]; at: (lon: number, lat: number) => Point | null; frame: string
+  /** Cut off at the edges of the space, because the land goes on. */
+  cut: boolean }
 
 const read = (file: unknown, name: string): Features => {
   const t = file as Topology
   return feature(t, t.objects[name] as GeometryCollection<Props>).features
 }
 const FILES = { world: () => read(worldFile, 'world'), states: () => read(statesFile, 'states'), spain: () => read(spainFile, 'provinces'), 'spain-regions': () => read(spainFile, 'regions') }
-type File = keyof typeof FILES
-const cache = <K, V>(make: (k: K) => V) => { const kept = new Map<K, V>(); return (k: K) => { if (!kept.has(k)) kept.set(k, make(k)); return kept.get(k)! } }
-const features = cache((f: File) => FILES[f]())
-const fileOf = (b: Known): File => (b === 'states' || b === 'spain' || b === 'spain-regions' ? b : 'world')
+type Ready = keyof typeof FILES
+type File = Ready | 'municipalities' | Land | `own:${string}`
+const inApp = (f: File): f is Ready => f in FILES
+const caches: Map<unknown, unknown>[] = []
+const cache = <K, V>(make: (k: K) => V) => { const kept = new Map<K, V>(); caches.push(kept as Map<unknown, unknown>); return (k: K) => { if (!kept.has(k)) { if (kept.size > 80) kept.clear(); kept.set(k, make(k)) } return kept.get(k)! } }
+const fileOf = (b: Known): File => (b in FILES || b === 'municipalities' || b in LANDS || b.startsWith('own:') ? (b as File) : 'world')
+
+// ---- maps that are loaded when a chart needs them
+
+const LAZY = import.meta.glob<unknown>('./atlas/regions/*.json', { import: 'default' })
+const held = new Map<File, Features>(), asked = new Map<File, Promise<void>>(), lost = new Set<File>(), heard = new Set<() => void>()
+let version = 0
+/** Tells a screen to draw again when a map has arrived. */
+export const onMaps = (f: () => void) => { heard.add(f); return () => { heard.delete(f) } }
+export const mapsVersion = () => version
+function changed() { version++; caches.forEach((c) => c.clear()); heard.forEach((f) => f()) }
+
+/** Maps from the user's own files, and how to get them from where they are kept. */
+let ownMaps: { id: string; name: string }[] = [], fetchOwn: (id: string) => Promise<unknown> = () => Promise.reject(new Error('No maps here'))
+export function useOwnMaps(list: typeof ownMaps, get: typeof fetchOwn) { ownMaps = list; fetchOwn = get; for (const f of lost) if (f.startsWith('own:')) { lost.delete(f); asked.delete(f) } changed() }
+export const labelOf = (b: Base): string => MAPS.find((m) => m.value === b)?.label ?? ownMaps.find((m) => 'own:' + m.id === b)?.name ?? 'Your own map'
+
+function load(f: File): Promise<void> {
+  if (inApp(f) || held.has(f)) return Promise.resolve()
+  if (!asked.has(f)) asked.set(f, (f.startsWith('own:') ? fetchOwn(f.slice(4)) : LAZY[`./atlas/regions/${f}.json`]()).then((t) => { held.set(f, read(t, 'places')) }, () => {
+    lost.add(f)
+    // A lost connection may come back.
+    if (!f.startsWith('own:')) setTimeout(() => { lost.delete(f); asked.delete(f); changed() }, 10_000)
+  }).then(changed))
+  return asked.get(f)!
+}
+/** Whether a map can be drawn now. One that is not here yet is sent for. */
+export function mapState(b: Known): 'here' | 'coming' | 'lost' { const f = fileOf(b); if (inApp(f) || held.has(f)) return 'here'; if (lost.has(f)) return 'lost'; void load(f); return 'coming' }
+/** Waits for the map of a chart before it is exported. */
+export const loadMap = (b: Known) => load(fileOf(b))
+const inside = cache((f: Ready) => FILES[f]())
+const features = (f: File): Features => { if (inApp(f)) return inside(f); void load(f); return held.get(f) ?? [] }
 
 // ---- names
 
@@ -52,18 +96,28 @@ const SPANISH: Record<string, string[]> = {
   'Santa Cruz de Tenerife': ['Tenerife'], Sevilla: ['Seville'], Navarra: ['Navarre', 'Nafarroa'], 'Araba/Álava': ['Araba-Álava'], Andalucía: ['Andalusia'], 'Principado de Asturias': ['Asturias', 'Asturias, Principado de'], Canarias: ['Islas Canarias', 'Canary Islands'], 'Castilla-La Mancha': ['Castilla La Mancha', 'Castilla - La Mancha', 'Castile-La Mancha'], 'Castilla y León': ['Castile and León', 'Castilla León'],
   'Cataluña/Catalunya': ['Catalonia'], 'Comunitat Valenciana': ['Comunidad Valenciana', 'Valencia', 'Valencian Community', 'C. Valenciana'], 'Comunidad de Madrid': ['Madrid', 'Madrid, Comunidad de'], 'Región de Murcia': ['Murcia', 'Murcia, Región de'], 'Comunidad Foral de Navarra': ['Navarra', 'Navarre', 'Navarra, Comunidad Foral de'], 'País Vasco/Euskadi': ['Basque Country'], 'Ciudad Autónoma de Ceuta': ['Ceuta'], 'Ciudad Autónoma de Melilla': ['Melilla'],
 }
+/** "Coruña, A" and "A Coruña" are the same place. */
+const turned = (n: string) => n.replace(/^(.+), (\S{1,3})$/, '$2 $1')
 /** Every known way to write a place, to its position in the file. */
 const names = cache((file: File) => {
-  const all = features(file), out = new Map<string, number>()
+  const out = new Map<string, number>()
   const learn = (i: number, ...ways: (string | undefined)[]) => ways.forEach((x) => { const k = x && key(x); if (k && !out.has(k)) out.set(k, i) })
-  all.forEach((f, i) => learn(i, f.properties.name, ...f.properties.name.split('/')))
+  // The names of regions are known before their map has been loaded.
+  if (file in LANDS) { const all = LANDS[file as Land].names; all.forEach((n, i) => learn(i, n[0])); all.forEach((n, i) => learn(i, ...n)); return out }
+  const all = features(file)
+  all.forEach((f, i) => learn(i, f.properties.name, turned(f.properties.name), ...f.properties.name.split('/')))
   if (file === 'states') all.map((f, i) => ({ i, name: f.properties.name })).filter((x) => x.name !== 'Puerto Rico').sort((a, b) => (a.name < b.name ? -1 : 1)).forEach((x, n) => learn(x.i, POSTAL[n]))
   else if (file === 'world') {
     const said = LANGUAGES.map((l) => new Intl.DisplayNames([l], { type: 'region', fallback: 'none' }))
     all.forEach((f, i) => { const { code, code3 } = f.properties; if (code) learn(i, code, code3, ...(ALSO[code] ?? []), ...said.map((d) => d.of(code))) })
-  } else all.forEach((f, i) => learn(i, String(f.id ?? ''), ...(SPANISH[f.properties.name] ?? [])))
+  } else all.forEach((f, i) => learn(i, String(f.id ?? ''), ...(f.properties.ways ?? []), ...(SPANISH[f.properties.name] ?? [])))
   return out
 })
+/** Where a name from a table is in a file. Spanish tables often write the code of the place first, as in "28079 Madrid". */
+function seek(file: File, name: string): number | undefined {
+  const known = names(file), at = known.get(key(name)) ?? (name.includes(',') ? known.get(key(turned(name))) : undefined)
+  return at ?? (file === 'spain' || file === 'municipalities' ? known.get(/^\s*(\d{5}|\d{2})\b/.exec(name)?.[1] ?? '') : undefined)
+}
 
 /** The two letters of a country, or nothing when the name is not one. */
 export const countryCode = (name: string) => { const i = names('world').get(key(name)); return i === undefined ? '' : features('world')[i].properties.code ?? '' }
@@ -114,68 +168,131 @@ function roomIn(f: Features[number], path: ReturnType<typeof geoPath>): Pick<Reg
   return { center: [mx, my], size: path.area(main), room }
 }
 
+type Look = (typeof LOOK)[string]
+/** The main land of a place. France is not zoomed out to show French Guiana. */
+function mainland(f: Features[number]): GeoPermissibleObjects {
+  if (f.geometry.type !== 'MultiPolygon') return f
+  const parts = f.geometry.coordinates.map((coordinates) => { const p = { type: 'Polygon' as const, coordinates }; return { coordinates, area: geoArea(p), at: geoCentroid(p) } }), main = parts.reduce((a, b) => (b.area > a.area ? b : a))
+  const far = Math.min(0.52, Math.max(0.05, 2 * Math.sqrt(main.area)))
+  return { type: 'MultiPolygon', coordinates: parts.filter((p) => geoDistance(p.at, main.at) <= far).map((p) => p.coordinates) }
+}
+/** What a map is zoomed to: places by their position in the file, or points on the globe. */
+export interface Focus { places: number[]; points?: Point[]; named?: boolean }
+
 const lay = cache((id: string): View => {
-  const [base, shape] = id.split('|') as [Known, string], file = fileOf(base), all = features(file), whole = { type: 'FeatureCollection' as const, features: all }
-  const look = LOOK[base]
+  const [base, shape, zoom] = JSON.parse(id) as [Known, number, Focus | null], file = fileOf(base), all = features(file), whole = { type: 'FeatureCollection' as const, features: all }
+  const look: Look | undefined = LOOK[base], spanish = file === 'spain' || file === 'spain-regions' || file === 'municipalities', flat = all.length > 0 && file.startsWith('own:') && all.some((f) => f.properties.far === 2)
+  const apart = (f: Features[number]) => f.properties.far === 1 || (file === 'municipalities' ? /^(35|38)/.test(String(f.id)) : spanish && /^(Las Palmas|Santa Cruz de Tenerife|Canarias)$/.test(f.properties.name))
+  let chosen = (zoom?.places ?? []).map((i) => all[i]).filter(Boolean)
+  // Islands drawn in their own frame cannot share a zoom with the mainland.
+  if (chosen.some(apart) && !chosen.every(apart)) chosen = []
+  const aim = chosen.length || zoom?.points?.length, height0 = WIDE / shape, pad = 28
   let project: GeoProjection | null, frame = '', height: number, path: ReturnType<typeof geoPath>
-  const islands = (f: Features[number]) => /^(Las Palmas|Santa Cruz de Tenerife|Canarias)$/.test(f.properties.name)
-  let inset: { path: ReturnType<typeof geoPath>; project: GeoProjection } | null = null
-  if (look) {
+  const own = new Map<Features[number], ReturnType<typeof geoPath>>()
+  let inset: GeoProjection | null = null
+  const albers = (p: GeoProjection) => { const k = p.scale(), [dx, dy] = p.translate(); return geoAlbersUsa().scale(1300 * k).translate([487.5 * k + dx, 305 * k + dy]) as unknown as GeoProjection }
+  if (file === 'states' || flat) {
+    // These are drawn on paper already, so they are only made to fit.
+    const p = geoIdentity() as unknown as GeoProjection
+    if (flat) (p as unknown as ReturnType<typeof geoIdentity>).reflectY(true)
+    if (chosen.length) { height = height0; p.fitExtent([[pad, pad], [WIDE - pad, height - pad]], { ...whole, features: chosen }).clipExtent([[0, 0], [WIDE, height]]) }
+    else { p.fitWidth(WIDE, whole); height = geoPath(p).bounds(whole)[1][1] }
+    path = geoPath(p)
+    project = flat ? null : albers(p)
+  } else if (look && !aim) {
     // A continent fills the sheet to its edges, so its neighbours show as well.
-    height = WIDE / +shape
+    height = height0
     project = geoAzimuthalEqualArea().rotate(look.from).fitExtent([[8, 8], [WIDE - 8, height - 8]], look.least).clipExtent([[0, 0], [WIDE, height]])
     path = geoPath(project)
-  } else if (file === 'states') {
-    const flat = (geoIdentity() as unknown as GeoProjection).fitWidth(WIDE, whole), k = flat.scale(), [dx, dy] = flat.translate()
-    path = geoPath(flat)
-    height = path.bounds(whole)[1][1]
-    project = geoAlbersUsa().scale(1300 * k).translate([487.5 * k + dx, 305 * k + dy]) as unknown as GeoProjection
+  } else if (aim) {
+    height = height0
+    const points = zoom?.points ?? [], least: GeoPermissibleObjects = chosen.length ? { type: 'GeometryCollection', geometries: chosen.map(mainland).map((g) => ('geometry' in g ? g.geometry : g) as Geometry) }
+      : { type: 'MultiPoint', coordinates: points.flatMap(([x, y]) => (points.length > 1 ? [[x, y]] : [[x - 1, y - 1], [x + 1, y + 1]])) }
+    const [x, y] = geoCentroid(least)
+    project = geoAzimuthalEqualArea().rotate([-x, -y]).fitExtent([[pad, pad], [WIDE - pad, height - pad]], least).clipExtent([[0, 0], [WIDE, height]])
+    path = geoPath(project)
   } else if (file === 'world') {
     project = geoEqualEarth().fitWidth(WIDE, whole)
     path = geoPath(project)
     height = path.bounds(whole)[1][1]
   } else {
-    const land = { ...whole, features: all.filter((f) => !islands(f)) }, conic = () => geoConicConformal().parallels([36, 43]).rotate([3.7, 0])
-    project = conic().fitWidth(WIDE, land)
+    const land = { ...whole, features: all.filter((f) => !apart(f)) }, [x, y] = geoCentroid(land)
+    project = (spanish ? geoConicConformal().parallels([36, 43]).rotate([3.7, 0]) : geoAzimuthalEqualArea().rotate([-x, -y])).fitWidth(WIDE, land)
     path = geoPath(project)
-    height = path.bounds(land)[1][1]
-    // The Canaries are far to the southwest. They stand in a frame in the empty sea, at the same scale.
-    const far = { ...whole, features: all.filter(islands) }, own = geoConicConformal().parallels([27, 29]).rotate([15.7, 0]).scale(project.scale()).translate([0, 0]), [[x0, y0], [x1, y1]] = geoPath(own).bounds(far)
-    const left = WIDE - (x1 - x0) - 14, top = height - (y1 - y0) - 14
-    own.translate([left - x0, top - y0])
-    inset = { path: geoPath(own), project: own }
-    frame = `M${left - 14},${height}V${top - 14}H${WIDE}`
+    height = path.bounds(land)[1][1] || height0
+    const away = all.filter(apart)
+    if (spanish && away.length) {
+      // The Canaries are far to the southwest. They stand in a frame in the empty sea, at the same scale.
+      const p = geoConicConformal().parallels([27, 29]).rotate([15.7, 0]).scale(project.scale()).translate([0, 0]), [[x0, y0], [x1, y1]] = geoPath(p).bounds({ ...whole, features: away })
+      const left = WIDE - (x1 - x0) - 14, top = height - (y1 - y0) - 14
+      p.translate([left - x0, top - y0])
+      inset = p
+      away.forEach((f) => own.set(f, geoPath(p)))
+      frame = `M${left - 14},${height}V${top - 14}H${WIDE}`
+    } else if (away.length) {
+      // Other distant regions get a small box each under the mainland, at a size that shows them.
+      const side = Math.min(WIDE / away.length, Math.max(WIDE, height) * (away.length < 3 ? 0.24 : 0.17)), top = height + 16
+      away.forEach((f, i) => {
+        const l = i * side, [cx, cy] = geoCentroid(f)
+        own.set(f, geoPath(geoAzimuthalEqualArea().rotate([-cx, -cy]).fitExtent([[l + 12, top + 12], [l + side - 12, top + side - 12]], f)))
+        frame += `M${l + 1},${top}h${side - 6}v${side - 2}h${6 - side}z`
+      })
+      height = top + side
+    }
   }
   path.pointRadius(2.5)
-  const regions = all.filter((f) => !look || look.part === f.properties.part || look.near.includes(f.properties.part || '-')).map((f) => { const p = inset && islands(f) ? inset.path : path; return { id: all.indexOf(f), name: f.properties.name.split('/')[0], code: f.properties.code ?? '', part: f.properties.part ?? '', path: (p.digits(1), p(f)) ?? '', ...roomIn(f, p) } })
-  const at = (lon: number, lat: number) => (inset && lon < -12 && lat < 31 ? inset.project : project!)([lon, lat])
-  return { base, part: look?.part ?? '', height, regions, at, frame }
+  const near = new Set(chosen)
+  const regions = all.flatMap((f, id) => {
+    if (look && look.part !== f.properties.part && !look.near.includes(f.properties.part || '-') && !aim) return []
+    const p = own.get(f) ?? path, d = (p.digits(1), p(f))
+    if (!d) return []
+    return [{ id, name: f.properties.name.split('/')[0], code: f.properties.code ?? '', apart: own.has(f) && !spanish, aside: aim ? !!zoom?.named && !near.has(f) : !!look && look.part !== f.properties.part, path: d, ...roomIn(f, p) }]
+  })
+  const at = (lon: number, lat: number) => (inset && lon < -12 && lat < 31 ? inset : project)?.([lon, lat]) ?? null
+  return { height, regions, at, frame, cut: !!look || !!aim }
 })
-/** `shape` is the width of the space over its height. Only continents, which have no edge of their own, follow it. */
-export const viewOf = (base: Known, shape = 1.5) => lay(LOOK[base] ? `${base}|${Math.min(3, Math.max(0.5, shape)).toFixed(1)}` : base + '|')
+/** `shape` is the width of the space over its height. Only maps cut off at their edges follow it. */
+export const viewOf = (base: Known, shape = 1.5, zoom: Focus | null = null) => lay(JSON.stringify([base, LOOK[base] || zoom ? +Math.min(3, Math.max(0.5, shape)).toFixed(1) : 1, zoom]))
+
+/** Names a map can be zoomed to. Municipalities go by province. */
+export const areasOf = (b: Known): string[] => { const f = fileOf(b); return (f in LANDS ? LANDS[f as Land].names.map((n) => n[0]) : (f === 'municipalities' ? features('spain') : features(f)).map((x) => x.properties.name)).toSorted((a, c) => a.localeCompare(c)) }
+/** Turns the chosen zoom into places. Without a choice, municipalities show the provinces in the table. */
+export function focusOf(want: string, base: Known, rows: number[], points: Point[] = []): Focus | null {
+  if (want === 'all') return null
+  if (want === 'data') return rows.length || points.length ? { places: rows, ...(points.length && { points }) } : null
+  if (base === 'municipalities') {
+    const all = features(base), in2 = (i: number) => String(all[i]?.id).slice(0, 2), codes = new Set(want ? features('spain').filter((f) => f.properties.name === want).map((f) => String(f.id)) : rows.map(in2))
+    return codes.size && codes.size <= 8 ? { places: all.flatMap((_, i) => (codes.has(in2(i)) ? [i] : [])), named: true } : null
+  }
+  const at = want ? names(fileOf(base)).get(key(want)) : undefined
+  return at === undefined ? null : { places: [at], named: true }
+}
 
 // ---- finding
 
 /** Which rows belong to which places, and the map that has most of them. */
 export function matchPlaces(cats: string[], base: Base = 'auto') {
-  const keys = cats.map(key), count = (f: File) => keys.filter((k) => names(f).has(k)).length
+  const count = (f: File) => cats.filter((c) => seek(f, c) !== undefined).length
   let found: Known
   if (base !== 'auto') found = base
   else {
-    const files: File[] = ['world', 'states', 'spain-regions', 'spain'], sizes = files.map(count)
+    const files: (Ready | Land)[] = ['world', 'states', 'spain-regions', 'spain', ...(Object.keys(LANDS) as Land[])], sizes = files.map(count)
     found = files[sizes.indexOf(Math.max(...sizes))]
-    const parts = found === 'world' ? keys.flatMap((k) => { const i = names('world').get(k); return i === undefined ? [] : [features('world')[i].properties.part] }) : []
+    const parts = found === 'world' ? cats.flatMap((c) => { const i = seek('world', c); return i === undefined ? [] : [features('world')[i].properties.part] }) : []
     // Turkey and Cyprus are often part of a table about Europe, so a few from next door are fine.
     if (parts.length > 2) found = (Object.keys(LOOK).find((k) => parts.filter((p) => p === LOOK[k].part).length >= parts.length * 0.85 && parts.every((p) => p === LOOK[k].part || LOOK[k].near.includes(p || '-'))) as Known | undefined) ?? found
   }
-  const known = names(fileOf(found)), rows = new Map<number, number>(), missing: string[] = []
-  keys.forEach((k, i) => {
-    const at = known.get(k)
+  const file = fileOf(found), rows = new Map<number, number>(), missing: string[] = []
+  cats.forEach((c, i) => {
+    const at = seek(file, c)
     if (at === undefined || rows.has(at)) missing.push(cats[i] || '(blank)')
     else rows.set(at, i)
   })
-  return { base: found, rows, missing, label: BASES.find(([id]) => id === found)![1] }
+  return { base: found, rows, missing, label: labelOf(found) }
 }
+
+/** What the heading of the first column says about the places under it. */
+export const baseFrom = (heading = ''): Base => (/^(munic|ayuntamiento)/i.test(heading.trim()) ? 'municipalities' : 'auto')
 
 const LAT = /^(lat|latitude|latitud|breite)$/i, LON = /^(lon|lng|long|longitude|longitud|länge)$/i
 export const isPosition = (name: string) => LAT.test(name.trim()) || LON.test(name.trim())

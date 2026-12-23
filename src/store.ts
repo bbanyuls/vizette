@@ -1,8 +1,7 @@
 import { create } from 'zustand'
-import { decimalMark, inOrder, MAX_ROWS, readTable, readUnit, suggestTypes } from './chart/data'
 import { setAt, type Part } from './chart/settings'
-import { newSpec, readSpec, scaled, sheetScale } from './chart/themes'
-import type { ChartType, Spec, Style } from './chart/types'
+import { readSpec, scaled, sheetScale } from './chart/themes'
+import type { Spec, Style } from './chart/types'
 import { SAMPLE_SOURCE, samples } from './samples'
 import { moveChart, moveShelf, place, renameShelf } from './shelves'
 
@@ -116,16 +115,6 @@ export function addAll(specs: Spec[]) {
   commit({ charts: [...specs, ...get().charts], current: specs[0].id })
   set({ picked: null })
 }
-/** A new chart ready to look at, before it is added to the list. */
-export function draft(table: string[][], type: ChartType = suggestTypes(table)[0], mark: Spec['mark'] = 'auto', total = 0): Spec {
-  const spec = newSpec({ table, type, mark, cut: Math.max(0, total - MAX_ROWS) })
-  if ((type === 'bar' || type === 'bar-lollipop') && !inOrder(readTable(table).cats)) spec.marks.sort = 'desc'
-  Object.assign(spec.format, readUnit(table))
-  // Show numbers the way the pasted data writes them.
-  if (mark === 'auto' && decimalMark(table.slice(1).flatMap((r) => r.slice(1))) === ',') spec.format.locale = 'es-ES'
-  return spec
-}
-
 export const shelve = (id: string, shelf: string, before: string | null = null) => commit({ charts: moveChart(get().charts, id, shelf, before) })
 export const shiftShelf = (name: string, by: -1 | 1) => commit({ charts: moveShelf(get().charts, name, by) })
 export const nameShelf = (from: string, to: string) => commit({ charts: renameShelf(get().charts, from, to) })

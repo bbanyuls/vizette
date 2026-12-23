@@ -6,9 +6,11 @@ import plex from '@fontsource-variable/ibm-plex-sans/files/ibm-plex-sans-latin-w
 import newsreader from '@fontsource-variable/newsreader/files/newsreader-latin-wght-normal.woff2?url'
 import bricolage from '@fontsource-variable/bricolage-grotesque/files/bricolage-grotesque-latin-wght-normal.woff2?url'
 import Papa from 'papaparse'
+import { mapReady } from './chart/maps'
 import { toPage } from './chart/page'
 import { render } from './chart/render'
 import type { Theme } from './chart/themes'
+import { allMaps } from './ui/maps'
 import type { Template } from './ui/templates'
 import type { Spec } from './chart/types'
 
@@ -29,7 +31,7 @@ async function fontData(s: Spec) {
 
 /** The font travels inside the file, so the chart looks the same anywhere it is opened. */
 export async function toSvg(s: Spec, bare = false) {
-  const data = await fontData(s)
+  const [data] = await Promise.all([fontData(s), mapReady(s)])
   const css = `@font-face{font-family:"${s.style.font}";src:url(${data}) format("woff2");font-weight:100 900}`
   return render(s, { bare }).replace('>', `><style>${css}</style>`)
 }
@@ -60,7 +62,7 @@ function save(blob: Blob, name: string) {
 export const savePng = async (s: Spec, scale = 2, bare = false) => save(await toPng(s, scale, bare), `${fileName(s)}${bare ? '-no-background' : scale > 2 ? '-print' : ''}.png`)
 export const saveSvg = async (s: Spec) => save(new Blob([await toSvg(s)], { type: 'image/svg+xml' }), fileName(s) + '.svg')
 export const saveCsv = async (s: Spec) => save(new Blob(['\ufeff' + Papa.unparse(s.table)], { type: 'text/csv' }), fileName(s) + '.csv')
-export const toHtml = async (s: Spec) => toPage(s, await fontData(s))
+export const toHtml = async (s: Spec) => { await mapReady(s); return toPage(s, await fontData(s)) }
 export const saveHtml = async (s: Spec) => save(new Blob([await toHtml(s)], { type: 'text/html' }), fileName(s) + '.html')
 export const embedCode = (s: Spec, html: string) =>
   `<iframe title="${(s.title || 'Chart').replace(/[&"<>]/g, (c) => `&#${c.charCodeAt(0)};`)}" sandbox="allow-scripts" loading="lazy" style="width:100%;max-width:${s.width}px;height:${s.height}px;border:0" srcdoc="${html.replace(/&/g, '&amp;').replace(/"/g, '&quot;')}"></iframe>`
@@ -78,5 +80,5 @@ export async function saveAll(charts: Spec[], name: string, step: (done: number)
   // Pictures are compressed already.
   save(new Blob([zipSync(files, { level: 0 }) as BlobPart], { type: 'application/zip' }), fileName({ title: name }) + '.zip')
 }
-export const saveBackup = (charts: Spec[], themes: Theme[], templates: Template[]) => save(new Blob([JSON.stringify({ app: 'datahandle', charts, themes, templates })], { type: 'application/json' }), `datahandle-${new Date().toISOString().slice(0, 10)}.json`)
+export const saveBackup = async (charts: Spec[], themes: Theme[], templates: Template[]) => save(new Blob([JSON.stringify({ app: 'datahandle', charts, themes, templates, maps: await allMaps() })], { type: 'application/json' }), `datahandle-${new Date().toISOString().slice(0, 10)}.json`)
 export const copyPng = (s: Spec) => navigator.clipboard.write([new ClipboardItem({ 'image/png': toPng(s) })])

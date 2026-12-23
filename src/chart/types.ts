@@ -178,6 +178,10 @@ export interface Spec {
     /** Every step holds the same number of places. */
     even: boolean
     names: 'auto' | 'off' | 'names' | 'numbers' | 'both'
+    /** What to zoom to: empty chooses, `all`, `data`, or the name of a place. */
+    focus: string
+    /** What the key calls places without a value. Empty leaves them out. */
+    missing: string
   }
   /** One small chart per series, all on the same scale. */
   panels: boolean

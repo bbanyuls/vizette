@@ -4,7 +4,8 @@ import { useEffect, useRef, useState } from 'react'
 import { isTable, readFile, typed, type Incoming } from '../import'
 import { facing, MAX_ROWS, nameOf, readPaste, readTable } from '../chart/data'
 import { copyPng, saveBackup, saveCsv, savePng, saveSvg } from '../export'
-import { add, draft, isTool, openPart, pick, redo, restore, undo, useChart, useStore } from '../store'
+import { draft } from '../chart/draft'
+import { add, isTool, openPart, pick, redo, restore, undo, useChart, useStore } from '../store'
 import { Canvas, removeBand, removeLine, removeNote } from './Canvas'
 import { Strip } from './Charts'
 import { DataGrid, MarkPicker, SwapButton } from './DataGrid'
@@ -15,7 +16,9 @@ import { Library } from './Library'
 import { NewChart } from './NewChart'
 import { Palette } from './Palette'
 import { MakeSet, ReplaceData } from './Reuse'
+import { addMaps } from './maps'
 import { addTemplates, useTemplates } from './templates'
+import { wordsOnMap } from '../chart/maps'
 import { Toast, toast } from './toast'
 import { WebDialog } from './WebDialog'
 
@@ -61,7 +64,7 @@ export function App() {
       if (typing(e.target)) return
       const text = e.clipboardData?.getData('text/plain') ?? '', { table, total } = readPaste(text)
       if (!isTable(table)) return text.trim() ? toast('To paste a chart, copy a table with a column of labels and one of numbers') : undefined
-      if (!readTable(table).series.length) return toast('No column of numbers in what you pasted')
+      if (!readTable(table).series.length && !wordsOnMap(table)) return toast('No column of numbers in what you pasted')
       const { table: ready, turned } = facing(table)
       add(draft(ready, undefined, undefined, total))
       toast(turned ? 'New chart, with the dates across the top turned to run down' : total > MAX_ROWS ? `New chart from the first ${MAX_ROWS.toLocaleString('en-US')} of ${total.toLocaleString('en-US')} rows` : 'New chart from your clipboard')
@@ -153,8 +156,8 @@ function Brand({ onNew, onAll }: { onNew: () => void; onAll: () => void }) {
   async function read(f?: File) {
     if (!f) return
     let n = { read: 0, added: 0, lost: 0 }, looks = 0
-    try { const raw = JSON.parse(await f.text()); looks = addThemes(raw?.themes) + addTemplates(raw?.templates); n = restore(raw) } catch { /* reported below */ }
-    toast(n.added ? `${n.added} ${n.added === 1 ? 'chart' : 'charts'} restored${n.lost ? `, ${n.lost} could not be read` : ''}` : looks ? `${looks} ${looks === 1 ? 'theme or template' : 'themes and templates'} restored` : n.read ? 'Those charts are already here' : 'That file is not a DataHandle backup')
+    try { const raw = JSON.parse(await f.text()); looks = addThemes(raw?.themes) + addTemplates(raw?.templates) + (await addMaps(raw?.maps)); n = restore(raw) } catch { /* reported below */ }
+    toast(n.added ? `${n.added} ${n.added === 1 ? 'chart' : 'charts'} restored${n.lost ? `, ${n.lost} could not be read` : ''}` : looks ? `${looks} ${looks === 1 ? 'theme, template or map' : 'themes, templates and maps'} restored` : n.read ? 'Those charts are already here' : 'That file is not a DataHandle backup')
   }
   return <>
     <input ref={file} type="file" accept=".json" hidden aria-label="Backup file" onChange={(e) => { void read(e.target.files?.[0]); e.target.value = '' }} />

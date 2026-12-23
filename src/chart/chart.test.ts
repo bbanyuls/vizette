@@ -625,7 +625,7 @@ describe('geographic maps', () => {
     expect(svg).not.toContain('Visits: 999')
   })
   it('preserves the base map and chosen measure in a backup and exports static SVG', () => {
-    const s = newSpec({type: 'symbol-map', map: { base: 'world', value: 'Trips', color: '', steps: 0, even: false, names: 'off' }, table: parseText('Country,Cost,Trips\nSpain,4,36\nUK,4,9\nUSA,4,-5')})
+    const s = newSpec({type: 'symbol-map', map: { base: 'world', value: 'Trips', color: '', steps: 0, even: false, names: 'off', focus: '', missing: '' }, table: parseText('Country,Cost,Trips\nSpain,4,36\nUK,4,9\nUSA,4,-5')})
     const saved = readSpec(JSON.parse(JSON.stringify(s)))!
     expect(drawn(saved).series[0].name).toBe('Trips')
     expect(runChecks(saved).some(x => x.id === 'negative-area')).toBe(true)

@@ -2,7 +2,7 @@ import { ArrowLeft, Check, ChevronRight, ClipboardPaste, Copy, Eye, EyeOff, High
 import { Fragment, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { runChecks } from '../chart/checks'
 import { baseOf } from '../chart/maps'
-import { BASES, matchPlaces, positions } from '../chart/places'
+import { labelOf, mapState, matchPlaces, positions } from '../chart/places'
 import { canPlace, dataOf, isTime } from '../chart/data'
 import { axisEnds, colorOf, drawn, entities, formatter, reach, settled, sideways, spotKey, spotOf, spotsOf, tinted, tintOf, typedNumber } from '../chart/render'
 import { activeSettings, getAt, PARTS, partName, settingId, type Part } from '../chart/settings'
@@ -10,7 +10,7 @@ import { FONTS, fitSize, newNote, scaled, sheetScale, themeOf } from '../chart/t
 import { hasPoints, isMap, canSplit, hasBands, hasFills, hasLines, hasOverlays, isLine, KINDS, TYPES, type ChartType, type Fill, type Note, type Overlay, type Spec } from '../chart/types'
 import { edit, isTool, jump, openPart, pick, put, styleAll, useChart, useStore, type Tool } from '../store'
 import { removeBand, removeLine, removeNote, toggleEmphasis } from './Canvas'
-import { Thumb } from './Chart'
+import { Thumb, useMaps } from './Chart'
 import { ColorButton, Field, Pick, Segment } from './controls'
 import { Colors, Logo, Themes } from './Looks'
 import { useMine } from './mine'
@@ -102,7 +102,7 @@ function summary(s: Spec, part: Part): string {
     case 'notes': return s.notes.length ? String(s.notes.length) : 'Add a note'
     case 'source': return s.source || 'Empty'
     case 'marks': {
-      if (isMap(s.type)) return BASES.find(([id]) => id === baseOf(s, d))![1]
+      if (isMap(s.type)) return labelOf(baseOf(s, d))
       if (s.panels && canSplit(s.type)) return 'Small multiples'
       if (isLine(s.type)) return `${s.marks.line}px`
       if (s.type === 'scatter') return s.marks.trend ? 'Trend line' : ''
@@ -120,6 +120,7 @@ const GROUPS: [string, Part[]][] = [
 
 function Overview({ spec }: { spec: Spec }) {
   const settings = activeSettings(spec)
+  useMaps()
   const checks = runChecks(spec).length
   const has = (p: Part) => p === 'series' || p === 'notes' || p === 'logo' || (p === 'refs' && (hasLines(spec.type) || hasBands(spec.type))) || settings.some((x) => x.part === p)
   const tool = (t: Tool, now: string) => <button data-part-row={t} className="row" onClick={() => openPart(t)}><span>{TOOLS[t]}</span><em>{now}</em><ChevronRight /></button>
@@ -159,6 +160,7 @@ function Types({ spec }: { spec: Spec }) {
 function MapSummary({ spec }: { spec: Spec }) {
   const d = dataOf(spec)
   if (spec.type === 'symbol-map' && positions(d.series)) return <p className="hint" role="status">Placed by latitude and longitude</p>
+  if (mapState(baseOf(spec, d)) !== 'here') return null
   const { rows, missing } = matchPlaces(d.cats, spec.map.base)
   return <p className="hint" role="status">{rows.size} of {d.cats.length} rows found on the map{missing.length > 0 && `. Not found: ${missing.slice(0, 5).join(', ')}${missing.length > 5 ? ` and ${missing.length - 5} more` : ''}`}</p>
 }

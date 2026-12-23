@@ -424,3 +424,8 @@ textarea.field { resize: vertical; display: block; }
 /* In a short window the table takes the place of the strip, so the sheet stays readable. */
 @media (max-height: 800px) { .work:not([data-tall]):has(.dock) ~ .strip { display: none; } }
 .field[list]::-webkit-calendar-picker-indicator { display: none !important; }
+
+.popup.menu { max-height: min(400px, var(--available-height, 400px)); overflow-y: auto; overscroll-behavior: contain; }
+.map-pick { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; min-width: 0; }
+.map-pick > div { display: flex; gap: 4px; }
+.map-pick .btn { flex: 1; min-width: 0; padding: 0 8px; }

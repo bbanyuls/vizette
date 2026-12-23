@@ -1,6 +1,6 @@
 import { isUsed } from './words'
 import { baseOf } from './maps'
-import { BASES, matchPlaces, positions } from './places'
+import { labelOf, mapState, matchPlaces, positions } from './places'
 import { contrast } from './color'
 import { dataOf, wordColumns, inOrder, isTime, daysOf, unclear, unlike, unread } from './data'
 import { axisEnds, colorOf, drawn, entities, reach } from './render'
@@ -28,13 +28,13 @@ export function runChecks(s: Spec): Check[] {
   const out: Check[] = []
   const d = drawn(s)
   if (!d.series.length) return out
-  if (isMap(s.type)) {
+  if (isMap(s.type) && mapState(baseOf(s, dataOf(s))) === 'here') {
     const spots = s.type === 'symbol-map' && positions(dataOf(s).series)
-    const { missing } = matchPlaces(d.cats, s.map.base), label = BASES.find(([id]) => id === baseOf(s, dataOf(s)))![1]
+    const { missing } = matchPlaces(d.cats, s.map.base), label = labelOf(baseOf(s, dataOf(s)))
     if (spots) {
       const bad = d.cats.filter((_, i) => { const lat = spots.lat.values[i], lon = spots.lon.values[i]; return lat === null || lon === null || Math.abs(lat) > 90 || Math.abs(lon) > 180 })
       if (bad.length) out.push({ id: 'locations', part: 'marks', serious: true, text: `${bad[0]}${bad.length > 1 ? ` and ${bad.length - 1} more have` : ' has'} no usable latitude and longitude.` })
-    } else if (missing.length === d.cats.length) out.push({ id: 'locations', part: 'marks', serious: true, text: 'No row names a place on this map. Use countries, US states, Spanish provinces, or columns named Latitude and Longitude.', fix: { label: 'Use bars', apply: as('bar') } })
+    } else if (missing.length === d.cats.length) out.push({ id: 'locations', part: 'marks', serious: true, text: 'No row names a place on this map. Use countries, regions of a country, Spanish municipalities, or columns named Latitude and Longitude.', fix: { label: 'Use bars', apply: as('bar') } })
     else if (missing.length) out.push({ id: 'locations', part: 'marks', serious: true, text: `${missing.slice(0, 3).join(', ')}${missing.length > 3 ? ` and ${missing.length - 3} more are` : missing.length > 1 ? ' are' : ' is'} unknown or repeated on the map of ${label}.` })
     if (s.type === 'symbol-map' && d.series[0].values.some(v => v !== null && v < 0))
       out.push({ id: 'negative-area', part: 'marks', serious: true, text: 'Negative values have no circle area. Use a region map to include them.', fix: { label: 'Use region map', apply: as('region-map') } })

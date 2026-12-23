@@ -1,12 +1,11 @@
 import { inOrder, isTime, dataOf, wordColumns } from './data'
 import { canLog } from './render'
 import { hasFlag } from './flags'
-import { BASES } from './places'
 import { FONTS } from './themes'
 import { isMap, SIZE, TYPES, canSort, canSplit, hasAxis, hasTint, isBar, isFlat, isLine, isParts, isShare, isStacked, type ChartType, type Spec } from './types'
 
 export type Control =
-  | { kind: 'switch' }
+  | { kind: 'switch' | 'map' | 'area-of-map' }
   | { kind: 'text' | 'area'; placeholder?: string }
   | { kind: 'slider'; min: number; max: number; step?: number; unit?: string; zero?: string }
   | { kind: 'segment' | 'select'; options: { value: string; label: string }[] }
@@ -67,12 +66,14 @@ const dotted = (s: Spec) => s.type === 'scatter' || s.type === 'dots' || ((s.typ
 const ranged = (s: Spec) => (isBar(s.type) || linear(s) || s.type === 'dots' || s.type === 'scatter' || s.type === 'strip') && !isShare(s.type)
 
 export const SETTINGS: Setting[] = [
-  { part: 'marks', label: 'Base map', path: ['map', 'base'], control: { kind: 'select', options: BASES.map(([value, label]) => ({ value, label })) }, when: s => isMap(s.type), words: 'countries regions geography continent europe africa asia america spain states provinces zoom' },
+  { part: 'marks', label: 'Base map', path: ['map', 'base'], control: { kind: 'map' }, when: s => isMap(s.type), words: 'countries regions geography continent europe africa asia america spain states provinces municipalities own file geojson topojson' },
+  { part: 'marks', label: 'Zoom to', path: ['map', 'focus'], control: { kind: 'area-of-map' }, when: (s) => isMap(s.type), words: 'focus crop area region country province' },
   { part: 'marks', label: 'Show values from', path: ['map', 'value'], control: { kind: 'column', none: 'First numeric column' }, when: s => isMap(s.type) && dataOf(s).series.length > 1 },
   { part: 'marks', label: 'Map color', path: ['map', 'color'], control: { kind: 'color' }, when: (s) => isMap(s.type) && !s.marks.tint },
   { part: 'marks', label: 'Color steps', path: ['map', 'steps'], control: { kind: 'slider', min: 0, max: 8, step: 1, unit: '', zero: 'Blend' }, when: (s) => s.type === 'region-map' && !s.marks.tint, words: 'classes bins buckets choropleth scale legend' },
   { part: 'marks', label: 'Same number of places in each step', path: ['map', 'even'], control: { kind: 'switch' }, when: (s) => s.type === 'region-map' && !s.marks.tint && s.map.steps > 1, words: 'quantiles classes' },
   { part: 'marks', label: 'Labels', path: ['map', 'names'], control: { kind: 'select', options: opts('Auto', ['off', 'None'], 'Names', 'Numbers', ['both', 'Names and numbers']) }, when: (s) => isMap(s.type), words: 'names values places' },
+  { part: 'marks', label: 'Places without data', path: ['map', 'missing'], control: { kind: 'text', placeholder: 'Not in the key' }, when: (s) => s.type === 'region-map', words: 'no data missing legend key empty' },
   { part: 'marks', label: 'Circle size', path: ['marks', 'dot'], control: slider(3, 12), when: s => s.type === 'symbol-map' },
   { part: 'chart', label: 'Font', path: ['style', 'font'], control: { kind: 'select', options: FONTS }, words: 'typeface', group: 'Text' },
   { part: 'chart', label: 'Text size', path: ['style', 'textSize'], control: slider(10, 48, 'px') },

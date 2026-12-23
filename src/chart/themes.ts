@@ -1,5 +1,5 @@
 import { readTable } from './data'
-import { BASES } from './places'
+import { MAPS, type Base } from './places'
 import { SIZE, TYPES, type Note, type Spec, type Style } from './types'
 
 export const FONTS = [
@@ -69,13 +69,13 @@ export function newSpec(patch: Partial<Spec> = {}): Spec {
     labels: { place: 'beside', min: '', max: '', scale: 'linear', show: true, title: '', line: true, spacing: 'auto', dates: 'typed', grid: false, edge: 'left', flags: false },
     format: { locale: 'en-US', decimals: 'auto', prefix: '', suffix: '', compact: false },
     marks: { thickness: 68, radius: 3, sort: 'none', numbers: 'auto', line: 2.5, curve: 'straight', points: false, fill: 14, hole: 58, dot: 6, limit: 0, size: '', trend: false, place: 'outside', split: false, ends: false, peaks: false, all: false, total: 'Total', bins: 0, each: false, group: '', tint: '', rules: false, track: false, arrow: false, gap: false, gapName: 'Difference', join: false, middle: true, spark: true, path: false, symbol: 'circle', hollow: false, solid: 90 },
-    map: { base: 'auto', value: '', color: '', steps: 0, even: false, names: 'auto' }, legend: 'auto', panels: false, across: 0, free: false, notes: [], words: [], points: [], lines: [], bands: [], overlays: [], fills: [], ...patch,
+    map: { base: 'auto', value: '', color: '', steps: 0, even: false, names: 'auto', focus: '', missing: 'No data' }, legend: 'auto', panels: false, across: 0, free: false, notes: [], words: [], points: [], lines: [], bands: [], overlays: [], fills: [], ...patch,
   }
 }
 
 const HEX = /^#[0-9a-f]{6}$/i
 const CHOICES: Record<string, unknown[]> = {
-  base: BASES.map(([id]) => id), names: ['auto', 'off', 'names', 'numbers', 'both'], type: TYPES.map((t) => t.id), font: FONTS.map((f) => f.value), locale: ['en-US', 'es-ES', 'fr-FR', 'de-CH'],
+  base: MAPS.map((m) => m.value), names: ['auto', 'off', 'names', 'numbers', 'both'], type: TYPES.map((t) => t.id), font: FONTS.map((f) => f.value), locale: ['en-US', 'es-ES', 'fr-FR', 'de-CH'],
   align: ['left', 'center'], logoAt: ['bottom', 'top'], line: ['solid', 'dashed', 'dotted'], place: ['outside', 'inside', 'beside', 'above'],
   curve: ['straight', 'smooth', 'step'], sort: ['none', 'desc', 'asc'], numbers: ['auto', 'on', 'off'], axis: ['auto', 'on', 'off'],
   legend: ['auto', 'direct', 'top', 'none'], spacing: ['auto', 'even'], scale: ['linear', 'log'], mark: ['auto', '.', ','], dates: ['typed', 'year', 'month', 'day', 'full'], decimals: ['auto', '0', '1', '2'], symbol: ['circle', 'square', 'diamond', 'triangle'], edge: ['left', 'right'],
@@ -106,6 +106,7 @@ export function readSpec(raw: unknown): Spec | null {
   // Scatters used to take the third column as size without saying so.
   if (spec.type === 'scatter' && raw.marks?.size === undefined) spec.marks.size = readTable(raw.table.map((r: unknown[]) => r.map(String))).series[2]?.name ?? ''
   if (spec.map.color && !HEX.test(spec.map.color)) spec.map.color = ''
+  if (/^own:[\w-]+$/.test(str(raw.map?.base))) spec.map.base = raw.map.base as Base
   const palette = Array.isArray(raw.style?.palette) ? raw.style.palette.filter((c: unknown) => typeof c === 'string' && HEX.test(c)) : []
   return {
     ...spec,

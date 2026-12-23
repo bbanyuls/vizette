@@ -2,6 +2,7 @@ import { Dialog } from '@base-ui/react/dialog'
 import { useDeferredValue, useMemo, useRef, useState } from 'react'
 import { dataOf, MAX_ROWS, readPaste, readTable } from '../chart/data'
 import { makeSet, MOST, refit, splitsOf } from '../chart/reuse'
+import { wordsOnMap } from '../chart/maps'
 import type { Spec } from '../chart/types'
 import { isTable, readFile, typed, type Incoming } from '../import'
 import { addAll, edit, useChart } from '../store'
@@ -19,7 +20,7 @@ export function ReplaceData({ onClose }: { onClose: () => void }) {
   const settled = useDeferredValue(data)
   const made = useMemo(() => {
     const { table, total } = readPaste(settled.text)
-    return isTable(table) && readTable(table, settled.mark).series.length ? refit(spec, table, settled.mark, Math.max(0, total - MAX_ROWS)) : null
+    return isTable(table) && (readTable(table, settled.mark).series.length || wordsOnMap(table)) ? refit(spec, table, settled.mark, Math.max(0, total - MAX_ROWS)) : null
   }, [settled, spec])
   const size = (s: Spec) => `${count(s.table.length - 1, 'row')}, ${count(s.table[0].length - 1, 'column')}`
   const use = () => { edit((s) => ({ ...made!.spec, id: s.id, shelf: s.shelf })); onClose(); toast('Data replaced, ⌘Z to undo') }
