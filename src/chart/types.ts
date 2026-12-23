@@ -117,6 +117,8 @@ export interface Spec {
     curve: 'straight' | 'smooth' | 'step'
     points: boolean
     fill: number
+    /** The fill of an area fades out towards zero. */
+    fade: boolean
     hole: number
     dot: number
     /** How many rows to draw after ordering. Zero draws all. */

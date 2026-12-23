@@ -131,6 +131,7 @@ export const SETTINGS: Setting[] = [
   { part: 'marks', label: 'Hollow', path: ['marks', 'hollow'], control: { kind: 'switch' }, when: (s) => dotted(s) || s.type === 'strip', words: 'outline symbol marker ring' },
   { part: 'marks', label: 'Solidness', path: ['marks', 'solid'], control: slider(10, 100, '%'), when: (s) => (s.type === 'scatter' || s.type === 'strip' || s.type === 'symbol-map') && !s.marks.hollow, words: 'opacity transparent overlap' },
   { part: 'marks', label: 'Fill strength', path: ['marks', 'fill'], control: slider(0, 100, '%'), when: (s) => s.type === 'area', words: 'opacity' },
+  { part: 'marks', label: 'Fade the fill out', path: ['marks', 'fade'], control: { kind: 'switch' }, when: (s) => s.type === 'area', words: 'gradient' },
   { part: 'marks', label: 'Dot size', path: ['marks', 'dot'], control: slider(3, 40, 'px'), when: (s) => s.type === 'dots' || s.type === 'scatter' || s.type === 'strip' || s.type === 'bar-lollipop' },
   { part: 'marks', label: 'Hole size', path: ['marks', 'hole'], control: slider(0, 85, '%'), when: (s) => s.type === 'donut', words: 'pie' },
 

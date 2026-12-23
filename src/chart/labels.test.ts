@@ -83,3 +83,16 @@ test('an empty layer of a stacked area has no outline', () => {
 test('one column of shares is named as pointless', () => {
   expect(runChecks(newSpec({ type: 'bar-share', table: parseText('a,b\nx,3\ny,4') })).map((c) => c.id)).toContain('full')
 })
+
+describe('areas that fade out', () => {
+  const area = (csv: string) => { const s = newSpec({ type: 'area', table: parseText(csv) }); return render({ ...s, marks: { ...s.marks, fade: true } }) }
+  test('are clear at zero, and every chart has gradients of its own', () => {
+    const [a, b] = [area('y,v\n2020,1\n2021,4'), area('y,v\n2020,1\n2021,4')], id = (svg: string) => /linearGradient id="([^"]+)"/.exec(svg)![1]
+    expect(id(a)).not.toBe(id(b))
+    expect(a).toContain(`fill="url(#${id(a)})"`)
+    expect(a).toMatch(/offset="1.000"[^>]*stop-opacity="0.00"/)
+  })
+  test('are strong on both sides of zero', () => {
+    expect([...area('y,v\n2020,-5\n2021,5').matchAll(/offset="([\d.]+)"[^>]*stop-opacity="([\d.]+)"/g)].map((m) => [+m[1], +m[2] > 0])).toEqual([[0, true], [0.5, false], [1, true]])
+  })
+})

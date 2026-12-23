@@ -278,6 +278,8 @@ function thin(spans: [number, number][], even: boolean, gap = 10): boolean[] {
   })
 }
 
+/** Gradients need a name of their own in a page with many charts. */
+let fades = 0
 export function render(input: Spec, o: Options = {}): string {
   const known = new Set(entities(input, dataOf(input)).names)
   const s: Spec = { ...input, highlight: input.highlight.filter((h) => known.has(h)) }
@@ -1093,7 +1095,14 @@ export function render(input: Spec, o: Options = {}): string {
         // Below zero is stacked on its own side, so layers never cross.
         const sides = !stacked || !c.v.some((x) => x !== null && x < 0) ? [pts]
           : ([[1, 'up'], [-1, 'down']] as const).map(([sg, side]) => pts.map((p) => (p.val === null || p.val * sg >= 0 ? p : { ...p, y0: before[side][p.k], y1: before[side][p.k] })))
-        g += `<path d="${sides.map((x) => a(mk.join && !stacked ? x.filter(ok) : x)).join('')}" fill="${esc(c.color)}"${stacked ? '' : ` fill-opacity="${mk.fill / 100}"`}/>`
+        const fade = !stacked && mk.fade ? `fade-${++fades}` : ''
+        if (fade) {
+          // Strongest at the values furthest from zero, on both sides of it, and even with a plain fill on average.
+          const own = c.v.filter((n) => n !== null), zero = Math.max(dom[0], Math.min(0, dom[1])), hi = Math.max(zero, ...own), lo = Math.min(zero, ...own), most = Math.min(1, (mk.fill / 100) * 1.8)
+          const stop = (n: number, share: number) => `<stop offset="${((hi - n) / (hi - lo || 1)).toFixed(3)}" stop-color="${esc(c.color)}" stop-opacity="${(most * share).toFixed(2)}"/>`
+          g += `<linearGradient id="${fade}" gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="${v(hi).toFixed(1)}" y2="${(v(lo) + (hi === lo ? 1 : 0)).toFixed(1)}">${hi > zero ? stop(hi, 1) : ''}${stop(zero, 0)}${lo < zero ? stop(lo, 1) : ''}</linearGradient>`
+        }
+        g += `<path d="${sides.map((x) => a(mk.join && !stacked ? x.filter(ok) : x)).join('')}" fill="${fade ? `url(#${fade})` : esc(c.color)}"${stacked || fade ? '' : ` fill-opacity="${mk.fill / 100}"`}/>`
         if (stacked) {
           // Layers are told apart by a line in their own colour. A line in the background colour would eat into narrow peaks.
           const top = (sg: number) => line<(typeof pts)[number]>().defined((p) => ok(p) && [p.k - 1, p.k, p.k + 1].some((i) => (c.v[i] ?? 0) * sg > 0)).curve(curve).x((p) => pos(p.k)).y((p) => v(p.y1!))
@@ -1119,7 +1128,7 @@ export function render(input: Spec, o: Options = {}): string {
       for (const q of pts) if (slot < 0 && q.y1 !== null && q.val !== null && !thumb) {
         const alone = c.v[q.k - 1] == null && c.v[q.k + 1] == null, end = mk.ends && c.v.slice(q.k + 1).every((n) => n === null)
         if ((mk.points || slope || alone || end) && !stacked) g += symbol(pos(q.k), v(q.y1), lw + (end ? 3 : 2), c.color, { hollow: mk.hollow, edge: 1.5 })
-        if (live) g += `<circle cx="${pos(q.k)}" cy="${v(q.y1)}" r="9" fill="transparent"${tipAttr(`${cats[q.k]}\n${c.name}: ${num(q.val)}`)}/>`
+        if (live) g += `<circle cx="${pos(q.k)}" cy="${v(q.y1)}" r="9" fill="transparent"${tipAttr(`${cats[q.k]}\n${c.name}: ${num(q.val)}`)}${live ? ` data-c="${esc(c.color)}"` : ''}/>`
       }
       const lastPt = pts.findLast(ok)
       if (lastPt) ends.push({ c, x: pos(lastPt.k), y: stacked ? (v(lastPt.y0) + v(lastPt.y1!)) / 2 : v(lastPt.y1!) })
