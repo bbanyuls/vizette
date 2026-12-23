@@ -78,7 +78,8 @@ async function drawable(url: string, s: Spec, faces: number): Promise<HTMLImageE
   }
 }
 
-export async function toPng(s: Spec, scale = 2, bare = false) {
+/** `clear` is room above and below the sheet, in its own color. */
+export async function toPng(s: Spec, scale = 2, bare = false, [above, below]: [number, number] = [0, 0]) {
   const said = letters(s), faces = said.length + 1, high = s.height + BELOW
   const svg = (await toSvg(s, bare)).replace(/viewBox="0 0 (\S+) \S+" width="(\S+)" height="\S+"/, `viewBox="0 0 $1 ${high}" width="$2" height="${high}"`)
     .replace(/<\/svg>$/, ['H', ...said.map((x) => x[3])].map((t, i) => `<text x="${i * ROOM + 8}" y="${high - 10}" font-size="24">${t}</text>`).join('') + '</svg>')
@@ -87,8 +88,13 @@ export async function toPng(s: Spec, scale = 2, bare = false) {
     const img = await drawable(url, s, faces)
     const c = document.createElement('canvas')
     c.width = s.width * scale
-    c.height = s.height * scale
-    c.getContext('2d')!.drawImage(img, 0, 0, c.width, high * scale)
+    c.height = (above + s.height + below) * scale
+    const g = c.getContext('2d')!
+    g.drawImage(img, 0, above * scale, c.width, high * scale)
+    g.fillStyle = s.style.background
+    g.fillRect(0, 0, c.width, above * scale)
+    // This also covers the test letters, which stand below the sheet.
+    g.fillRect(0, (above + s.height) * scale, c.width, below * scale)
     return await new Promise<Blob>((ok, no) => c.toBlob((b) => (b ? ok(b) : no(new Error('PNG failed'))), 'image/png'))
   } finally { URL.revokeObjectURL(url) }
 }
@@ -109,6 +115,12 @@ export const toHtml = async (s: Spec) => { await mapReady(s); return toPage(s, a
 export const saveHtml = async (s: Spec) => save(new Blob([await toHtml(s)], { type: 'text/html' }), fileName(s) + '.html')
 export const embedCode = (s: Spec, html: string) =>
   `<iframe title="${(s.title || 'Chart').replace(/[&"<>]/g, (c) => `&#${c.charCodeAt(0)};`)}" sandbox="allow-scripts" loading="lazy" style="width:100%;max-width:${s.width}px;height:${webHeight(s)}px;border:0" srcdoc="${html.replace(/&/g, '&amp;').replace(/"/g, '&quot;')}"></iframe>`
+async function zip(files: Record<string, Uint8Array>, name: string) {
+  const { zipSync } = await import('fflate')
+  // Pictures are compressed already.
+  save(new Blob([zipSync(files, { level: 0 }) as BlobPart], { type: 'application/zip' }), name + '.zip')
+}
+const bytes = async (picture: Promise<Blob>) => new Uint8Array(await (await picture).arrayBuffer())
 /** All charts as pictures in one file. */
 export async function saveAll(charts: Spec[], name: string, step: (done: number) => void) {
   const files: Record<string, Uint8Array> = {}
@@ -117,11 +129,17 @@ export async function saveAll(charts: Spec[], name: string, step: (done: number)
     const base = fileName(c)
     let as = base
     for (let n = 2; files[as + '.png']; n++) as = `${base}-${n}`
-    files[as + '.png'] = new Uint8Array(await (await toPng(c)).arrayBuffer())
+    files[as + '.png'] = await bytes(toPng(c))
   }
-  const { zipSync } = await import('fflate')
-  // Pictures are compressed already.
-  save(new Blob([zipSync(files, { level: 0 }) as BlobPart], { type: 'application/zip' }), fileName({ title: name }) + '.zip')
+  await zip(files, fileName({ title: name }))
+}
+/** One chart at several sizes: a picture on its own, or all of them in one file. */
+export async function savePictures(list: { name: string; spec: Spec; scale: number; clear?: [number, number] }[], title: string, step: (done: number) => void) {
+  const base = fileName({ title }), as = (name: string) => `${base}-${fileName({ title: name })}.png`
+  if (list.length === 1) return save(await toPng(list[0].spec, list[0].scale, false, list[0].clear), as(list[0].name))
+  const files: Record<string, Uint8Array> = {}
+  for (const [i, p] of list.entries()) { step(i); files[as(p.name)] = await bytes(toPng(p.spec, p.scale, false, p.clear)) }
+  await zip(files, base)
 }
 export const saveBackup = async (charts: Spec[], themes: Theme[], templates: Template[]) => save(new Blob([JSON.stringify({ app: 'datahandle', charts, themes, templates, maps: await allMaps(), versions: await versionsFor(charts) })], { type: 'application/json' }), `datahandle-${new Date().toISOString().slice(0, 10)}.json`)
 export const copyPng = (s: Spec) => navigator.clipboard.write([new ClipboardItem({ 'image/png': toPng(s) })])

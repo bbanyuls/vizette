@@ -7,7 +7,7 @@ import { labelOf, positions } from '../chart/places'
 import { canPlace, dataOf, isTime, sayCats } from '../chart/data'
 import { plotData, axisEnds, colorOf, drawn, entities, formatter, reach, settled, sideways, spotKey, spotOf, spotsOf, tinted, tintOf, typedNumber } from '../chart/render'
 import { activeSettings, getAt, MARKER, PARTS, partName, settingId, type Part } from '../chart/settings'
-import { FONTS, fitSize, newNote, scaled, sheetScale, themeOf } from '../chart/themes'
+import { FONTS, newNote, scaled, sheetScale, sized, themeOf } from '../chart/themes'
 import { WINDOWS, hasPoints, isMap, canSplit, hasBands, hasFills, hasLines, hasOverlays, isLine, KINDS, MARKERS, TYPES, type ChartType, type Fill, type Note, type Overlay, type Spec } from '../chart/types'
 import { edit, isTool, jump, openPart, pick, put, styleAll, useChart, useStore, type Tool } from '../store'
 import { removeBand, removeLine, removeNote, toggleEmphasis } from './Canvas'
@@ -246,16 +246,7 @@ function Checks({ spec, onData }: { spec: Spec; onData: () => void }) {
 
 /** Common places a chart ends up. Text and marks grow with the sheet, so it reads the same at each size. */
 export const SIZES: [string, number, number][] = [['Article', 720, 460], ['Slide', 1600, 900], ['Square', 1080, 1080], ['Portrait', 1080, 1350], ['Story', 1080, 1920]]
-export function resize(width: number, height: number) {
-  edit((s) => {
-    const k = sheetScale({ width, height }) / sheetScale(s), scale = (n: number, lo: number, hi: number, step = 1) => fitSize(n * k, lo, hi, step)
-    return {
-      ...s, width, height,
-      style: scaled(s.style, k),
-      marks: { ...s.marks, line: scale(s.marks.line, 1, 16, 0.5), dot: scale(s.marks.dot, 3, 40), radius: scale(s.marks.radius, 0, 24) },
-    }
-  })
-}
+export const resize = (width: number, height: number) => edit((s) => sized(s, width, height))
 function Sizes({ spec }: { spec: Spec }) {
   return (
     <div className="sizes" role="group" aria-label="Sheet size">
