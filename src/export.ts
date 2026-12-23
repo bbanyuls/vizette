@@ -19,8 +19,24 @@ const FILES: Record<string, string> = {
   'Figtree Variable': figtree, 'IBM Plex Sans Variable': plex, 'Newsreader Variable': newsreader, 'Bricolage Grotesque Variable': bricolage,
 }
 
-async function fontData(s: Spec) {
-  const blob = await (await fetch(FILES[s.style.font])).blob()
+/** Letters outside western Europe live in files of their own, which travel along only when a chart needs them. */
+const MORE = import.meta.glob<string>('/node_modules/@fontsource-variable/{schibsted-grotesk,source-serif-4,sofia-sans-condensed,figtree,ibm-plex-sans,newsreader,bricolage-grotesque}/files/*-{latin-ext,cyrillic,greek}-wght-normal.woff2', { query: '?url', import: 'default' })
+const LETTERS: [string, RegExp, string][] = [
+  ['latin-ext', /[\u0100-\u0130\u0132-\u0151\u0154-\u02ba\u1e00-\u1e9f\u1ef2-\u1eff\u20a0-\u20ab\u20ad-\u20c0]/, 'U+0100-0130,U+0132-0151,U+0154-02BA,U+1E00-1E9F,U+1EF2-1EFF,U+20A0-20AB,U+20AD-20C0'],
+  ['cyrillic', /[\u0400-\u045f\u0490-\u0491]/, 'U+0301,U+0400-045F,U+0490-0491,U+04B0-04B1,U+2116'],
+  ['greek', /[\u0370-\u03ff]/, 'U+0370-03FF'],
+]
+const face = (s: Spec, data: string, range = '') => `@font-face{font-family:"${s.style.font}";src:url(${data}) format("woff2");font-weight:100 900${range && `;unicode-range:${range}`}}`
+
+/** The style that brings the font of a chart along. */
+async function fontCss(s: Spec) {
+  const main = FILES[s.style.font], folder = /([a-z0-9-]+?)-latin-wght-normal/.exec(main)?.[1] ?? '', said = JSON.stringify([s.table, s.title, s.description, s.source, s.notes, s.values, s.labels, s.lines, s.bands, s.points, s.format, s.overlays, s.fills, s.map.missing])
+  const more = await Promise.all(LETTERS.filter(([, r]) => r.test(said)).flatMap(([name, , range]) => { const get = Object.entries(MORE).find(([p]) => p.endsWith(`/${folder}-${name}-wght-normal.woff2`))?.[1]; return get ? [get().then(fontData).then((d) => face(s, d, range))] : [] }))
+  return [face(s, await fontData(main)), ...more].join('')
+}
+
+async function fontData(url: string) {
+  const blob = await (await fetch(url)).blob()
   return new Promise<string>((ok, no) => {
     const r = new FileReader()
     r.onload = () => ok(r.result as string)
@@ -31,8 +47,7 @@ async function fontData(s: Spec) {
 
 /** The font travels inside the file, so the chart looks the same anywhere it is opened. */
 export async function toSvg(s: Spec, bare = false) {
-  const [data] = await Promise.all([fontData(s), mapReady(s)])
-  const css = `@font-face{font-family:"${s.style.font}";src:url(${data}) format("woff2");font-weight:100 900}`
+  const [css] = await Promise.all([fontCss(s), mapReady(s)])
   return render(s, { bare }).replace('>', `><style>${css}</style>`)
 }
 
@@ -62,7 +77,7 @@ function save(blob: Blob, name: string) {
 export const savePng = async (s: Spec, scale = 2, bare = false) => save(await toPng(s, scale, bare), `${fileName(s)}${bare ? '-no-background' : scale > 2 ? '-print' : ''}.png`)
 export const saveSvg = async (s: Spec) => save(new Blob([await toSvg(s)], { type: 'image/svg+xml' }), fileName(s) + '.svg')
 export const saveCsv = async (s: Spec) => save(new Blob(['\ufeff' + Papa.unparse(s.table)], { type: 'text/csv' }), fileName(s) + '.csv')
-export const toHtml = async (s: Spec) => { await mapReady(s); return toPage(s, await fontData(s)) }
+export const toHtml = async (s: Spec) => { await mapReady(s); return toPage(s, await fontCss(s)) }
 export const saveHtml = async (s: Spec) => save(new Blob([await toHtml(s)], { type: 'text/html' }), fileName(s) + '.html')
 export const embedCode = (s: Spec, html: string) =>
   `<iframe title="${(s.title || 'Chart').replace(/[&"<>]/g, (c) => `&#${c.charCodeAt(0)};`)}" sandbox="allow-scripts" loading="lazy" style="width:100%;max-width:${s.width}px;height:${s.height}px;border:0" srcdoc="${html.replace(/&/g, '&amp;').replace(/"/g, '&quot;')}"></iframe>`

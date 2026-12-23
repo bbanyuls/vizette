@@ -2,8 +2,8 @@ import { isUsed } from './words'
 import { baseOf } from './maps'
 import { labelOf, mapState, matchPlaces, positions } from './places'
 import { contrast } from './color'
-import { dataOf, wordColumns, inOrder, isTime, daysOf, unclear, unlike, unread } from './data'
-import { axisEnds, colorOf, drawn, entities, reach, render } from './render'
+import { bare, dataOf, spread, unitOf, wordColumns, inOrder, isTime, daysOf, unclear, unlike, unread } from './data'
+import { axisEnds, colorOf, drawn, entities, hasTotal, reach, render, totalColumn } from './render'
 import type { Part } from './settings'
 import { isMap, isBar, isFlat, isLine, isParts, isShare, isSingle, isStacked, SIZE, type Spec } from './types'
 
@@ -84,6 +84,22 @@ export function runChecks(s: Spec): Check[] {
 
   if (isShare(s.type) && d.series.length === 1)
     out.push({ id: 'full', part: 'marks', serious: true, text: 'With one column, every bar is 100%.', fix: { label: s.type === 'bar-share' ? 'Use bars' : 'Use columns', apply: as(s.type === 'bar-share' ? 'bar' : 'column') } })
+
+  const sums = isStacked(s.type) ? totalColumn({ ...d, series: d.series }) : null
+  if (sums)
+    out.push({ id: 'sums', part: 'series', serious: true, text: `${sums} is the sum of the other columns, so everything counts twice.`, fix: { label: `Hide ${sums}`, apply: (c) => ({ ...c, series: { ...c.series, [sums]: { ...c.series[sums], hidden: true } } }) } })
+  if ((isBar(s.type) && s.type !== 'column-waterfall') || s.type === 'dots' || s.type === 'histogram' || s.type === 'strip')
+    if (hasTotal(dataOf(s))) out.push({ id: 'last', part: 'marks', text: 'The last row is the sum of the others and dwarfs them.', fix: { label: 'Remove that row', apply: (c) => { const rows = c.table.findLastIndex((r) => r.some((x) => x.trim())); return { ...c, table: c.table.filter((_, i) => i !== rows) } } } })
+
+  // Lines through the same date twice jump up and down between things that are not the same.
+  const twice = isLine(s.type) && new Set(d.cats.map(bare)).size < d.cats.length, long = twice ? spread(s.table) : null
+  if (twice)
+    out.push({ id: 'twice', part: 'marks', serious: true, text: 'Some labels come up more than once, so the line jumps between them.', ...(long && { fix: { label: `Draw a line for each ${long.by}`, apply: (c: Spec) => ({ ...c, table: long.table }) } }) })
+
+  // Lengths, weights and prices cannot share an axis.
+  const units = [...new Map(isMap(s.type) || isSingle(s.type) || s.type === 'scatter' || s.type === 'table' || (s.panels && s.free) || (s.type === 'heatmap' && s.marks.each) ? [] : d.series.map((x) => { const u = unitOf(s, x.name); return [(u ? u.prefix + u.suffix : '').trim(), x.name] as const })).entries()].filter(([u]) => u)
+  if (units.length > 1 && !s.format.prefix && !s.format.suffix)
+    out.push({ id: 'units', part: 'marks', serious: true, text: `${units[0][1]} is in ${units[0][0]} and ${units[1][1]} in ${units[1][0]}, so one axis cannot compare them.`, fix: { label: 'Use a table', apply: as('table') } })
 
   const slices = isParts(s.type)
   if (slices || s.type === 'butterfly' ? (slices ? d.series[0].values : values).some((v) => (v ?? 0) < 0) : isShare(s.type) && values.some((v) => (v ?? 0) < 0))

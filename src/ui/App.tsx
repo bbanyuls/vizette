@@ -62,12 +62,12 @@ export function App() {
     }
     const paste = (e: ClipboardEvent) => {
       if (typing(e.target)) return
-      const text = e.clipboardData?.getData('text/plain') ?? '', { table, total } = readPaste(text)
+      const text = e.clipboardData?.getData('text/plain') ?? '', { table, total, source } = readPaste(text)
       if (!isTable(table)) return text.trim() ? toast('To paste a chart, copy a table with a column of labels and one of numbers') : undefined
       if (!readTable(table).series.length && !wordsOnMap(table)) return toast('No column of numbers in what you pasted')
-      const { table: ready, turned } = facing(table)
-      add(draft(ready, undefined, undefined, total))
-      toast(turned ? 'New chart, with the dates across the top turned to run down' : total > MAX_ROWS ? `New chart from the first ${MAX_ROWS.toLocaleString('en-US')} of ${total.toLocaleString('en-US')} rows` : 'New chart from your clipboard')
+      const { table: ready, turned, by } = facing(table)
+      add({ ...draft(ready, undefined, undefined, total), source })
+      toast(by ? `New chart, with a column for each ${by}` : turned ? 'New chart, with the dates across the top turned to run down' : total > MAX_ROWS ? `New chart from the first ${MAX_ROWS.toLocaleString('en-US')} of ${total.toLocaleString('en-US')} rows` : 'New chart from your clipboard')
     }
     window.addEventListener('keydown', keys)
     window.addEventListener('paste', paste)

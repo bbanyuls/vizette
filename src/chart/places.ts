@@ -79,7 +79,7 @@ const features = (f: File): Features => { if (inApp(f)) return inside(f); void l
 
 // ---- names
 
-const key = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/&/g, 'and').replace(/\bst\b\.?/g, 'saint').replace(/[^a-z0-9]/g, '')
+const key = (s: string) => s.normalize('NFD').replace(/(\p{Script=Latin}|\p{Script=Greek})\p{M}+/gu, '$1').toLowerCase().replace(/&/g, 'and').replace(/\bst\b\.?/g, 'saint').replace(/[^\p{L}\p{N}\p{M}]/gu, '')
 /** Names in tables that no language list has, most of them from the World Bank and Our World in Data. */
 const ALSO: Record<string, string[]> = {
   US: ['USA', 'United States of America', 'America', 'EEUU', 'EE.UU.', 'Estados Unidos de América'], GB: ['UK', 'Britain', 'Great Britain'], CZ: ['Czech Republic', 'República Checa'], TR: ['Turkey', 'Turkiye'], NL: ['Holland', 'The Netherlands', 'Holanda'],
@@ -116,7 +116,10 @@ const names = cache((file: File) => {
 /** Where a name from a table is in a file. Spanish tables often write the code of the place first, as in "28079 Madrid". */
 function seek(file: File, name: string): number | undefined {
   const known = names(file), at = known.get(key(name)) ?? (name.includes(',') ? known.get(key(turned(name))) : undefined)
-  return at ?? (file === 'spain' || file === 'municipalities' ? known.get(/^\s*(\d{5}|\d{2})\b(?![-/.]\d)/.exec(name)?.[1] ?? '') : undefined)
+  if (at !== undefined || (file !== 'spain' && file !== 'municipalities')) return at
+  // The name after the code has to be a place too, or 12 Jan would be Castellón.
+  const [, code, rest] = /^\s*(\d{5}|\d{2})\s*[-–.,:]?\s*(\D*)$/.exec(name) ?? []
+  return code && (!key(rest) || known.has(key(rest)) || known.has(key(turned(rest)))) ? known.get(code) : undefined
 }
 
 /** The two letters of a country, or nothing when the name is not one. */

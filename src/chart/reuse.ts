@@ -1,4 +1,4 @@
-import { dataOf, decimalMark, facing, readTable, readUnit, wordColumns } from './data'
+import { dataOf, decimalMark, facing, readTable, readUnit, transpose, wordColumns } from './data'
 import { formatter, reach, domain, drawn } from './render'
 import { hasAxis, isParts, isShare, type Spec } from './types'
 
@@ -38,7 +38,9 @@ export function refit(s: Spec, pasted: string[][], mark: Spec['mark'] = 'auto', 
   const before = namesIn(s), olds = dataOf(s).series.map((x) => x.name)
   // Turned the way this chart reads its data, when only one way knows the names it uses.
   const turned = facing(pasted), known = (t: string[][]) => { const now = namesIn({ table: t, mark }); return [...before].filter((n) => now.has(n)).length }
-  const table = s.type !== 'table' && turned.turned && known(turned.table) >= known(pasted) ? turned.table : pasted
+  // Two dates across the top are not enough to tell on their own, but names that were columns before are.
+  const rows = readTable(pasted, mark).cats, across = s.type !== 'table' && rows.length > 1 && rows.filter((c) => olds.includes(c)).length > rows.length / 2
+  const table = s.type !== 'table' && turned.turned && known(turned.table) >= known(pasted) ? turned.table : across ? transpose(pasted) : pasted
   let next: Spec = { ...s, table, mark, cut }
   const now = namesIn(next), news = dataOf(next).series.map((x) => x.name), near = new Map([...now].map((n) => [fold(n), n]))
   const gone = mentioned(s).filter((n) => before.has(n) && !now.has(n)), lost: string[] = []

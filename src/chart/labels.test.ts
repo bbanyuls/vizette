@@ -39,7 +39,7 @@ describe('dates on columns', () => {
   /** The month written under each column, found by where it stands. */
   const under = (dates: string[], width = 720) => {
     const svg = render({ ...newSpec({ type: 'column', table: parseText('D,v\n' + dates.map((d, i) => `${d},${i + 1}`).join('\n')) }), width }, { tips: true })
-    const bars = [...svg.matchAll(/<path d="M([\d.]+)[^"]*?H([\d.]+)[^>]*data-tip="(\d{4}-\d\d-\d\d)/g)]
+    const bars = [...svg.matchAll(/<path d="M([\d.]+)[^"]*?H([\d.]+)[^>]*data-tip="(\d+ \w+ \d{4})/g)]
     expect(bars).toHaveLength(dates.length)
     const labels = [...svg.matchAll(/<text x="([\d.]+)"[^>]*>(?:\d+ )?(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sept|Oct|Nov|Dec)(?: \d{4})?</g)]
     return labels.map(([, x, name]) => ({ name, date: bars.map((b) => ({ d: b[3], far: Math.abs(+b[1] - +x) })).sort((p, q) => p.far - q.far)[0].d }))
@@ -47,7 +47,7 @@ describe('dates on columns', () => {
   test.each([['the ends of quarters', ends, 720], ['uneven days', ['2023-01-15', '2023-06-15', '2023-12-15', '2024-06-15', '2024-12-15'], 380]] as const)('%s keep their own month', (_, dates, width) => {
     const found = under([...dates], width)
     expect(found.length).toBe(dates.length)
-    for (const { name, date } of found) expect(new Date(date).toLocaleString('en-GB', { month: 'short', timeZone: 'UTC' })).toBe(name)
+    for (const { name, date } of found) expect(date.split(' ')[1]).toBe(name)
   })
   test('every tick is written from a date in the table', () => {
     const ts = ends.map((d) => Date.parse(d))

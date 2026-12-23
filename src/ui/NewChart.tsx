@@ -26,9 +26,9 @@ export function NewChart({ data, onData, shelf, onMade }: { data: Incoming | nul
   const made = useRef(false)
   const [choice, setChoice] = useState<string | null>(null)
   const settled = useDeferredValue(text ?? '')
-  const { raw, table, total, named, ready, turned } = useMemo(() => {
+  const { raw, table, total, named, ready, turned, by, source } = useMemo(() => {
     const read = readPaste(settled), ready = isTable(read.table) && (readTable(read.table, mark).series.length > 0 || wordsOnMap(read.table))
-    return { ...read, raw: read.table, ready, turned: false, ...(ready && facing(read.table)) }
+    return { ...read, raw: read.table, ready, turned: false, by: undefined, ...(ready && facing(read.table)) }
   }, [settled, mark, maps])
   /** A table is read as it was pasted. Charts may need it turned. */
   const facingFor = (t: ChartType) => (t === 'table' ? raw : table)
@@ -40,7 +40,7 @@ export function NewChart({ data, onData, shelf, onMade }: { data: Incoming | nul
     // Positions have no other use than a map. A long list of places reads best as one too.
     const best: ChartType[] = !series.length ? ['region-map', 'symbol-map'] : positions(series) ? ['symbol-map'] : first === 'histogram' && found > cats.length * 0.9 ? [...maps, first, ...others] : [first, ...maps, ...others]
     return [...best.slice(0, 5), ...(series.length ? ['table' as const] : [])].map((type) => {
-      const spec = draft(facingFor(type), type, mark, total)
+      const spec = { ...draft(facingFor(type), type, mark, total), source }
       return { id: type as string, name: TYPES.find((t) => t.id === type)!.name, spec, html: { __html: render({ ...spec, style: { ...spec.style, padding: 16 } }, { width: 400, height: 260 }) } }
     })
   }, [table, raw, ready, mark, total, maps])
@@ -67,7 +67,7 @@ export function NewChart({ data, onData, shelf, onMade }: { data: Incoming | nul
                 onChange={(n) => onData({ ...data, text: data.sheets.find((x) => x.name === n)!.text })} />}
               <textarea className="field data" aria-label="Your data" value={text ?? ''} spellCheck={false} placeholder="Paste cells from Excel or Google Sheets" onChange={(e) => onText(e.target.value)} onPaste={(e) => { const el = e.currentTarget; requestAnimationFrame(() => { el.scrollLeft = 0 }) }} />
               <p className="hint" role="status">{!settled.trim() ? 'Or drop a CSV or Excel file here' : !ready ? 'Needs a column of labels and a column of numbers, or places and words for a map'
-                : total > MAX_ROWS ? `Using the first ${MAX_ROWS.toLocaleString('en-US')} of ${total.toLocaleString('en-US')} rows` : `${total} ${total === 1 ? 'row' : 'rows'}, ${table[0].length - 1} ${table[0].length === 2 ? 'column' : 'columns'}${turned ? '. The dates across the top now run down' : ''}${named ? '. No names in the first row, so some were added' : ''}`}</p>
+                : total > MAX_ROWS ? `Using the first ${MAX_ROWS.toLocaleString('en-US')} of ${total.toLocaleString('en-US')} rows` : `${total} ${total === 1 ? 'row' : 'rows'}, ${table[0].length - 1} ${table[0].length === 2 ? 'column' : 'columns'}${by ? `. Each ${by} got a column of its own` : turned ? '. The dates across the top now run down' : ''}${source ? '. The last line became the source' : ''}${named ? '. No names in the first row, so some were added' : ''}`}</p>
             </div>
             <div className="options" role="group" aria-label="Charts that suit your data">
               {options.map((o) => (

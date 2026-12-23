@@ -1,7 +1,7 @@
 import { scaleLinear, scaleLog } from 'd3-scale'
 import { arc, area, curveLinear, curveMonotoneX, curveStep, line } from 'd3-shape'
 import { mix, onColor } from './color'
-import { calendar, decimalMark, dataOf, isTime, timesOf, wordColumns, momentIn, sayCats, writeDates, toNumber, type Data } from './data'
+import { bare, calendar, closesMonths, decimalMark, dataOf, isTime, timesOf, wordColumns, momentIn, sayCats, writeDates, toNumber, type Data } from './data'
 import { bump, butterfly, heatmap, histogram, treemap, waffle, type Kit } from './more'
 import { baseOf, geographic, regionColor, emptyColor, hasGaps } from './maps'
 import { isPosition, placeName } from './places'
@@ -65,12 +65,12 @@ export function formatter({ format: f }: Pick<Spec, 'format'>, values: number[])
   const found = Math.max(0, ...values.map((v) => (v.toFixed(cap).replace(/\.?0+$/, '').split('.')[1] ?? '').length))
   const auto = f.decimals === 'auto', cents = found === 1 && /[€$£¥]/.test(f.prefix + f.suffix)
   // Beside millions a decimal is noise.
-  const digits = auto ? (top >= 1e6 ? 0 : cents ? 2 : found) : Number(f.decimals)
+  const digits = auto ? (top >= 1e5 ? 0 : cents ? 2 : found) : Number(f.decimals)
   const usual = numbers(f, f.compact ? { notation: 'compact', maximumFractionDigits: auto ? 1 : digits } : { minimumFractionDigits: digits, maximumFractionDigits: digits })
   const tiny = numbers(f, { maximumSignificantDigits: 3 })
   // A small value keeps three figures when rounding would change it by more than 3%, unless that rounding was asked for.
   const off = (v: number) => (f.compact ? (Math.abs(v) < 0.05 ? 1 : 0) : Math.abs(+v.toFixed(Math.min(digits, 20)) - v) / Math.abs(v))
-  return (v: number) => (auto && v !== 0 && off(v) > 0.03 ? tiny : usual)(v)
+  return (v: number) => (auto && (v === 0 ? digits > 2 : off(v) > 0.03) ? tiny : usual)(v)
 }
 
 /** Axis numbers take their decimals from the step, so no two ticks read the same. */
@@ -137,8 +137,8 @@ const limited = (s: Spec) => s.marks.limit > 0 && canSort(s.type)
 
 /** The table without hidden series. Scatters and donuts colour rows, so nothing is hidden there. */
 const visible = (s: Spec, table: Data): Data => {
-  // A waterfall adds up its own total, so one already at the end of the table would count twice.
-  const d = s.type === 'column-waterfall' && hasTotal(table) ? { cats: table.cats.slice(0, -1), series: table.series.map((x) => ({ ...x, values: x.values.slice(0, -1) })) } : table
+  // A waterfall adds up its own total, and parts of a whole are the whole, so a total at the end of the table would count twice.
+  const d = (s.type === 'column-waterfall' || isParts(s.type)) && hasTotal(table) ? { cats: table.cats.slice(0, -1), series: table.series.map((x) => ({ ...x, values: x.values.slice(0, -1) })) } : table
   if (isMap(s.type)) {
     const column = d.series.find((c) => c.name === s.map.value) ?? d.series.find((c) => !isPosition(c.name)) ?? d.series[0]
     // A map can show words alone, such as who won in each state.
@@ -148,8 +148,14 @@ const visible = (s: Spec, table: Data): Data => {
 }
 
 const TOTAL = /\b(total|totale|totaal|sum|summe|gesamt|suma|net|netto|result|resultado|saldo|balance)\b/i
+/** A column called a total that is the sum of the ones before it, by name. */
+export function totalColumn({ series }: Data): string | null {
+  const last = series.at(-1), before = series.slice(0, -1)
+  if (!last || before.length < 2 || !TOTAL.test(last.name)) return null
+  return last.values.every((v, i) => { const sum = before.reduce((a, x) => a + (x.values[i] ?? 0), 0); return Math.abs(sum - (v ?? 0)) <= Math.abs(sum) * 1e-3 }) ? last.name : null
+}
 /** The last row is called a total and is the sum of the rows above it. */
-function hasTotal({ cats, series: [first] }: Data): boolean {
+export function hasTotal({ cats, series: [first] }: Data): boolean {
   if (!first || cats.length < 3 || !TOTAL.test(cats.at(-1)!)) return false
   const sum = first.values.slice(0, -1).reduce<number>((a, v) => a + (v ?? 0), 0), last = first.values.at(-1)!
   return last !== null && Math.abs(sum - last) <= Math.abs(sum) * 1e-6
@@ -304,9 +310,11 @@ export function render(input: Spec, o: Options = {}): string {
 
   // ---- text helpers
   const w = (t: string, size = fs, weight = 400) => measure(t, size, weight, st.font)
+  /** Names written from right to left keep to themselves, or the number beside them would change its place. */
+  const written = (t: string) => { const said = bare(t); return /[\u0590-\u08ff\ufb1d-\ufefc]/.test(said) ? `\u2068${said}\u2069` : said }
   /** `tail` is a number after a name, set apart by weight so the two never read as one. */
   const text = (x: number, y: number, t: string, a: { turn?: boolean; size?: number; weight?: number; fill?: string; anchor?: string; halo?: boolean | string; tail?: string } = {}) =>
-    `<text x="${x.toFixed(1)}" y="${y.toFixed(1)}" font-size="${a.size ?? fs}" font-weight="${a.weight ?? 400}" fill="${esc(a.fill ?? st.muted)}" text-anchor="${a.anchor ?? 'start'}"${a.turn ? ` transform="rotate(-90 ${x.toFixed(1)} ${y.toFixed(1)})"` : ''}${a.halo ? ` stroke="${esc(typeof a.halo === 'string' ? a.halo : st.background)}" stroke-width="4" stroke-linejoin="round" paint-order="stroke"` : ''}>${esc(t)}${a.tail ? `<tspan${t ? ` dx="${(fs * 0.4).toFixed(1)}"` : ''} font-weight="700">${esc(a.tail)}</tspan>` : ''}</text>`
+    `<text x="${x.toFixed(1)}" y="${y.toFixed(1)}" font-size="${a.size ?? fs}" font-weight="${a.weight ?? 400}" fill="${esc(a.fill ?? st.muted)}" text-anchor="${a.anchor ?? 'start'}"${a.turn ? ` transform="rotate(-90 ${x.toFixed(1)} ${y.toFixed(1)})"` : ''}${a.halo ? ` stroke="${esc(typeof a.halo === 'string' ? a.halo : st.background)}" stroke-width="4" stroke-linejoin="round" paint-order="stroke"` : ''}>${esc(written(t))}${a.tail ? `<tspan${t ? ` dx="${(fs * 0.4).toFixed(1)}"` : ''} font-weight="700">${esc(a.tail)}</tspan>` : ''}</text>`
   /** Lines of a text with the looks its words were given. */
   const styled = (at: number, y: (i: number) => number, lines: string[], a: { size?: number; weight?: number; fill: string; anchor: string; halo?: boolean }) => runs(lines, s.words).map((list, i) => {
     if (!list.some((r) => r.word)) return text(at, y(i), lines[i], a)
@@ -344,9 +352,10 @@ export function render(input: Spec, o: Options = {}): string {
     }
     return lines
   }
-  const every = [...all.cats, ...all.series.map((x) => x.name)]
+  const every = [...all.cats.map(bare), ...all.series.map((x) => x.name)]
   /** Cut to fit. Names that start alike keep their end, or the cut would make them the same. `lead` is what stands on the lines above. */
-  const clip = (t: string, max: number, weight = 400, lead = '') => {
+  const clip = (said: string, max: number, weight = 400, lead = '') => {
+    const t = bare(said)
     if (w(t, fs, weight) <= max) return t
     let cut = t
     while (cut.length > 1 && w(cut + '…', fs, weight) > max) cut = cut.slice(0, -1)
@@ -366,7 +375,7 @@ export function render(input: Spec, o: Options = {}): string {
   const hit = (x: number, y: number, ww: number, h: number, tip = '') =>
     o.edit ? `<rect x="${x}" y="${y}" width="${Math.max(0, ww)}" height="${Math.max(0, h)}" fill="transparent"${tip ? ` data-tip="${esc(tip)}"` : ''}/>` : ''
   const live = o.edit || o.tips
-  const tipAttr = (t: string) => (live ? ` data-tip="${esc(t)}"` : '')
+  const tipAttr = (t: string) => (live ? ` data-tip="${esc(bare(t.replace(/^[^\n]*/, sayCat)))}"` : '')
   const gridline = (x1: number, y1: number, x2: number, y2: number) => (s.values.line === 'dotted' ? rule(x1, y1, x2, y2, mix(st.grid, st.muted, 0.4), 1.4) : rule(x1, y1, x2, y2)).replace('/>', { solid: '/>', dashed: ' stroke-dasharray="5 4"/>', dotted: ' stroke-dasharray="0.1 4" stroke-linecap="round"/>' }[s.values.line])
   const rule = (x1: number, y1: number, x2: number, y2: number, c = st.grid, ww = 1) =>
     `<line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" stroke="${esc(c)}" stroke-width="${ww}"/>`
@@ -969,7 +978,8 @@ export function render(input: Spec, o: Options = {}): string {
         const k = at.findIndex((q) => q >= t)
         return k === 0 || at[k] === t ? pos(k) : pos(k - 1) + ((pos(k) - pos(k - 1)) * (t - at[k - 1])) / (at[k] - at[k - 1])
       }
-      return calendar(cats, at, s.labels.dates, s.format.locale, colsType)
+      // Ticks between the closing days of months would name the month after each of them.
+      return calendar(cats, at, s.labels.dates, s.format.locale, colsType || closesMonths(at))
         .map((list) => list.map((q) => ({ x: place(q.t), text: q.text, year: q.year })).filter((q, i, all) => !i || q.x > all[i - 1].x).map((q) => ({ ...q, span: span(q.x, Math.max(w(q.text), w(q.year ?? '', fs, 600))) })))
         .find((list) => list.length > 1 && list.every((q, i) => !i || q.span[0] - list[i - 1].span[1] >= fs)) ?? null
     }
