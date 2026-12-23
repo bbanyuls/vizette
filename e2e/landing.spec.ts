@@ -88,6 +88,35 @@ test('the tools stay where they are while the type changes', async ({ page }) =>
   for (const name of ['Columns', 'Heatmap', 'Ranking']) { await page.locator('.dock').getByRole('button', { name }).click(); expect((await table.boundingBox())!.x).toBe(at) }
 })
 
+test('the tools beside a part hide no data and no words', async ({ page }) => {
+  const sheet = page.locator('#hero li[data-on] .sheet')
+  for (const type of ['Lines', 'Columns', 'Stacked', 'Ranking', 'Slope', 'Heatmap', 'Table']) {
+    await page.locator('.dock').getByRole('button', { name: type }).click()
+    await sheet.focus()
+    const parts = await sheet.evaluate((s) => new Set([...s.querySelectorAll('[data-live]')].map((e) => e.getAttribute('data-part'))).size)
+    for (let i = 0; i < parts; i++) {
+      await page.keyboard.press('ArrowRight')
+      expect(await sheet.evaluate((s) => {
+        const tools = s.querySelector('.near')?.getBoundingClientRect(), name = s.querySelector('.said')!.textContent!
+        if (!tools || ['title', 'description', 'source'].includes(name)) return []
+        return [...s.querySelectorAll('[data-part^="series:"] :is([data-tip], text), [data-part=title] text, [data-part=description] text')].filter((e) => {
+          const r = e.getBoundingClientRect(), in_ = e.matches('circle[fill=transparent]') ? r.width / 2 - 3 : 0
+          return r.left + in_ < tools.right && r.right - in_ > tools.left && r.top + in_ < tools.bottom && r.bottom - in_ > tools.top
+        }).map(() => name)
+      }), type).toEqual([])
+    }
+  }
+})
+
+test('the end of the row keeps the focus, and an old sky is taken away', async ({ page }) => {
+  const after = page.getByRole('button', { name: 'Chart after' })
+  await after.focus()
+  for (let i = 0; i < 4; i++) { await page.keyboard.press('Enter'); await page.waitForTimeout(100) }
+  await expect(after).toBeFocused()
+  await expect(after).toHaveAttribute('aria-disabled', 'true')
+  await expect(page.locator('.sky i')).toHaveCount(1)
+})
+
 test('only tools that change the picture are offered', async ({ page }) => {
   const middle = page.locator('#hero li[data-on]'), tools = middle.getByRole('toolbar')
   await expect(tools).toContainText('Harbour')
@@ -106,8 +135,8 @@ test('the page takes the color of the line that is painted', async ({ page }) =>
   const before = await ground()
   await page.locator('#hero li[data-on] [data-part="series:Centre"] text').first().click()
   expect(await ground()).toBe(before)
-  await page.getByRole('button', { name: 'Color 2' }).click()
-  await expect.poll(ground).toBe('#f0703a')
+  await page.getByRole('button', { name: 'Color 4' }).click()
+  await expect.poll(ground).toBe('#e0a100')
   await page.getByRole('button', { name: 'Start over' }).click()
   await expect.poll(ground).toBe(before)
 })

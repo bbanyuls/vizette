@@ -11,7 +11,7 @@ const base = newSpec(), make = (over: Partial<Spec>) => newSpec({ source: SAMPLE
 const CHARTS: { spec: Spec; after: string }[] = [
   { after: 'The rise was six points, from 43% to 49%.', spec: make({ type: 'column', title: 'Trust in the council keeps growing', description: 'People who trust the council', values: { ...base.values, min: '40' }, format: { ...base.format, suffix: '%' }, table: parseText('Year,Trust\n2022,43\n2023,44\n2024,46\n2025,49') }) },
   { after: 'The festival took 510 in 2025, not 1,020.', spec: make({ type: 'column-stacked', title: 'The festival earns more every year', description: 'Income, thousands of euros', table: parseText('Year,Tickets,Food,Total\n2022,310,120,430\n2023,335,131,466\n2024,352,140,492\n2025,361,149,510') }) },
-  { after: 'Rent comes first, and the order can be read.', spec: make({ type: 'donut', title: 'Where the money of a household goes', description: 'Share of spending', format: { ...base.format, suffix: '%' }, table: parseText('Item,Share\nRent,24\nFood,17\nTransport,13\nLeisure,11\nEnergy,10\nClothes,8\nHealth,7\nSchool,6\nPhone,4') }) },
+  { after: 'It is 22 of every 100 people in the South, not half of all.', spec: make({ type: 'donut', title: 'Half of unemployment is in the South', description: 'Unemployment rate', format: { ...base.format, suffix: '%' }, table: parseText('Region,Unemployment rate\nSouth,22\nIslands,9\nCentre,7\nNorth,6') }) },
 ]
 
 /** Charts that mislead on purpose. Each keeps its fix while another one is looked at. */

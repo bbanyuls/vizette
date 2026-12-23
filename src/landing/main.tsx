@@ -29,6 +29,6 @@ when(at('checks').parentElement!, at('checks'), <Checks />)
 when(at('sizes'), at('sizes'), <Sizes />)
 
 for (const b of document.querySelectorAll('[data-share]')) b.addEventListener('click', async () => {
-  const url = location.origin + '/', say = (t: string) => { document.querySelector('[data-shared]')!.textContent = t; b.textContent = t === 'Link copied' ? t : b.textContent }
+  const url = location.origin + '/', asked = 'Send the link to your computer', say = (t: string) => { document.querySelector('[data-shared]')!.textContent = t; b.textContent = t; setTimeout(() => { b.textContent = asked }, 4000) }
   try { if (navigator.share) await navigator.share({ title: 'DataHandle', url }); else { await navigator.clipboard.writeText(url); say('Link copied') } } catch (e) { if ((e as Error).name !== 'AbortError') say(`Open ${location.host} on your computer`) }
 })

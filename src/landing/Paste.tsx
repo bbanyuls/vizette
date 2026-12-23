@@ -2,6 +2,7 @@ import { useDeferredValue, useMemo, useRef, useState } from 'react'
 import { decimalMark, parseText, readPaste, readTable, sampleSize } from '../chart/data'
 import { draft } from '../chart/draft'
 import { aboutOf, facing } from '../chart/long'
+import { findings } from '../chart/findings'
 import { mapOfWords } from '../chart/maps'
 import { totalColumn } from '../chart/render'
 import type { Spec } from '../chart/types'
@@ -23,13 +24,15 @@ function read(text: string, rows: string[][]): { spec: Spec; tags: Tag[] } | nul
   if (p.table.length < 2 || (!readTable(p.table).series.length && !mapOfWords(p.table))) return null
   const seen = facing(p.full), cells = p.table.slice(1).flatMap((r) => r.slice(1)), swapped = decimalMark(cells) === ',' ? cells.find((c) => /\d,\d/.test(c)) : undefined
   const base = sampleSize(seen.table), sum = totalColumn(readTable(seen.table)), drawn = draft(seen.table)
-  const spec: Spec = { ...drawn, title: p.title, description: aboutOf(seen, p), source: p.source, series: sum ? { ...drawn.series, [sum]: { hidden: true } } : drawn.series }
+  // A table without a name gets what stands out in it.
+  const spec: Spec = { ...drawn, title: p.title || (findings(drawn)[0]?.text ?? ''), description: aboutOf(seen, p), source: p.source, series: sum ? { ...drawn.series, [sum]: { hidden: true } } : drawn.series }
   const head = rows.findIndex((r) => p.table[0].filter(Boolean).every((c) => r.includes(c)))
   // A table with its years across is turned to be drawn, and then a sum is one of its lines.
   const at = (what?: string | null | false) => (what ? rows.findIndex((r) => r.join(' ').toLowerCase().includes(what.toLowerCase())) : -1), column = (name: string | null): Partial<Tag> => { const j = name ? (rows[head]?.indexOf(name) ?? -1) : -1; return j < 0 ? { row: name ? rows.findIndex((r) => r[0].trim() === name) : -1 } : { row: head, column: j } }
+  const none = rows[head]?.findIndex((_, j) => j > 0 && rows.slice(head + 1).filter((r) => r[j]?.trim()).every((r) => /^(n\.?\/?a\.?|[-–—.:]+)$/i.test(r[j].trim())) && rows.slice(head + 1).some((r) => r[j]?.trim())) ?? -1
   const found: Tag[] = [
     { row: at(p.title), kind: 'said', label: 'Title' }, { row: at(p.about), kind: 'said', label: 'Subtitle' }, { row: spec.type === 'route-map' ? head : -1, kind: 'read', label: 'Drawn as a map' },
-    { row: -1, ...column(base), kind: 'out', label: 'People asked, left out' }, { row: -1, ...column(sum), kind: 'out', label: 'A sum, left out' }, { row: at(swapped), kind: 'read', label: 'Decimal commas' },
+    { row: -1, ...column(base), kind: 'out', label: 'People asked, left out' }, { row: -1, ...column(sum), kind: 'out', label: 'A sum, left out' }, { row: none > 0 ? head : -1, column: none, kind: 'out', label: 'No numbers, left out' }, { row: at(swapped), kind: 'read', label: 'Decimal commas' },
     { row: seen.left ? rows.findIndex((r) => r[0].trim() === seen.left) : -1, kind: 'out', label: 'A sum, left out' }, ...p.left.map((x): Tag => ({ row: at(x), kind: 'out', label: 'Footnote' })), { row: at(p.source), kind: 'said', label: 'Source' },
   ]
   return { spec, tags: found.filter((t, i) => t.row >= 0 && found.findIndex((x) => x.row === t.row) === i) }

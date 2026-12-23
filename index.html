@@ -4,8 +4,8 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="description" content="Paste a table, click any part of the chart to change it, and export a picture or an interactive page. No account, and your data stays in your browser." />
-    <meta name="theme-color" media="(prefers-color-scheme: light)" content="#0b7693" />
-    <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0d4f61" />
+    <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f0703a" />
+    <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#a03d00" />
     <link rel="icon" href="/icon.svg" />
     <link rel="stylesheet" href="/src/landing/landing.css" />
     <title>DataHandle, a chart editor you work on by hand</title>
@@ -14,6 +14,7 @@
 
     <main>
       <section class="hero">
+        <div class="sky" aria-hidden="true"></div>
         <header class="top wrap">
           <a class="logo" href="/"><svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="8" /><path d="M16 2v28M2 16h28" /></svg>DataHandle</a>
         </header>
@@ -22,7 +23,8 @@
         <div class="lead">
           <p>A chart editor for people who make a lot of charts. <span class="more">Paste a table, finish it by hand, export a picture or an interactive page.</span></p>
           <p class="editor"><a class="press main" href="/app/">Open the editor</a> <span>No account needed</span></p>
-          <p class="phone"><button class="press main" data-share>Send the link to your computer</button> <span data-shared role="status">The editor needs a larger screen, but the charts here work</span></p>
+          <p class="phone"><button class="press main" data-share>Send the link to your computer</button> <span>The editor needs a larger screen, but the charts here work</span></p>
+          <p class="said" data-shared role="status"></p>
         </div>
         </div>
         <div id="hero" class="slot"></div>

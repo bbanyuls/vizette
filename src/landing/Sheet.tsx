@@ -43,12 +43,13 @@ export function Sheet({ spec, height, picked = '', can = () => true, onPick, bar
   /** A line is marked at its points, words and axes around their letters, anything else with a frame. */
   const find = (part: string): Mark[] => {
     const p = box.current!.getBoundingClientRect(), of = (el: Element, dot: boolean) => { const r = el.getBoundingClientRect(); return dot ? { x: r.x + r.width / 2 - p.x, y: r.y + r.height / 2 - p.y, w: 0, h: 0, dot } : { x: r.x - p.x - 4, y: r.y - p.y - 2, w: r.width + 8, h: r.height + 4, dot } }
-    if (WORDS.has(part) || AXES.has(part)) {
-      const all = [...box.current!.querySelectorAll(`[data-part=${part}] text`)].map((t) => of(t, false))
+    // The title of an axis is a part of its own beside the numbers.
+    if (WORDS.has(part) || AXES.has(part)) return [...box.current!.querySelectorAll(`[data-part=${part}]`)].flatMap((el) => {
+      const all = [...el.querySelectorAll('text')].map((t) => of(t, false))
       if (!all.length) return []
       const x = Math.min(...all.map((m) => m.x)), y = Math.min(...all.map((m) => m.y))
       return [{ x, y, w: Math.max(...all.map((m) => m.x + m.w)) - x, h: Math.max(...all.map((m) => m.y + m.h)) - y, dot: false }]
-    }
+    }).sort((a, b) => b.w * b.h - a.w * a.h)
     return [...box.current!.querySelectorAll(`[data-part="${CSS.escape(part)}"]`)].flatMap((el) => { const dots = el.querySelectorAll('circle[fill=transparent][data-tip]'); const full = spec.type === 'bump' ? el.querySelector('circle:not([fill=transparent])')?.getBoundingClientRect().width : undefined; return dots.length > 1 ? [...dots].map((c) => ({ ...of(c, true), ring: full && full > 14 ? full + 8 : undefined })) : [of(el, false)] }).filter((m) => m.dot || m.w > 8)
   }
   /** Where the words are typed. The chart draws a single line, so the field over it is clear. Several lines are drawn by the field while they are typed, because it may break them elsewhere. */
@@ -62,19 +63,19 @@ export function Sheet({ spec, height, picked = '', can = () => true, onPick, bar
   }
   useLayoutEffect(() => { setMarks(picked ? find(picked) : []); setLine(place()); setOver([]) }, [picked, html])
   useLayoutEffect(() => { if (onPick) for (const el of box.current!.querySelectorAll('[data-part]')) el.toggleAttribute('data-live', can(el.getAttribute('data-part')!)) }, [html, !onPick])
-  /** Above what is picked, from its left where it hides least. An axis has it on its free side. */
+  /** Beside what is picked, where it hides nothing: above, else below, else off the sheet. An axis has it on its free side. */
   useLayoutEffect(() => {
     const el = near.current
     if (!el || !marks.length) return
-    const w = el.offsetWidth, dots = marks.some((m) => m.dot), from = dots ? marks.find((m) => m.dot)!.x : Math.min(...marks.map((m) => m.x)), to = Math.max(...marks.map((m) => m.x + m.w)), side = AXES.has(picked) && marks[0].h > marks[0].w
-    const left = Math.min(width - w - 8, Math.max(8, side ? to + 8 : dots || WORDS.has(picked) ? from : (from + to - w) / 2)), lines = dots ? [...box.current!.querySelectorAll('[data-part^="series:"] circle[fill=transparent][data-tip]')].map((c) => { const r = c.getBoundingClientRect(), p = box.current!.getBoundingClientRect(); return { x: r.x + r.width / 2 - p.x, y: r.y + r.height / 2 - p.y, w: 0 } }) : marks
-    // Above every line it stands over, so that it hides none.
-    const step = dots && marks.length > 1 ? marks[1].x - marks[0].x : 0, under = lines.filter((m) => m.x + m.w >= left - 1 && m.x < left + w + step)
-    const above = Math.min(...(under.length ? under : marks).map((m) => m.y)) - el.offsetHeight - 12
-    // Not over the title and what stands below it, but off the sheet.
-    const covers = !WORDS.has(picked) && ['title', 'description'].flatMap(find).some((m) => above < m.y + m.h && left < m.x + m.w && left + w > m.x)
-    el.style.left = `${left}px`; el.style.top = `${side ? marks[0].y : AXES.has(picked) ? marks[0].y + marks[0].h + 10 : covers ? -50 : Math.max(-50, above)}px`
-  }, [marks, width, bar, line])
+    const w = el.offsetWidth, h = el.offsetHeight, dots = marks.some((m) => m.dot), from = dots ? marks.find((m) => m.dot)!.x : Math.min(...marks.map((m) => m.x)), to = Math.max(...marks.map((m) => m.x + m.w)), axis = AXES.has(picked), side = axis && marks[0].h > marks[0].w
+    const left = Math.min(width - w - 8, Math.max(8, side ? marks[0].x + marks[0].w + 8 : dots || WORDS.has(picked) ? from : (from + to - w) / 2))
+    const p = box.current!.getBoundingClientRect(), all = (of: string) => [...box.current!.querySelectorAll(of)].map((x) => { const r = x.getBoundingClientRect(), spot = x.matches('circle[fill=transparent]') ? r.width / 2 - 4 : 0; return { x: r.x - p.x + spot, y: r.y - p.y + spot, w: r.width - 2 * spot, h: r.height - 2 * spot } })
+    // Lines go on between their points, so the next point counts as well.
+    const data = all('[data-part^="series:"] :is([data-tip], text)'), step = dots && marks.length > 1 ? marks[1].x - marks[0].x : 0, under = [...data, ...marks].filter((m) => m.x + m.w >= left - 1 && m.x < left + w + step)
+    const full = [...data, ...marks, ...all(['title', 'description', 'labels'].map((x) => `[data-part=${x}] text`).join())], free = (y: number) => y >= 0 && y + h <= tall && !full.some((m) => m.x < left + w && m.x + m.w > left && m.y < y + h && m.y + m.h > y)
+    const above = Math.min(...under.map((m) => m.y)) - h - 12, below = Math.max(...under.map((m) => m.y + m.h)) + 12, close = Math.min(...marks.map((m) => m.y)) - h - 8
+    el.style.left = `${left}px`; el.style.top = `${side ? [marks[0].y, marks[0].y + marks[0].h - h].find(free) ?? -50 : axis ? [marks[0].y + marks[0].h + 10, close].find(free) ?? -50 : WORDS.has(picked) ? Math.max(-50, close) : (dots ? [above, below, close] : [close, above, below]).find(free) ?? -50}px`
+  }, [marks, width, bar, line, tall])
   /** Clicked words can be typed at once. */
   const wants = useRef<number | null>(null), type = () => { const el = box.current!.querySelector<HTMLTextAreaElement>('.typed'); if (el && wants.current !== null) { el.focus(); el.setSelectionRange(wants.current, wants.current) } wants.current = null }
   /** Between which letters the words were clicked. */

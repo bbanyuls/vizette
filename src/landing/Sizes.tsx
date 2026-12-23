@@ -17,7 +17,7 @@ export function Sizes() {
   const [first] = useState(() => samples().find((s) => s.type === 'column-stacked')!), spec = useDeferredValue(useSyncExternalStore(changed.hear, changed.get)) ?? first
   const stage = useRef<HTMLDivElement>(null), [place, setPlace] = useState(innerWidth < 760 ? 1 : 0), [size, setSize] = useState<Size>({ w: 0, h: 0, clear: 0 }), now = useRef(size), moving = useRef(0), pulled = useRef<{ x: number; y: number; from: Size } | null>(null)
   const put = (s: Size) => { now.current = s; setSize(s) }
-  const most = () => { const { paddingInlineStart: x, paddingBlockStart: y } = getComputedStyle(stage.current!); return { w: Math.min(1040, stage.current!.clientWidth - 2 * parseFloat(x)), h: stage.current!.clientHeight - 2 * parseFloat(y) } }
+  const most = () => { const { paddingInlineStart: x, paddingBlockStart: y, paddingBlockEnd: z } = getComputedStyle(stage.current!); return { w: Math.min(1040, stage.current!.clientWidth - 2 * parseFloat(x)), h: stage.current!.clientHeight - parseFloat(y) - parseFloat(z) } }
   const go = (i: number, at_once = matchMedia('(prefers-reduced-motion: reduce)').matches) => {
     const p = SHOWN[i], m = most(), w = Math.min(m.w, (m.h * p.width) / p.height), to: Size = { w, h: (w * p.height) / p.width, clear: p.clear ? 1 : 0 }, from = now.current, start = performance.now()
     cancelAnimationFrame(moving.current); setPlace(i)

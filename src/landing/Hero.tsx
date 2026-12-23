@@ -22,6 +22,8 @@ const FIRST = 1, START = 'series:Harbour'
 const charts = (): Spec[] => ['Solar overtook wind in three years', 'Cycling took off in the Harbour district', 'Lisbon climbed from last to second', 'Nearly half of all homes now have one resident']
   .map((title, i) => {
     const s = { ...[...samples(), ...examples().map((e) => e.spec)].find((x) => x.title === title)!, notes: [] }
+    // It opens on the color of a sunrise.
+    if (i === FIRST) return { ...s, series: { ...s.series, Harbour: { ...s.series.Harbour, color: s.style.palette[1] } }, words: s.words.map((w) => ({ ...w, color: s.style.palette[1] })) }
     return i === 2 ? { ...s, description: 'New cultural venues each year' } : i === 3 ? { ...s, type: 'slope' as const } : s
   })
 
@@ -32,7 +34,7 @@ const known = new Map<string, boolean>()
 const acts = (spec: Spec, what: string, a: Spec, b = spec) => { const key = `${spec.id} ${spec.type} ${what}`; if (!known.has(key)) known.set(key, differ(a, b)); return known.get(key)! }
 
 /** The tools below the sheet are on the first screen too. */
-const room = Math.min(620, Math.max(360, innerHeight - 404))
+const room = Math.min(innerWidth < 1080 ? 500 : 760, Math.max(360, innerHeight - 404))
 
 /** The editor in small: a desk of charts, where every part can be clicked. */
 export function Hero() {
@@ -62,14 +64,14 @@ export function Hero() {
         ))}
       </ul>
       <div className="dock">
-        <button className="icon" aria-label="Chart before" disabled={!on} onClick={() => go(on - 1)}><CaretLeft /></button>
+        <button className="icon" aria-label="Chart before" aria-disabled={!on} onClick={() => on && go(on - 1)}><CaretLeft /></button>
         <b className="kind" aria-hidden="true">{KINDS.find(([id]) => id === spec.type)?.[1]}</b>
         <div role="group" aria-label="Type">{KINDS.map(([id, label, Sign]) => <button key={id} className="icon" title={label} aria-label={label} aria-pressed={spec.type === id} onClick={() => { put(['type'], id); setPicked('') }}><Sign /></button>)}</div>
         <div role="group" aria-label="Look">{LOOKS.map((t) => <button key={t.id} className="look" title={t.name} aria-label={t.name} aria-pressed={spec.style.font === t.style.font && spec.style.background === t.style.background} style={{ background: t.style.background, color: t.style.palette[0], fontFamily: `'${t.style.font}'` }}
           onClick={() => edit((s) => ({ ...s, style: wear(s, t.style), series: {}, words: s.words.map((x) => ({ ...x, color: t.style.palette[0] })) }))}>Aa</button>)}</div>
-        <button className="icon" aria-label="Start over" title="Start over" disabled={spec === first[on]} onClick={() => { edit(() => first[on]); setPicked(on === FIRST ? START : '') }}><ArrowCounterClockwise /></button>
+        <button className="icon" aria-label="Start over" title="Start over" aria-disabled={spec === first[on]} onClick={() => { edit(() => first[on]); setPicked(on === FIRST ? START : '') }}><ArrowCounterClockwise /></button>
         <button className="press small editor" onClick={() => openWith(spec)}>Go on in the editor</button>
-        <button className="icon" aria-label="Chart after" disabled={on === specs.length - 1} onClick={() => go(on + 1)}><CaretRight /></button>
+        <button className="icon" aria-label="Chart after" aria-disabled={on === specs.length - 1} onClick={() => on < specs.length - 1 && go(on + 1)}><CaretRight /></button>
       </div>
     </>
   )
