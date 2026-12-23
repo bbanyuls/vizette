@@ -61,7 +61,7 @@ export const newNote = (patch: Partial<Note> = {}): Note => ({ id: crypto.random
 
 export function newSpec(patch: Partial<Spec> = {}): Spec {
   return {
-    id: crypto.randomUUID(), type: 'bar', title: '', description: '', source: '', alt: '',
+    id: crypto.randomUUID(), type: 'bar', shelf: '', edited: 0, title: '', description: '', source: '', alt: '',
     table: [['', 'Value'], ['', '']], mark: 'auto', cut: 0, width: 720, height: 460,
     style: structuredClone(THEMES[0].style), series: {}, highlight: [],
     values: { axis: 'auto', grid: true, title: '', min: '', max: '', ticks: 5, scale: 'linear', line: 'solid' },

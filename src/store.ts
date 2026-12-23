@@ -4,6 +4,7 @@ import { setAt, type Part } from './chart/settings'
 import { newSpec, readSpec, scaled, sheetScale } from './chart/themes'
 import type { ChartType, Spec, Style } from './chart/types'
 import { SAMPLE_SOURCE, samples } from './samples'
+import { moveChart, moveShelf, place, renameShelf } from './shelves'
 
 const KEY = 'datahandle.charts.v2'
 const OLD_KEY = 'datahandle.charts.v1'
@@ -70,7 +71,7 @@ function commit(next: Partial<Snapshot>, key = '') {
 
 export function edit(fn: (s: Spec) => Spec, key?: string) {
   const { charts, current } = get()
-  commit({ charts: charts.map((c) => (c.id === current ? fn(c) : c)) }, key && current + key)
+  commit({ charts: charts.map((c) => (c.id === current ? { ...fn(c), edited: Date.now() } : c)) }, key && current + key)
 }
 export const put = (path: string[], value: unknown) => edit((s) => setAt(s, path, value), path.join('.'))
 
@@ -101,7 +102,7 @@ export const redo = () => travel('future', 'past')
 
 export const open = (id: string) => set({ current: id, picked: null })
 export function add(spec: Spec) {
-  commit({ charts: [spec, ...get().charts], current: spec.id })
+  commit({ charts: place(get().charts, spec), current: spec.id })
   set((s) => ({ picked: null, part: s.part && 'all' }))
 }
 /** A new chart ready to look at, before it is added to the list. */
@@ -114,6 +115,10 @@ export function draft(table: string[][], type: ChartType = suggestTypes(table)[0
   return spec
 }
 
+export const shelve = (id: string, shelf: string, before: string | null = null) => commit({ charts: moveChart(get().charts, id, shelf, before) })
+export const shiftShelf = (name: string, by: -1 | 1) => commit({ charts: moveShelf(get().charts, name, by) })
+export const nameShelf = (from: string, to: string) => commit({ charts: renameShelf(get().charts, from, to) })
+
 export function styleAll(from: Spec) {
   commit({ charts: get().charts.map((c) => (c.id === from.id ? c : { ...c, style: scaled(from.style, sheetScale(c) / sheetScale(from)) })) })
 }
@@ -121,10 +126,11 @@ export function styleAll(from: Spec) {
 /** Add charts from a backup next to the ones already here. Returns how many were readable and how many were new. */
 export function restore(raw: unknown): { read: number; added: number; lost: number } {
   const found = ((raw as Snapshot | null)?.charts ?? [])
-  const have = new Set(get().charts.map((c) => JSON.stringify({ ...c, id: '' })))
+  const plain = (c: Spec) => JSON.stringify({ ...c, id: '', shelf: '', edited: 0 })
+  const have = new Set(get().charts.map(plain))
   const read = (Array.isArray(found) ? found : []).flatMap((c) => readSpec(c) ?? [])
   // Charts that are already here, unchanged, are not added a second time.
-  const charts = read.filter((c) => !have.has(JSON.stringify({ ...c, id: '' }))).map((c) => ({ ...c, id: crypto.randomUUID() }))
+  const charts = read.filter((c) => !have.has(plain(c))).map((c) => ({ ...c, id: crypto.randomUUID() }))
   if (charts.length) { commit({ charts: [...charts, ...get().charts], current: charts[0].id }); set((s) => ({ picked: null, part: s.part && 'all' })) }
   return { read: read.length, added: charts.length, lost: Array.isArray(found) ? found.length - read.length : 0 }
 }

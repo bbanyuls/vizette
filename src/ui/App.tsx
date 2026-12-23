@@ -7,12 +7,13 @@ import { facing, MAX_ROWS, nameOf, readPaste, readTable } from '../chart/data'
 import { copyPng, saveBackup, saveCsv, savePng, saveSvg } from '../export'
 import { add, draft, openPart, pick, redo, restore, undo, useChart, useStore } from '../store'
 import { Canvas, removeBand, removeLine, removeNote } from './Canvas'
-import { AllCharts, Strip } from './Charts'
+import { Strip } from './Charts'
 import { DataGrid, MarkPicker, SwapButton } from './DataGrid'
 import { Sizes, Types } from './Inspector'
 import { Themes } from './Looks'
 import { addThemes, useMine } from './mine'
 import { toggleMode, useMode } from './mode'
+import { Library } from './Library'
 import { NewChart } from './NewChart'
 import { Palette } from './Palette'
 import { Toast, toast } from './toast'
@@ -25,6 +26,10 @@ export function App() {
   const origin = useRef<Element | null>(null)
   /** Data waiting in the new chart window, or null when it is closed. */
   const [making, setMaking] = useState<Incoming | null>(null)
+  /** The shelf a new chart goes on. Without one it joins the chart in use. */
+  const [shelf, setShelf] = useState<string | null>(null)
+  const here = useStore((s) => s.charts.find((c) => c.id === s.current)!.shelf)
+  const start = (on: string | null = null) => { setShelf(on); setMaking(typed('')) }
   const [web, setWeb] = useState(false)
   const [all, setAll] = useState(false)
   const [data, setData] = useState(false)
@@ -79,24 +84,24 @@ export function App() {
       <nav className="skips" aria-label="Skip to">
         {[['Chart', '.paper-svg'], ['Tools', '.tools button'], ['Your charts', '.strip button']].map(([name, to]) => <button key={name} onClick={() => document.querySelector<HTMLElement>(to)?.focus()}>Skip to {name.toLowerCase()}</button>)}
       </nav>
-      <Bar data={data} onData={() => setData(!data)} onWeb={() => setWeb(true)} onNew={() => setMaking(typed(''))} onSearch={() => { origin.current = document.activeElement; setSearch(true) }} />
+      <Bar onAll={() => setAll(true)} data={data} onData={() => setData(!data)} onWeb={() => setWeb(true)} onNew={() => start()} onSearch={() => { origin.current = document.activeElement; setSearch(true) }} />
       <main className="work" data-tall={tall || undefined}>
         <Canvas onData={() => setData(true)} />
         {data && <DataDrawer tall={tall} onClose={() => setData(false)} />}
       </main>
-      <Strip onNew={() => setMaking(typed(''))} onAll={() => setAll(true)} />
-      <AllCharts open={all} onOpen={setAll} />
-      <Palette open={search} onOpen={setSearch} onNew={() => setMaking(typed(''))} onWeb={() => setWeb(true)} onData={() => setData(true)} onAll={() => setAll(true)} />
-      <NewChart data={making} onData={setMaking} />
+      <Strip onNew={() => start()} onAll={() => setAll(true)} />
+      {all && <Library onClose={() => setAll(false)} onNew={start} />}
+      <Palette open={search} onOpen={setSearch} onNew={() => start()} onWeb={() => setWeb(true)} onData={() => setData(true)} onAll={() => setAll(true)} />
+      <NewChart data={making} onData={(v) => { setMaking(v); if (!v) setShelf(null) }} shelf={shelf ?? here} onMade={() => setAll(false)} />
       <WebDialog open={web} onOpen={setWeb} />
       <Toast />
     </div>
   )
 }
 
-interface Actions { onNew: () => void; onSearch: () => void; onWeb: () => void; data: boolean; onData: () => void }
+interface Actions { onNew: () => void; onAll: () => void; onSearch: () => void; onWeb: () => void; data: boolean; onData: () => void }
 
-function Bar({ onNew, onSearch, onWeb, data, onData }: Actions) {
+function Bar({ onNew, onAll, onSearch, onWeb, data, onData }: Actions) {
   const spec = useChart()
   const part = useStore((s) => s.part), past = useStore((s) => s.past.length > 0 || s.aside !== null), future = useStore((s) => s.future.length), failed = useStore((s) => s.saveFailed)
   const run = (fn: () => Promise<unknown>, done?: string) => async () => {
@@ -105,7 +110,7 @@ function Bar({ onNew, onSearch, onWeb, data, onData }: Actions) {
   return (
     <header className="bar">
       <div>
-        <Brand onNew={onNew} />
+        <Brand onNew={onNew} onAll={onAll} />
         <h1>{nameOf(spec)}</h1>
         {failed && <span className="bad" role="alert">Not saved, browser storage is full</span>}
       </div>
@@ -146,7 +151,7 @@ const Drop = ({ name, children }: { name: string; children: ReactNode }) => (
   </Popover.Root>
 )
 
-function Brand({ onNew }: { onNew: () => void }) {
+function Brand({ onNew, onAll }: { onNew: () => void; onAll: () => void }) {
   const file = useRef<HTMLInputElement>(null)
   const mode = useMode((s) => s.mode)
   async function read(f?: File) {
@@ -161,6 +166,7 @@ function Brand({ onNew }: { onNew: () => void }) {
       <Menu.Trigger className="brand" aria-label="DataHandle menu"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden><circle cx="8" cy="8" r="4.25" /><path d="M8 .5v15M.5 8h15" /></svg><ChevronDown /></Menu.Trigger>
       <Menu.Portal><Menu.Positioner className="layer" sideOffset={8} align="start"><Menu.Popup className="popup menu">
         <Menu.Item className="menu-item" onClick={onNew}>New chart</Menu.Item>
+        <Menu.Item className="menu-item" onClick={onAll}>Your charts</Menu.Item>
         <Menu.Separator className="menu-line" />
         <Menu.Item className="menu-item" onClick={() => saveBackup(useStore.getState().charts, useMine.getState().themes)}>Download a backup</Menu.Item>
         <Menu.Item className="menu-item" onClick={() => file.current?.click()}>Restore a backup</Menu.Item>

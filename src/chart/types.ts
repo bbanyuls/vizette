@@ -61,6 +61,10 @@ export interface Note {
 export interface Spec {
   id: string
   type: ChartType
+  /** Name of the shelf it stands on in the library. Empty means none. */
+  shelf: string
+  /** When it was last changed, in milliseconds. Zero when it never was. */
+  edited: number
   title: string
   description: string
   source: string

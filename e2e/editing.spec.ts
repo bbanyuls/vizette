@@ -174,7 +174,7 @@ test('all charts can be seen, filtered and opened', async ({ editor, page }) => 
   await expect(all.locator('li')).toHaveCount(9)
   await all.getByLabel('Filter charts').fill('scatter')
   await expect(all.locator('li')).toHaveCount(1)
-  await all.locator('.tile').click()
+  await all.locator('li').getByRole('button').first().click()
   await expect(all).toHaveCount(0)
   await editor.expectChart({ type: 'scatter' })
   await expect(page.locator('.paper-svg')).toBeFocused()
