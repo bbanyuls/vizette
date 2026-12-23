@@ -24,7 +24,7 @@ test('a tab that was left alone does not write over another', async ({ editor, p
   await second.goto('/app/')
   await expect(new Editor(second).charts).toHaveCount(10)
   await page.locator('.strip .more').first().click({ force: true })
-  await page.getByRole('menuitem', { name: 'Delete' }).click()
+  await page.getByRole('menuitem', { name: 'Delete', exact: true }).click()
   await expect(new Editor(second).charts).toHaveCount(9)
   await second.reload()
   await second.close()

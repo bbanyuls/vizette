@@ -88,7 +88,7 @@ test('one style on every chart, undone in one step', async ({ editor, page }) =>
 test('a deleted chart comes back with undo', async ({ editor, page }) => {
   await editor.charts.first().hover()
   await page.locator('.strip .more').first().click()
-  await page.getByRole('menuitem', { name: 'Delete' }).click()
+  await page.getByRole('menuitem', { name: 'Delete', exact: true }).click()
   await expect(editor.charts).toHaveCount(8)
   await page.keyboard.press('ControlOrMeta+z')
   await expect(editor.charts).toHaveCount(9)

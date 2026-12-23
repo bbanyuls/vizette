@@ -33,7 +33,7 @@ test('work is kept by itself, and a deleted chart can be brought back after a re
   await page.keyboard.press('Escape')
   await editor.charts.first().hover()
   await page.locator('.strip .more').first().click()
-  await page.getByRole('menuitem', { name: 'Delete' }).click()
+  await page.getByRole('menuitem', { name: 'Delete', exact: true }).click()
   await expect(editor.charts).toHaveCount(before - 1)
   await page.waitForTimeout(500)
   await page.reload()

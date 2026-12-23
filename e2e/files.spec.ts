@@ -101,7 +101,7 @@ test('a backup brings back what is missing and nothing twice', async ({ editor, 
   await file.saveAs(path)
   await editor.charts.first().hover()
   await page.locator('.strip .more').first().click()
-  await page.getByRole('menuitem', { name: 'Delete' }).click()
+  await page.getByRole('menuitem', { name: 'Delete', exact: true }).click()
   await expect(editor.charts).toHaveCount(8)
   await page.getByLabel('Backup file').setInputFiles(path)
   await expect(editor.charts).toHaveCount(9)
