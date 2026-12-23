@@ -1,8 +1,9 @@
 import { expect, test } from 'vitest'
-import { readTable, readUnit } from './data'
+import { parseText, readTable, readUnit } from './data'
 import { draft } from './draft'
 import { runChecks } from './checks'
-import { render } from './render'
+import { facing } from './long'
+import { render, totalColumn, totalRow } from './render'
 import { toPage } from './page'
 import { newSpec, readSpec } from './themes'
 
@@ -59,4 +60,17 @@ test('switches and widths that share a name with a choice survive a reload', () 
   const again = readSpec(JSON.parse(JSON.stringify(s)))!
   expect([again.marks.line, again.labels.line, again.labels.show]).toEqual([6, false, false])
   expect(readSpec({ ...s, values: { ...s.values, line: 'wavy' } })!.values.line).toBe('solid')
+})
+
+test('a total that is off by rounding is still left out of the drawing', () => {
+  const rows = parseText('Sector,2023,2024\nEnergy,24,26\nFood,16,17\nTransport,9,10\nTotal,50,53'), seen = facing(rows)
+  expect(seen.left).toBe('Total')
+  expect(draft(seen.table).table.flat()).not.toContain('Total')
+  expect(totalColumn(readTable(parseText('Age,Yes,No,Unsure,Total\n18–34,47,41,11,100\n35–54,52,36,12,100\n55+,61,28,12,100')))).toBe('Total')
+  expect(totalRow(readTable(parseText('Fuel,Share\nGas,33.3\nOil,33.3\nCoal,33.3\nTotal,100')))).toBe(3)
+})
+
+test('a total that is further off than rounding explains stays', () => {
+  expect(totalRow(readTable(parseText('Sector,Jobs\nEnergy,24\nFood,16\nTransport,9\nTotal,61')))).toBeNull()
+  expect(totalColumn(readTable(parseText('Year,Rent,Food,Total\n2023,24.1,16.2,48.9\n2024,25.3,17.4,50.2')))).toBeNull()
 })
