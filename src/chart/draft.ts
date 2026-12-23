@@ -21,8 +21,8 @@ export function draft(table: string[][], type: ChartType = mapOfWords(table) ?? 
   if (type === 'locator-map') spec.marks.tint = wordColumns(spec).find((x) => x.distinct.length <= 8 && x.distinct.length < x.values.length)?.name ?? ''
   else if (type !== 'route-map' && isMap(type) && !readTable(table, mark).series.length) spec.marks.tint = wordColumns(spec)[0]?.name ?? ''
   if (type === 'locator-map') spec.map.globe = 'left'
-  // A column of totals on top of its own parts would count everything twice.
-  const total = isStacked(type) ? totalColumn(readTable(table, mark)) : null
+  // A column of totals on top of its own parts would count everything twice, and beside them it makes them small.
+  const total = isStacked(type) || (type !== 'table' && !isMap(type) && !isLine(type)) ? totalColumn(readTable(table, mark)) : null
   if (total) spec.series = { [total]: { hidden: true } }
   // Beside its two moments a change is seen, and has a unit of its own.
   const change = type === 'dots' || type === 'slope' ? changeOf(readTable(table, mark)) : null

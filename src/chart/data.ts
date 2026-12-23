@@ -28,7 +28,7 @@ function apart(names: string[]): string[] {
 /** Whether a column shortens its numbers, such as 800k. Only then is 3.2m a million and not a length. */
 export const shortens = (cells: string[]) => cells.some((c) => /\d\s*(k|K|M|mn|mln|bn|B|tn)\s*$/.test(c.trim()))
 /** Marks that published tables put on a number, such as 19.9*, 9.3 (e), 12.1 p or 4.5¹. They point to a note and are not part of it. */
-const MARKED = /(\d%?)\s*(?:[*†‡§#¹²³⁴-⁹ᵃ-ᵛ]+|[([](?:[a-zA-Z]{1,2}|\d{1,2})[)\]]|\s(?:[bepru]|ep|bp|eu|be))\s*$/
+const MARKED = /(\d%?)\s*(?:[*†‡§#¹²³⁴-⁹ᵃ-ᵛ]+|[([](?:[a-zA-Z]{1,2}|\d{1,2}|(?:[Ee]st(?:imated?)?|[Pp]rov(?:isional)?|[Pp]rel(?:iminary)?|[Pp]roj(?:ected|ection)?|[Ff]orecast|[Rr]evised|[Aa]pprox)\.?)[)\]]|\s(?:[bepru]|ep|bp|eu|be|(?:est|prov|prel)\.?))\s*$/
 /** The signs of money, such as €, US$ and ₹, and the codes that stand for them, such as CHF. */
 const MONEY = /(?:(?<!\p{L})\p{Lu}{1,2}(?=\p{Sc}))?\p{Sc}|(?<!\p{L})(?:USD|EUR|GBP|CHF|SEK|NOK|DKK|PLN|CZK|HUF|RON|BGN|ISK|TRY|RUB|UAH|JPY|CNY|RMB|KRW|INR|IDR|THB|VND|PHP|MYR|SGD|HKD|TWD|AUD|NZD|CAD|MXN|BRL|ARS|CLP|COP|PEN|UYU|ZAR|EGP|NGN|KES|MAD|ILS|SAR|AED|QAR|Rs\.?|Fr\.)(?!\p{L})/u
 /** A cell taken apart: digits, a power of ten, and the unit around it. Null when it is not a number. */
