@@ -1,6 +1,9 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test } from '@playwright/test'
 
+// A toolbar that still moves makes Playwright scroll it to an edge, which takes the row to another chart.
+test.use({ contextOptions: { reducedMotion: 'reduce' } })
+
 test.beforeEach(async ({ page }) => {
   await page.goto('/')
   await page.locator('#hero [data-on] .sheet svg').first().waitFor()
@@ -68,7 +71,7 @@ test('typing goes on when a title needs another line, on a phone too', async ({ 
 
 test('only tools that change the picture are offered', async ({ page }) => {
   const middle = page.locator('#hero li[data-on]'), tools = middle.getByRole('toolbar')
-  await expect(tools).toContainText('Centre')
+  await expect(tools).toContainText('Harbour')
   await page.getByRole('button', { name: 'Heatmap' }).click()
   await middle.locator('[data-part="series:Centre"]').first().click()
   await expect(tools.getByRole('button', { name: 'Color 1' })).toHaveCount(0)
@@ -77,6 +80,17 @@ test('only tools that change the picture are offered', async ({ page }) => {
   const before = await middle.locator('.sheet svg').first().innerHTML()
   await tools.getByRole('button', { name: 'Smooth lines' }).click()
   expect(await middle.locator('.sheet svg').first().innerHTML()).not.toBe(before)
+})
+
+test('the page takes the color of the line that is painted', async ({ page }) => {
+  const ground = () => page.evaluate(() => document.documentElement.style.getPropertyValue('--ground'))
+  const before = await ground()
+  await page.locator('#hero li[data-on] [data-part="series:Centre"] text').first().click()
+  expect(await ground()).toBe(before)
+  await page.getByRole('button', { name: 'Color 2' }).click()
+  await expect.poll(ground).toBe('#f0703a')
+  await page.getByRole('button', { name: 'Start over' }).click()
+  await expect.poll(ground).toBe(before)
 })
 
 test('a visitor pastes a table of their own', async ({ page }) => {

@@ -8,6 +8,7 @@ import { examples } from '../examples'
 import { samples } from '../samples'
 import { openWith } from '../start'
 import { changed } from './changed'
+import { ground } from './ground'
 import { Sheet } from './Sheet'
 
 const KINDS: [ChartType, string, Icon][] = [['line', 'Lines', ChartLine], ['column', 'Columns', ChartBar], ['column-stacked', 'Stacked', StackSimple], ['bump', 'Ranking', Ranking], ['slope', 'Slope', LineSegment], ['heatmap', 'Heatmap', GridNine], ['table', 'Table', Table]]
@@ -15,14 +16,13 @@ const KINDS: [ChartType, string, Icon][] = [['line', 'Lines', ChartLine], ['colu
 const LOOKS = THEMES.filter((t) => ['paper', 'journal', 'graphite', 'harbour', 'signal'].includes(t.id))
 const TEXTS = ['title', 'description', 'source'] as const
 const NAMES = { title: 'Title', description: 'Description', source: 'Source' }
-const FIRST = 1, START = 'series:Centre'
+const FIRST = 1, START = 'series:Harbour'
 
 /** The desk at the start: every one has a few series over some years, so each type fits each chart. */
 const charts = (): Spec[] => ['Solar overtook wind in three years', 'Cycling took off in the Harbour district', 'Lisbon climbed from last to second', 'Nearly half of all homes now have one resident']
   .map((title, i) => {
     const s = { ...[...samples(), ...examples().map((e) => e.spec)].find((x) => x.title === title)!, notes: [] }
-    // Two lines have a color, so that the one that is picked shows its own.
-    return i === FIRST ? { ...s, highlight: ['Harbour', 'Centre'], series: { Centre: { color: s.style.palette[1] } } } : i === 2 ? { ...s, description: 'New cultural venues each year' } : s
+    return i === 2 ? { ...s, description: 'New cultural venues each year' } : s
   })
 
 /** Whether two versions of a chart look different. */
@@ -32,7 +32,7 @@ const known = new Map<string, boolean>()
 const acts = (spec: Spec, what: string, a: Spec, b = spec) => { const key = `${spec.id} ${spec.type} ${what}`; if (!known.has(key)) known.set(key, differ(a, b)); return known.get(key)! }
 
 /** The tools below the sheet are on the first screen too. */
-const room = Math.min(520, Math.max(360, innerHeight - 410))
+const room = Math.min(620, Math.max(360, innerHeight - 398))
 
 /** The editor in small: a desk of charts, where every part can be clicked. */
 export function Hero() {
@@ -44,6 +44,12 @@ export function Hero() {
   useLayoutEffect(() => { const seen = new ResizeObserver(() => go(middle.current, 'instant')); seen.observe(row.current!); return () => seen.disconnect() }, [])
   useEffect(() => { if (spec !== first[on]) changed.set(spec) }, [spec])
   const settle = () => { const r = row.current!, mid = r.scrollLeft + r.clientWidth / 2, near = [...r.children].findIndex((c) => { const el = c as HTMLElement; return mid < el.offsetLeft + el.offsetWidth + 20 }); if (near >= 0 && near !== on) { setOn(near); setPicked('') } }
+
+  // The page stands on the color of the line that was picked last, or of the one that stands out.
+  const last = useRef(''), all = drawn(spec), colored = (n: string) => all.series.some((x) => x.name === n) && (!spec.highlight.length || spec.highlight.includes(n)), now = picked.replace('series:', '')
+  if (colored(now)) last.current = now
+  const lead = [last.current, spec.highlight[0], all.series[0]?.name].find((n) => n && colored(n)), color = lead ? colorOf({ ...spec, highlight: [] }, all, lead) : spec.style.palette[0]
+  useLayoutEffect(() => ground(color), [color])
 
   return (
     <>

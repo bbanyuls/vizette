@@ -64,8 +64,10 @@ export function Sheet({ spec, height, picked = '', can = () => true, onPick, bar
     const el = near.current
     if (!el || !marks.length) return
     const w = el.offsetWidth, dots = marks.some((m) => m.dot), from = dots ? marks.find((m) => m.dot)!.x : Math.min(...marks.map((m) => m.x)), to = Math.max(...marks.map((m) => m.x + m.w)), side = AXES.has(picked) && marks[0].h > marks[0].w
-    const field = written && !line ? 348 : 0, left = field || Math.min(width - w - 8, Math.max(8, side ? to + 8 : dots || WORDS.has(picked) ? from : (from + to - w) / 2)), under = marks.filter((m) => m.x + m.w >= left && m.x <= left + w)
-    el.style.left = `${left}px`; el.style.top = `${side ? marks[0].y : AXES.has(picked) ? marks[0].y + marks[0].h + 10 : Math.min(...(under.length ? under : marks).map((m) => m.y)) - el.offsetHeight - 12}px`
+    const field = written && !line ? 348 : 0, left = field || Math.min(width - w - 8, Math.max(8, side ? to + 8 : dots || WORDS.has(picked) ? from : (from + to - w) / 2)), lines = dots ? [...box.current!.querySelectorAll('[data-part^="series:"] circle[fill=transparent][data-tip]')].map((c) => { const r = c.getBoundingClientRect(), p = box.current!.getBoundingClientRect(); return { x: r.x + r.width / 2 - p.x, y: r.y + r.height / 2 - p.y, w: 0 } }) : marks
+    // Above every line it stands over, so that it hides none.
+    const step = dots && marks.length > 1 ? marks[1].x - marks[0].x : 0, under = lines.filter((m) => m.x + m.w >= left - 1 && m.x < left + w + step)
+    el.style.left = `${left}px`; el.style.top = `${side ? marks[0].y : AXES.has(picked) ? marks[0].y + marks[0].h + 10 : Math.max(-50, Math.min(...(under.length ? under : marks).map((m) => m.y)) - el.offsetHeight - 12)}px`
   }, [marks, width, bar, line])
   /** Clicked words can be typed at once. */
   const wants = useRef(false), type = () => { if (wants.current) box.current!.querySelector<HTMLElement>('.typed')?.focus(); wants.current = false }
