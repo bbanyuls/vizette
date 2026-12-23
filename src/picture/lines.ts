@@ -47,7 +47,5 @@ function through(points: Spot[]): number[] | null {
     return heightOf(Math.min(0.9, Math.max(0.1, y)))
   })
 }
-/** The way of the line in front, when the chart has one from left to right. Its sheet is in the middle, or on its way there. */
-export const edgeOf = (spec: Spec, sheet: Element, on: Box, front?: string) => through(spots(spec, sheet, on, (on.width - sheet.getBoundingClientRect().width) / 2, front))
-/** One line that goes through several charts on the same picture. */
-export const edgeThrough = (all: { spec: Spec; sheet: Element; front?: string }[], on: DOMRect) => through(all.flatMap(({ spec, sheet, front }) => spots(spec, sheet, on, sheet.getBoundingClientRect().x - on.x, front)))
+/** The way of the line in front, when the chart has one from left to right. Its sheet is in the middle, or on its way there, unless `left` says where it stays. */
+export const edgeOf = (spec: Spec, sheet: Element, on: Box, front?: string, left = (on.width - sheet.getBoundingClientRect().width) / 2) => through(spots(spec, sheet, on, left, front))

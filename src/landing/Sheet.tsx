@@ -32,8 +32,8 @@ const colored = (text: string, spec: Spec): ReactNode[] => {
   return [text.slice(0, at), <span key={at + text} style={{ color: first.color }}>{first.text}</span>, ...colored(text.slice(at + first.text.length), spec)]
 }
 
-/** A chart laid out for the width it has. With `onPick` the parts that `can` be changed are clicked, or walked through with the arrow keys. `bar` stands beside the one that is picked, and `written` is typed right on the sheet. */
-export function Sheet({ spec, height, picked = '', can = () => true, onPick, bar, written, onDrawn }: { spec: Spec; height: (width: number) => number; picked?: string; can?: (part: string) => boolean; onPick?: (part: string) => void; bar?: ReactNode; written?: Written; onDrawn?: (sheet: HTMLElement) => void }) {
+/** A chart laid out for the width it has, or for the size `at` and then shown smaller, as a picture is. With `onPick` the parts that `can` be changed are clicked, or walked through with the arrow keys. `bar` stands beside the one that is picked, and `written` is typed right on the sheet. */
+export function Sheet({ spec, height, at: laid, picked = '', can = () => true, onPick, bar, written, onDrawn }: { spec: Spec; height: (width: number) => number; at?: { w: number; h: number }; picked?: string; can?: (part: string) => boolean; onPick?: (part: string) => void; bar?: ReactNode; written?: Written; onDrawn?: (sheet: HTMLElement) => void }) {
   const box = useRef<HTMLDivElement>(null), near = useRef<HTMLDivElement>(null), [width, setWidth] = useState(0), [marks, setMarks] = useState<Mark[]>([]), [over, setOver] = useState<Mark[]>([]), [line, setLine] = useState<Line | null>(null)
   const maps = useMaps(), font = useFont(spec.style.font), tall = Math.round(height(width))
   useLayoutEffect(() => {
@@ -43,10 +43,11 @@ export function Sheet({ spec, height, picked = '', can = () => true, onPick, bar
   }, [])
   const html = useMemo(() => {
     if (!width || !font) return { __html: '' }
+    if (laid) return { __html: render(sized(spec, laid.w, laid.h), { edit: !!onDrawn }) }
     const s = sized(spec, width, tall)
     // Small sheets keep text that can be read.
     return { __html: render({ ...s, style: { ...s.style, textSize: Math.max(12, s.style.textSize), titleSize: Math.max(18, s.style.titleSize), padding: Math.max(16, s.style.padding) } }, { edit: !!onPick || !!onDrawn }) }
-  }, [spec, width, tall, font, maps, !onPick, !onDrawn])
+  }, [spec, width, tall, laid?.w, laid?.h, font, maps, !onPick, !onDrawn])
 
   /** A line is marked at its points, words and axes around their letters, anything else with a frame. */
   const find = (part: string): Mark[] => {

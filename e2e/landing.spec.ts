@@ -17,7 +17,7 @@ test('a chart changed on the landing page goes on in the editor', async ({ page 
   await page.locator('#hero [data-on] [data-part=title]').click()
   await page.keyboard.press('ControlOrMeta+A')
   await page.keyboard.type('North catches up')
-  await page.getByRole('button', { name: 'Go on in the editor' }).click()
+  await page.getByRole('button', { name: 'Continue in the editor' }).click()
   await expect(page).toHaveURL(/\/app\/$/)
   await expect(page.locator('.paper')).toContainText('North catches up')
   await expect(page.locator('.strip li')).toHaveCount(10)
@@ -128,7 +128,7 @@ test('shares that do not add up are not put on top of each other', async ({ page
 
 test('a changed chart is still there after a look at the editor', async ({ page }) => {
   await page.locator('#hero li[data-on]').getByRole('button', { name: 'Color 3' }).click()
-  await page.getByRole('button', { name: 'Go on in the editor' }).click()
+  await page.getByRole('button', { name: 'Continue in the editor' }).click()
   await expect(page.locator('.paper')).toContainText('Cycling took off')
   await page.goBack()
   await expect(page.locator('#hero li[data-on] [data-part="series:Harbour"] path').first()).toHaveAttribute('stroke', '#6a4ce2')
@@ -283,8 +283,38 @@ test('one look goes on every chart, and a fix can be taken back', async ({ page 
   await page.locator('#checks').scrollIntoViewIfNeeded()
   await page.getByRole('button', { name: 'Start at zero' }).click()
   await expect(page.locator('#checks')).toContainText('six points')
-  await page.getByRole('button', { name: 'Put it back' }).click()
+  await page.locator('#checks').getByRole('button', { name: 'Undo' }).click()
   await expect(page.getByRole('button', { name: 'Start at zero' })).toBeVisible()
+})
+
+test('the start of the axis is moved by hand, and the words say what that does', async ({ page }) => {
+  await page.locator('#checks').scrollIntoViewIfNeeded()
+  const says = page.locator('.looks-like'), axis = page.getByRole('slider', { name: 'Axis starts at' })
+  await expect(says).toContainText('drawn 3.0 times as tall')
+  await axis.fill('20')
+  await expect(says).toContainText('drawn 1.3 times as tall')
+  await axis.fill('0')
+  await expect(says).toContainText('drawn 1.1 times as tall')
+  await expect(page.locator('.axis')).toContainText('six points')
+})
+
+test('a pasted total is left out of the chart and its title, and a cell that is no number is named', async ({ page }) => {
+  await page.locator('#paste').scrollIntoViewIfNeeded()
+  await page.getByRole('button', { name: 'Paste your own' }).click()
+  await page.getByLabel('Your table').fill('Region\tQ1\tQ2\tQ3\tTotal\nEMEA\t12\t13 (est.)\t14\t39\nAPAC\t8\t10\tten\t28\nAmericas\t22\t21\t23\t66')
+  await page.getByLabel('Your table').blur()
+  const made = page.locator('.made .sheet')
+  await expect(page.locator('.seen')).toContainText('Not a number, left out')
+  await expect(page.locator('.seen')).toContainText('A sum, left out')
+  await expect(made).not.toContainText(/Total|66/)
+})
+
+test('every size is shown as it is saved', async ({ page }) => {
+  await page.locator('#sizes').scrollIntoViewIfNeeded()
+  for (const [name, size] of [['Instagram story', '1080 1330'], ['LinkedIn post', '1200 1200'], ['Presentation', '1600 900']]) {
+    await page.getByRole('button', { name }).click()
+    await expect(page.locator('#sizes .sheet svg')).toHaveAttribute('viewBox', `0 0 ${size}`)
+  }
 })
 
 test('a phone gets the page without a way into an editor that does not fit', async ({ page }) => {
@@ -309,7 +339,7 @@ test('quick clicks on the arrow all count, and the chart that was changed is the
   await expect(page.getByRole('group', { name: 'Chart 4 of 4' })).toHaveCount(1)
   await page.locator('.dock').getByRole('button', { name: 'Columns' }).click()
   await page.locator('#end').scrollIntoViewIfNeeded()
-  await expect(page.locator('#end .sheet')).toContainText('Nearly half of all homes')
+  await expect(page.locator('#end .sheet').first()).toContainText('Nearly half of all homes')
   await page.reload()
   await expect(page.getByRole('group', { name: 'Chart 4 of 4' })).toHaveCount(1)
 })

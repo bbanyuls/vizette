@@ -38,7 +38,7 @@ const known = new Map<string, boolean>()
 const acts = (spec: Spec, what: string, a: Spec, b = spec) => { const key = `${spec.id} ${spec.type} ${what}`; if (!known.has(key)) known.set(key, differ(a, b)); return known.get(key)! }
 
 /** The tools below the sheet are on the first screen too. */
-const room = Math.min(innerWidth < 1080 ? 500 : 760, Math.max(320, innerHeight - 444))
+const room = Math.min(innerWidth < 1080 ? 500 : 760, Math.max(320, innerHeight - 456))
 
 // The changes are still there when a visitor comes back from the editor.
 const KEY = 'datahandle.tried'
@@ -87,7 +87,7 @@ export function Hero() {
         <div role="group" aria-label="Look">{LOOKS.map((t) => <button key={t.id} className="look" title={t.name} aria-label={t.name} aria-pressed={spec.style.font === t.style.font && spec.style.background === t.style.background} style={{ background: t.style.background, color: mix(t.style.palette[0], t.style.text, 0.15), fontFamily: `'${t.style.font}'` }}
           onClick={() => edit((s) => ({ ...s, style: wear(s, t.style), series: {}, words: s.words.map((x) => ({ ...x, color: t.style.palette[0] })) }))}>Aa</button>)}</div>
         <button className="icon" aria-label="Start over" title="Start over" aria-disabled={spec === first[on]} onClick={() => { edit(() => first[on]); setPicked(on === FIRST ? START : '') }}><ArrowCounterClockwise /></button>
-        <button className="press small editor" onClick={() => openWith(spec)}>Go on in the editor</button>
+        <button className="press small editor" onClick={() => openWith(spec)}>Continue in the editor</button>
       </div>
     </>
   )

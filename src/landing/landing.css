@@ -68,9 +68,9 @@ h2 { font-size: clamp(34px, 4.1vw, 72px); line-height: 1.02; }
 .hero { display: flex; flex-direction: column; min-height: 100svh; padding-bottom: var(--side); }
 .intro { padding-block: clamp(12px, 1.8vw, 32px) clamp(20px, 1.8vw, 32px); }
 h1 { font-size: clamp(44px, 5.05vw, 96px); line-height: .98; }
-.lead { display: flex; align-items: center; justify-content: space-between; gap: 12px 32px; margin-top: 10px; }
+.lead { display: flex; align-items: center; gap: 12px 32px; margin-top: 10px; }
 .hero .tile { flex: 1; display: flex; flex-direction: column; justify-content: center; width: calc(var(--full)); margin-inline: auto; padding-bottom: 20px; }
-.row { --w: min(var(--full) - 176px, max(900px, min(1320px, (100svh - 444px) * 2.2))); position: relative; display: flex; gap: calc((var(--full) - var(--w)) / 2 - 56px); padding: 48px calc(50% - var(--w) / 2) 72px; overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x mandatory; scrollbar-width: none; }
+.row { --w: min(var(--full) - 176px, max(900px, min(1320px, (100svh - 456px) * 2.2))); position: relative; display: flex; gap: calc((var(--full) - var(--w)) / 2 - 56px); padding: 60px calc(50% - var(--w) / 2) 72px; overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x mandatory; scrollbar-width: none; }
 .row > li { position: relative; flex: none; width: var(--w); scroll-snap-align: center; }
 .row .sheet { box-shadow: 0 24px 48px -24px rgb(0 0 0 / .28); }
 .reach { position: absolute; inset: 0; width: 100%; }
@@ -108,16 +108,18 @@ h1 { font-size: clamp(44px, 5.05vw, 96px); line-height: .98; }
 @media (hover: hover) { .near button:not(.swatch):hover, .dock .icon:hover:not([aria-disabled=true]) { background: var(--well); color: var(--t1); } }
 
 /* The room that sections take before they are drawn, so that the page does not grow under a visitor. */
-@media (min-width: 1080px) { #hero { min-height: calc(clamp(320px, 100svh - 444px, 760px) + 140px); } #paste { min-height: 660px; } #checks { min-height: min(853px, 34vw + 200px); } #sizes { min-height: calc(var(--stage) + 92px); } }
-@media (min-width: 760px) and (max-width: 1079px) { #hero { min-height: calc(clamp(320px, 100svh - 444px, 500px) + 200px); } #paste { min-height: 980px; } #looks { min-height: calc(20vw + 1185px); } #checks { min-height: calc(34vw + 420px); } #sizes { min-height: calc(var(--stage) + 76px); } }
-@media (max-width: 759px) { #hero { min-height: 576px; } #paste { min-height: 868px; } #looks { min-height: 2083px; } #checks { min-height: 601px; } #sizes { min-height: calc(var(--stage) + 152px); } }
+@media (min-width: 1080px) { #hero { min-height: calc(clamp(320px, 100svh - 456px, 760px) + 152px); } #paste { min-height: 660px; } #checks { min-height: min(861px, 27vw + 358px); } #sizes { min-height: calc(var(--stage) + 92px); } }
+@media (min-width: 760px) and (max-width: 1079px) { #hero { min-height: calc(clamp(320px, 100svh - 456px, 500px) + 200px); } #paste { min-height: 980px; } #looks { min-height: calc(20vw + 1185px); } #checks { min-height: calc(60vw + 596px); } #sizes { min-height: calc(var(--stage) + 108px); } }
+@media (max-width: 759px) { #hero { min-height: 580px; } #paste { min-height: 868px; } #looks { min-height: 2083px; } #checks { min-height: 1340px; } #sizes { min-height: calc(var(--stage) + 152px); } }
 
 /* Pasting */
 .paste, .band, .checks, .sizes, .yours { padding-top: var(--gap); }
 .bar { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 36px; margin-block: clamp(24px, 2.4vw, 40px) 16px; }
+.bar output[data-words] { font-variant-numeric: normal !important; }
 .bar output { color: var(--t2); font-size: 16px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.sizes .picks button { white-space: nowrap; }
 .paste .desk { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: clamp(24px, 3vw, 56px); }
-.picks { display: flex; gap: 24px; font-size: 18px; line-height: 28px; }
+.picks { display: flex; align-items: center; gap: 24px; font-size: 18px; line-height: 28px; }
 .picks button:not(.press) { height: 36px; color: var(--t3); transition: color .14s var(--ease); }
 .picks button[aria-pressed=true] { color: var(--t1); }
 @media (hover: hover) { .picks button:hover { color: var(--t1); } }
@@ -135,6 +137,8 @@ h1 { font-size: clamp(44px, 5.05vw, 96px); line-height: .98; }
 .seen [data-kind]:not([data-above]) { background: var(--wash); }
 /* What was read stays in view when the table is wider than its box. */
 .seen .number { text-align: right; }
+/* Beside a table that goes on under it, the numbers fade out instead of being cut. */
+.seen .tag:not(:empty)::before { content: ''; position: absolute; inset: 0 100% 0 -10px; background: linear-gradient(90deg, transparent, var(--wash)); }
 .seen .tag { position: sticky; right: 0; min-width: 84px; padding-right: 16px; color: var(--ink); font-size: 13px; line-height: 15px; text-align: right; white-space: normal; text-wrap: balance; }
 .seen [data-kind=said] { --wash: light-dark(#e3edfe, #16294a); --ink: light-dark(#1b4fae, #9dc1ff); }
 .seen [data-kind=read] { --wash: light-dark(#d9f3e7, #11342a); --ink: light-dark(#0d5f43, #82dbb8); }
@@ -156,14 +160,24 @@ h1 { font-size: clamp(44px, 5.05vw, 96px); line-height: .98; }
 .wall { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: clamp(12px, 1.4vw, 24px); }
 .wall > div { grid-column: span var(--wide); }
 
-/* Checks: three charts on one picture, from one side of the page to the other */
-.strip { margin-top: clamp(32px, 3.4vw, 56px); overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; }
-.cases { position: relative; isolation: isolate; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: clamp(24px, 4vw, 88px); min-width: 1000px; padding: clamp(56px, 6vw, 112px) max(var(--side), (100vw - 1840px) / 2 + var(--side)); }
-.cases article { display: flex; flex-direction: column; gap: 12px; }
-.advice { flex: 1; display: grid; grid-template-columns: 20px 1fr; align-content: space-between; gap: 12px; min-height: 124px; padding: 16px; color-scheme: light; color: var(--t1); background: var(--float); box-shadow: 0 24px 48px -24px rgb(0 0 0 / .28); font: 400 15px/21px 'Geist Variable', 'Schibsted Grotesk Variable', 'Until Schibsted', sans-serif; }
+/* Checks: a large chart that sinks to its true shape, and two more */
+.cases { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 4fr); gap: clamp(32px, 4vw, 80px); max-width: 1840px; margin: clamp(32px, 3.4vw, 56px) auto 0; padding-inline: var(--side); }
+.others { display: flex; flex-direction: column; justify-content: space-between; gap: 32px; }
+.axis .sheet { flex: none; }
+.cases article { display: flex; flex-direction: column; }
+.cases .sheet { box-shadow: 0 0 0 1px light-dark(rgb(23 23 23 / .1), transparent); }
+.looks-like { margin-bottom: clamp(20px, 2vw, 32px); font-size: clamp(22px, 2.1vw, 36px); line-height: 1.24; letter-spacing: -.025em; color: var(--t2);  }
+.looks-like span { display: block; text-wrap: balance; }
+.looks-like b { color: var(--t1); font-weight: 500; }
+.advice { display: flex; align-items: center; gap: 10px; min-height: 60px; padding-block: 12px; font: 400 15px/21px 'Geist Variable', 'Schibsted Grotesk Variable', 'Until Schibsted', sans-serif; }
+.advice > p { flex: 1; text-wrap: pretty; }
+.advice > :is(svg, button, label) { flex: none; }
 .advice > svg { width: 20px; height: 20px; color: light-dark(#d98500, #f2b04a); }
 .advice[data-fixed] > svg { color: light-dark(#17875f, #4cc99a); }
-.advice .press { grid-column: 2; justify-self: start; gap: 6px; }
+.advice .press { gap: 6px; }
+.advice label { display: flex; align-items: center; gap: 10px; color: var(--t2); }
+.advice output { width: 34px; color: var(--t1); font-variant-numeric: tabular-nums; }
+.advice input { width: clamp(96px, 10vw, 180px); height: 32px; accent-color: #6a4ce0; cursor: ew-resize; }
 
 /* Sizes: a sheet whose corner can be pulled */
 .stage { display: grid; place-items: center; height: var(--stage); padding: 44px clamp(16px, 5vw, 96px); background: radial-gradient(circle, light-dark(#cfcfd4, #3d3d41) 1px, transparent 1.3px) 50% 50% / 20px 20px; box-shadow: inset 0 0 0 1px light-dark(rgb(23 23 23 / .09), rgb(237 237 237 / .13)); }
@@ -190,7 +204,9 @@ h1 { font-size: clamp(44px, 5.05vw, 96px); line-height: .98; }
 /* The picture runs off the left side of the page. */
 .last { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: clamp(32px, 5vw, 96px); align-items: stretch; }
 #end { display: grid; align-items: center; min-height: clamp(480px, 46vw, 760px); margin-left: calc((min(100vw, 1840px) - 100vw) / 2 - var(--side)); padding: clamp(32px, 4.4vw, 88px) clamp(32px, 4.4vw, 88px) clamp(32px, 4.4vw, 88px) max(clamp(32px, 4.4vw, 88px), (100vw - 1840px) / 2 + var(--side)); border-radius: 0 12px 12px 0; }
-#end .sheet { box-shadow: 0 24px 48px -24px rgb(0 0 0 / .28); }
+.shelf { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); --apart: clamp(12px, 1.3vw, 24px); gap: calc(var(--apart) * 46 / 72) var(--apart); }
+.shelf li:first-child { grid-area: span 2 / span 2; }
+#end .sheet { box-shadow: 0 16px 32px -18px rgb(0 0 0 / .32); }
 .kept { display: flex; flex-direction: column; align-items: flex-start; }
 .kept ul { display: grid; margin-block: auto 32px; padding-top: 40px; }
 .kept li { padding-block: 16px; border-top: 1px solid var(--well); color: var(--t2); text-wrap: pretty; }
@@ -200,6 +216,7 @@ h1 { font-size: clamp(44px, 5.05vw, 96px); line-height: .98; }
 
 @media (max-width: 1079px) {
   .hero { min-height: 0; }
+  .sizes .bar { flex-wrap: wrap; } .sizes .take { width: 100%; justify-content: space-between; }
   .split { grid-template-columns: minmax(0, 1fr); }
   .row { --w: 84vw; }
   .worn { grid-template-columns: minmax(0, 1fr); }
@@ -210,9 +227,8 @@ h1 { font-size: clamp(44px, 5.05vw, 96px); line-height: .98; }
   .turn [aria-disabled=true] { opacity: .4; }
   .paste .desk, .last { grid-template-columns: minmax(0, 1fr); }
   #end { order: 1; min-height: 394px; margin-right: calc(-1 * var(--side)); border-radius: 0; }
-  /* The next chart is half in view, so that it is clear where the others are. */
-  .cases { grid-template-columns: repeat(3, 60vw); width: max-content; min-width: 0; gap: 24px; }
-  .strip { scroll-snap-type: x proximity; scroll-padding-inline: var(--side); } .cases article { scroll-snap-align: start; }
+  .cases { grid-template-columns: minmax(0, 1fr); gap: 48px; }
+  .others { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; }
   .table { --tall: 32px; min-height: calc(var(--rows) * 32px + 64px); max-height: 520px; }
   /* A bar as wide as the sheet hides nothing when it stands below it. */
   .row { gap: 20px; padding-bottom: 72px; }
@@ -225,7 +241,9 @@ h1 { font-size: clamp(44px, 5.05vw, 96px); line-height: .98; }
   .more, .intro .phone span { display: none; }
   .hero h1 { font-size: 40px; }
   .made { padding: 32px 12px; }
-  .cases { grid-template-columns: repeat(3, 78vw); gap: 16px; }
+  .others { grid-template-columns: minmax(0, 1fr); gap: 32px; }
+  .shelf { grid-template-columns: repeat(2, minmax(0, 1fr)); } .shelf li:last-child { display: none; }
+  .axis .advice { flex-wrap: wrap; } .axis .advice > p { flex-basis: calc(100% - 30px); } .axis .advice label { flex: 1; padding-left: 30px; } .advice input { flex: 1; min-width: 0; }
   .seen { font-size: 13px; }
   .seen .tag { min-width: 0; padding-right: 12px; font-size: 12px; white-space: nowrap; }
   .long { display: none; }
@@ -256,6 +274,5 @@ h1 { font-size: clamp(44px, 5.05vw, 96px); line-height: .98; }
   .names button { min-height: 40px; font-size: 21px; }
   .stage { padding: 32px 28px 60px; }
   .picks { flex-wrap: wrap; row-gap: 0; }
-  .take { width: 100%; justify-content: space-between; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }

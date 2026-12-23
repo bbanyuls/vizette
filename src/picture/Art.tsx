@@ -4,11 +4,11 @@ import { edgeOf, linesOf } from './lines'
 import { paint, plain, type Lines, type Scene } from './paint'
 import type { Lab } from './shades'
 
-/** The lines of a chart to paint behind its sheet, which tells where they are each time it is drawn. */
-export function useLines(spec: Spec, front?: string) {
+/** The lines of a chart to paint behind its sheet, which tells where they are each time it is drawn. A sheet that `stays` is not moved to the middle. */
+export function useLines(spec: Spec, front?: string, stays = false) {
   const [sheet, setSheet] = useState<{ el: HTMLElement } | null>(null), onDrawn = useCallback((el: HTMLElement) => setSheet({ el }), [])
   const lines = useMemo(() => {
-    const own = linesOf(spec, front), tile = sheet?.el.closest('.tile'), way = tile && edgeOf(spec, sheet!.el, tile.getBoundingClientRect(), front)
+    const own = linesOf(spec, front), tile = sheet?.el.closest('.tile'), on = tile?.getBoundingClientRect(), way = on && edgeOf(spec, sheet!.el, on, front, stays ? sheet!.el.getBoundingClientRect().x - on.x : undefined)
     return way ? ([way, own[1], own[2]] as Lines) : own
   }, [spec.table, spec.type, front, sheet])
   return { lines, onDrawn, ready: !!sheet }
