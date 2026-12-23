@@ -19,3 +19,8 @@ npm run build
 - `src/chart/checks.ts` holds the suggestions shown in the Suggestions panel.
 - `src/chart/page.ts` builds the self-contained web page: several layouts, hover values and a table for screen readers.
 - `src/chart/themes.ts` has the chart themes and `readSpec`, which checks saved and restored charts.
+- `src/chart/places.ts` matches names, codes and coordinates to places. `src/chart/maps.ts` draws them.
+
+## Maps
+
+`npm run atlas` builds the files in `src/chart/atlas` from [world-atlas](https://github.com/topojson/world-atlas) and [us-atlas](https://github.com/topojson/us-atlas) (Natural Earth and the US Census Bureau, public domain), and [es-atlas](https://github.com/martgnz/es-atlas) (IGN España, CC BY 4.0). Charts of Spain name IGN under the chart, as its license asks.

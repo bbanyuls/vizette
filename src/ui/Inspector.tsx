@@ -1,11 +1,13 @@
-import { ArrowLeft, Check, ChevronRight, ClipboardPaste, Copy, Eye, EyeOff, Highlighter, Plus, Trash2, X } from 'lucide-react'
+import { ArrowLeft, Check, ChevronRight, ClipboardPaste, Copy, Eye, EyeOff, Highlighter, Plus, Search, Trash2, X } from 'lucide-react'
 import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { runChecks } from '../chart/checks'
+import { baseOf } from '../chart/maps'
+import { BASES, matchPlaces, positions } from '../chart/places'
 import { dataOf } from '../chart/data'
 import { axisEnds, colorOf, drawn, entities, formatter, reach, sideways, tinted, tintOf, typedNumber } from '../chart/render'
 import { activeSettings, getAt, PARTS, partName, settingId, type Part } from '../chart/settings'
 import { FONTS, fitSize, newNote, scaled, sheetScale, themeOf } from '../chart/themes'
-import { hasBands, hasFills, hasLines, hasOverlays, isLine, KINDS, TYPES, type ChartType, type Fill, type Note, type Overlay, type Spec } from '../chart/types'
+import { isMap, canSplit, hasBands, hasFills, hasLines, hasOverlays, isLine, KINDS, TYPES, type ChartType, type Fill, type Note, type Overlay, type Spec } from '../chart/types'
 import { edit, isTool, jump, openPart, pick, put, styleAll, useChart, useStore, type Tool } from '../store'
 import { removeBand, removeLine, removeNote, toggleEmphasis } from './Canvas'
 import { Thumb } from './Chart'
@@ -23,7 +25,7 @@ export const pasteStyle = () => {
 export const TOOLS: Record<Tool, string> = { type: 'Type', theme: 'Theme', size: 'Size' }
 
 /** The settings card. It sits beside the sheet, level with what was picked. */
-export function Inspector({ left, level, onData }: { left: number; level: number; onData: () => void }) {
+export function Inspector({ left, level, onData, onSearch }: { onSearch: () => void; left: number; level: number; onData: () => void }) {
   const spec = useChart()
   const { part, flash } = useStore()
   const card = useRef<HTMLElement>(null)
@@ -64,6 +66,7 @@ export function Inspector({ left, level, onData }: { left: number; level: number
       <header>
         {part !== 'all' && <button className="icon" aria-label="Back to all settings" onClick={() => openPart('all')}><ArrowLeft /></button>}
         <h2>{part === 'all' ? 'Settings' : part === 'checks' ? 'Suggestions' : isTool(part) ? TOOLS[part] : partName(spec, part)}</h2>
+        {part === 'all' && <button className="icon" aria-label="Find a setting" title="Find a setting" onClick={onSearch}><Search /></button>}
         <button className="icon" aria-label="Close settings" title="Close" onClick={() => openPart(null)}><X /></button>
       </header>
       <div className="panel" ref={body} key={part}>
@@ -81,19 +84,37 @@ function summary(s: Spec, part: Part): string {
     case 'logo': return s.style.logo ? 'Shown' : 'None'
     case 'title': return s.title || 'Empty'
     case 'description': return s.description || 'Empty'
-    case 'series': { const { names } = entities(s, d), lit = s.highlight.filter((h) => names.includes(h)); return lit.length === 1 ? lit[0] : lit.length ? `${lit.length} emphasized` : String(names.length) }
+    case 'series': {
+      const { names, byRow } = entities(s, d)
+      if (s.type === 'line' && names.some((n) => s.series[n]?.columns && !s.series[n]?.hidden))
+        return names.some((n) => !s.series[n]?.columns && !s.series[n]?.hidden) ? 'Lines + columns' : 'Columns'
+      const count = s.highlight.filter((h) => names.includes(h)).length
+      if (count) return `${count} emphasized`
+      return `${names.length} ${byRow ? 'items' : s.type === 'table' ? 'columns' : 'series'}`
+    }
     case 'values': return s.values.min || s.values.max ? `${s.values.min || 'auto'} to ${s.values.max || 'auto'}` : 'Auto'
     case 'labels': return s.labels.show ? 'Shown' : 'Hidden'
     case 'format': return vals.length ? formatter(s, [Math.max(...vals)])(Math.max(...vals)) : ''
     case 'legend': return { auto: 'Auto', direct: 'On lines', top: 'Top', none: 'None' }[s.legend]
     case 'refs': return String((hasLines(s.type) ? s.lines.length : 0) + (hasBands(s.type) ? s.bands.length : 0) + (hasOverlays(s.type) ? s.overlays.length : 0) + (hasFills(s.type) ? s.fills.length : 0))
-    case 'notes': return String(s.notes.length)
+    case 'notes': return s.notes.length ? String(s.notes.length) : 'Add a note'
     case 'source': return s.source || 'Empty'
-    default: return isLine(s.type) ? `${s.marks.line}px` : { none: 'As typed', desc: 'Largest first', asc: 'Smallest first' }[s.marks.sort]
+    case 'marks': {
+      if (isMap(s.type)) return BASES.find(([id]) => id === baseOf(s, d))![1]
+      if (s.panels && canSplit(s.type)) return 'Small multiples'
+      if (isLine(s.type)) return `${s.marks.line}px`
+      if (s.type === 'scatter') return s.marks.trend ? 'Trend line' : ''
+      return s.marks.sort === 'desc' ? 'Largest first' : s.marks.sort === 'asc' ? 'Smallest first' : ''
+    }
   }
 }
 
-const GROUPS: Part[][] = [['title', 'description', 'source'], ['series', 'marks', 'legend'], ['refs', 'notes'], ['values', 'labels', 'format']]
+const GROUPS: [string, Part[]][] = [
+  ['Data appearance', ['series', 'marks', 'legend']],
+  ['Axes and numbers', ['values', 'labels', 'format']],
+  ['Chart text', ['title', 'description', 'source']],
+  ['Annotations', ['notes', 'refs']],
+]
 
 function Overview({ spec }: { spec: Spec }) {
   const settings = activeSettings(spec)
@@ -103,13 +124,17 @@ function Overview({ spec }: { spec: Spec }) {
   const row = (p: Part) => <button key={p} data-part-row={p} className="row" onClick={() => openPart(p)}><span>{partName(spec, p)}</span><em>{summary(spec, p)}</em><ChevronRight /></button>
   return <>
     <section className="rows">
+      <h3>Chart setup</h3>
       {tool('type', nameOfType(spec.type))}
       {tool('theme', themeOf(spec.style, useMine.getState().themes)?.name ?? 'Custom')}
       {tool('size', `${spec.width} × ${spec.height}`)}
       {row('chart')}
       {row('logo')}
     </section>
-    {GROUPS.map((g, i) => <section key={i} className="rows">{g.filter(has).map(row)}</section>)}
+    {GROUPS.map(([name, parts]) => {
+      const shown = parts.filter(has)
+      return shown.length > 0 && <section key={name} className="rows" aria-label={name}><h3>{name}</h3>{shown.map(row)}</section>
+    })}
     <section className="rows"><button className="row" data-part-row="checks" onClick={() => openPart('checks')}><span>Suggestions</span><em>{checks || 'None'}</em><ChevronRight /></button></section>
   </>
 }
@@ -129,11 +154,19 @@ function Types({ spec }: { spec: Spec }) {
   ))
 }
 
+function MapSummary({ spec }: { spec: Spec }) {
+  const d = dataOf(spec)
+  if (spec.type === 'symbol-map' && positions(d.series)) return <p className="hint" role="status">Placed by latitude and longitude</p>
+  const { rows, missing } = matchPlaces(d.cats, spec.map.base)
+  return <p className="hint" role="status">{rows.size} of {d.cats.length} rows found on the map{missing.length > 0 && `. Not found: ${missing.slice(0, 5).join(', ')}${missing.length > 5 ? ` and ${missing.length - 5} more` : ''}`}</p>
+}
+
 function Detail({ spec, part, flash }: { spec: Spec; part: Part; flash: string | null }) {
   const ends = part === 'values' ? axisEnds(spec, reach(spec, drawn(spec))) : part === 'labels' && spec.type === 'scatter' ? axisEnds(sideways(spec), (drawn(spec).series[0]?.values ?? []).filter((v) => v !== null)) : {}
   const errors: Record<string, string | undefined> = { [`${part}.${part}.min`]: ends.minError, [`${part}.${part}.max`]: ends.maxError }
   return (
     <section className="settings">
+      {part === 'marks' && isMap(spec.type) && <MapSummary spec={spec} />}
       {part === 'series' && <Series spec={spec} />}
       {part === 'notes' && <Notes spec={spec} />}
       {part === 'refs' && <Lines spec={spec} />}
@@ -143,7 +176,7 @@ function Detail({ spec, part, flash }: { spec: Spec; part: Part; flash: string |
           {x.group && <h3>{x.group}</h3>}
           <div className="setting" data-setting={settingId(x)} data-wide={['area', 'segment'].includes(x.control.kind) || undefined} data-flash={flash === settingId(x) || undefined}>
             {!(x.control.kind === 'area' && x.label === PARTS[part]) && <span>{x.label}</span>}
-            <Field label={x.label} control={x.control} error={errors[settingId(x)]} value={getAt(spec, x.path)} onChange={(v) => put(x.path, v)} />
+            <Field label={x.label} control={x.control} error={errors[settingId(x)]} value={getAt(spec, x.path) || (x.control.kind === 'color' ? spec.style.palette[0] : getAt(spec, x.path))} onChange={(v) => put(x.path, v)} />
           </div>
           {errors[settingId(x)] && <p className="error" role="status">{errors[settingId(x)]}</p>}
         </Fragment>
@@ -214,13 +247,18 @@ function Series({ spec }: { spec: Spec }) {
   const bright = spec.highlight.filter((h) => names.includes(h)), quiet = (n: string) => bright.length > 0 && !bright.includes(n)
   const as = own.show ?? (names.length === 1 ? 'bar' : 'number')
   return <>
+    {one === null && spec.type === 'line' && <p className="hint">Select a series below to change its color, adjust its line or draw it as columns.</p>}
     {one !== null && names.includes(one) && <div className="one">
       <strong>{one || 'Unnamed'}</strong>
       {!(spec.type === 'table' && as === 'number') && <div className="setting"><span>Color</span><Field label={`Color for ${one}`} control={{ kind: 'color' }} value={color(one)} onChange={(c) => put(['series', one, 'color'], c)} /></div>}
       {quiet(one) && <p className="hint">Drawn grey while {bright.length > 1 ? `${bright.length} others are` : `${bright[0]} is`} emphasized</p>}
       <div className="setting"><span>Emphasize</span><Field label={`Emphasize ${one}`} control={{ kind: 'switch' }} value={spec.highlight.includes(one)} onChange={() => toggleEmphasis(one)} /></div>
       {spec.type === 'table' && <Segment label={`Show ${one} as`} value={as} options={[{ value: 'number', label: 'Numbers' }, { value: 'bar', label: 'Bars' }, { value: 'shade', label: 'Shades' }]} onChange={(v) => put(['series', one, 'show'], v)} />}
-      {isLine(spec.type) && spec.type !== 'area-stacked' && <>
+      {spec.type === 'line' && <>
+        <Segment label={`Draw ${one} as`} value={own.columns ? 'columns' : 'line'} options={[{ value: 'line', label: 'Line' }, { value: 'columns', label: 'Columns' }]} onChange={(v) => put(['series', one, 'columns'], v === 'columns')} />
+        {own.columns && <p className="hint">Columns start at zero and use a linear scale.</p>}
+      </>}
+      {isLine(spec.type) && spec.type !== 'area-stacked' && !(spec.type === 'line' && own.columns) && <>
         <div className="setting"><span>Width</span><Field label={`Width of ${one}`} control={{ kind: 'slider', min: 1, max: 16, step: 0.5, unit: 'px' }} value={own.width ?? spec.marks.line} onChange={(v) => put(['series', one, 'width'], v)} /></div>
         <Segment label="Dash" value={own.dash ?? 'solid'} options={[{ value: 'solid', label: 'Solid' }, { value: 'dashed', label: 'Dashed' }, { value: 'dotted', label: 'Dotted' }]} onChange={(v) => put(['series', one, 'dash'], v)} />
       </>}
@@ -231,7 +269,7 @@ function Series({ spec }: { spec: Spec }) {
         {tint.words.slice(0, 40).map((word) => <li key={word}><div><ColorButton label={`Color for ${word}`} value={tintOf(spec, tint.words, word)} onChange={(c) => put(['series', word, 'color'], c)} /><span className="name">{word}</span></div></li>)}
       </ul>
     </>}
-    <h3>{byRow ? 'All marks' : 'All series'}<em>{names.length}</em></h3>
+    <h3>{byRow ? 'All items' : 'All series'}<em>{names.length}</em></h3>
     <ul className="series">
       {shown.map((n) => {
         const off = spec.series[n]?.hidden

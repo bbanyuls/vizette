@@ -205,7 +205,8 @@ th:hover .del, tr:hover td .del, .del:focus-visible { opacity: 1; }
 .panel > section { padding: 4px 16px 16px; }
 .panel > section + section { border-top: 1px solid var(--line); }
 .panel > section > h3 { margin-bottom: 12px; }
-.panel > .rows { padding: 8px; }
+.panel > .rows { padding: 6px 8px; }
+.panel > .rows > h3 { margin: 3px 8px 2px; font-weight: 600; }
 .rows .row > em { flex: 1; padding-left: 16px; min-width: 0; text-align: right; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--t3); }
 .panel section > .rows { margin: 8px -8px -8px; }
 .types { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px 8px; }
@@ -346,8 +347,8 @@ textarea.field { resize: vertical; display: block; }
 .menu-line { height: 1px; margin: 4px 0; background: var(--line); }
 .make { display: grid; grid-template-columns: 336px minmax(0, 1fr); gap: 24px; margin-top: 4px; }
 .make > div:first-child { display: flex; flex-direction: column; gap: 8px; }
-.dialog .data { flex: 1; min-height: 372px; resize: none; white-space: pre; overflow: auto; }
-.options { display: grid; grid-template-columns: 1fr 1fr; gap: 16px 12px; align-content: start; }
+.dialog .data { flex: 1; min-height: min(372px, calc(100vh - 260px)); resize: none; white-space: pre; overflow: auto; }
+.options { display: grid; grid-template-columns: 1fr 1fr; gap: 16px 12px; align-content: start; max-height: calc(100vh - 230px); margin: -4px; padding: 4px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--raised) transparent; }
 .options button { display: grid; gap: 8px; text-align: left; color: var(--t2); }
 .options button > span { display: block; border-radius: 8px; overflow: hidden; box-shadow: 0 0 0 1px var(--line); transition: box-shadow .14s var(--ease); }
 .options svg { display: block; width: 100%; height: auto; }

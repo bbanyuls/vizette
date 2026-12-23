@@ -1,4 +1,7 @@
+import type { Base } from './places'
+
 export type ChartType =
+  | 'region-map' | 'symbol-map'
   | 'bar' | 'bar-stacked' | 'bar-share'
   | 'column' | 'column-stacked' | 'column-share'
   | 'line' | 'area' | 'area-stacked' | 'slope'
@@ -35,6 +38,7 @@ export interface Style {
 export interface SeriesStyle {
   color?: string
   width?: number
+  columns?: boolean
   dash?: 'solid' | 'dashed' | 'dotted'
   hidden?: boolean
   /** How a table shows this column. */
@@ -150,6 +154,18 @@ export interface Spec {
     solid: number
   }
   legend: 'auto' | 'direct' | 'top' | 'none'
+  map: {
+    base: Base
+    /** Column to show. Empty takes the first. */
+    value: string
+    /** Empty takes the first color of the theme. */
+    color: string
+    /** Colors in this many steps. Zero blends them. */
+    steps: number
+    /** Every step holds the same number of places. */
+    even: boolean
+    names: 'auto' | 'off' | 'names' | 'numbers' | 'both'
+  }
   /** One small chart per series, all on the same scale. */
   panels: boolean
   /** Panels in a row. Zero chooses. */
@@ -168,10 +184,13 @@ export const KINDS: [string, ChartType[]][] = [
   ['Compare', ['bar', 'column', 'bar-lollipop', 'dots', 'butterfly', 'table']],
   ['Over time', ['line', 'area', 'slope', 'bump', 'column-waterfall', 'calendar']],
   ['Parts of a whole', ['bar-stacked', 'column-stacked', 'area-stacked', 'bar-share', 'column-share', 'donut', 'treemap', 'waffle']],
+  ['Maps', ['region-map', 'symbol-map']],
   ['Spread and patterns', ['scatter', 'strip', 'histogram', 'heatmap']],
 ]
 
 export const TYPES: { id: ChartType; name: string; words: string }[] = [
+  { id: 'region-map', name: 'Region map', words: 'choropleth geography countries states' },
+  { id: 'symbol-map', name: 'Symbol map', words: 'bubble circle geography countries states' },
   { id: 'bar', name: 'Bars', words: 'horizontal grouped ranking' },
   { id: 'bar-stacked', name: 'Stacked bars', words: 'horizontal total' },
   { id: 'bar-share', name: 'Share bars', words: 'horizontal 100% percent stacked' },
@@ -204,9 +223,10 @@ export const hasLines = (t: ChartType) => (isBar(t) && !isShare(t) && t !== 'col
 export const hasBands = (t: ChartType) => (isLine(t) && t !== 'slope') || (t.startsWith('column') && t !== 'column-waterfall')
 /** Types that divide one column of numbers into parts of a whole. */
 export const isParts = (t: ChartType) => t === 'donut' || t === 'treemap' || t === 'waffle'
-export const hasAxis = (t: ChartType) => !isParts(t) && t !== 'heatmap' && t !== 'bump' && t !== 'calendar' && t !== 'table'
+export const isMap = (t: ChartType) => t === 'region-map' || t === 'symbol-map'
+export const hasAxis = (t: ChartType) => !isMap(t) && !isParts(t) && t !== 'heatmap' && t !== 'bump' && t !== 'calendar' && t !== 'table'
 /** Types that draw only the first column of numbers. */
-export const isSingle = (t: ChartType) => isParts(t) || t === 'column-waterfall' || t === 'histogram' || t === 'calendar'
+export const isSingle = (t: ChartType) => isMap(t) || isParts(t) || t === 'column-waterfall' || t === 'histogram' || t === 'calendar'
 /** Types whose rows can be put in order of size, and cut off after some. */
 export const canSort = (t: ChartType) => (isBar(t) && t !== 'column-waterfall') || t === 'dots' || t === 'butterfly' || t === 'heatmap' || t === 'table'
 export const canSplit = (t: ChartType) => t === 'bar' || t === 'bar-lollipop' || t === 'column' || t === 'line' || t === 'area'
@@ -220,4 +240,4 @@ export const hasOverlays = (t: ChartType) => isBar(t) && !isShare(t) && t !== 'c
 /** Types with lines that can be filled between. */
 export const hasFills = (t: ChartType) => t === 'line' || t === 'area'
 /** Types that give every row a color, so a column of words can choose it. */
-export const hasTint = (t: ChartType) => t === 'scatter' || t === 'strip' || (isBar(t) && !isStacked(t) && t !== 'column-waterfall')
+export const hasTint = (t: ChartType) => t === 'scatter' || t === 'strip' || isMap(t) || (isBar(t) && !isStacked(t) && t !== 'column-waterfall')

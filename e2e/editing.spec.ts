@@ -77,7 +77,7 @@ test('one style on every chart, undone in one step', async ({ editor, page }) =>
   await editor.tool('Theme')
   await page.getByRole('button', { name: 'Journal' }).click()
   await page.keyboard.press('Escape')
-  await editor.openPart('Style')
+  await editor.openPart('Fonts and colors')
   await page.getByRole('button', { name: 'Use on all charts' }).click()
   const backgrounds = async () => new Set((await editor.saved())?.charts.map((c) => c.style.background)).size
   await expect.poll(backgrounds).toBe(1)
@@ -95,7 +95,7 @@ test('a deleted chart comes back with undo', async ({ editor, page }) => {
 })
 
 test('an axis end that would hide data is refused and explained', async ({ editor, page }) => {
-  await editor.openPart('Values axis')
+  await editor.openPart('Vertical axis')
   await page.getByLabel('End at').fill('20')
   await expect(editor.panel.getByText('Not used, it would hide 26%')).toBeVisible()
   await page.getByLabel('End at').fill('40')
@@ -104,7 +104,7 @@ test('an axis end that would hide data is refused and explained', async ({ edito
 })
 
 test('one panel per series', async ({ editor, page }) => {
-  await editor.openPart('Marks')
+  await editor.openPart('Lines and points')
   await page.getByRole('switch', { name: 'One panel per series' }).click()
   await editor.expectChart({ panels: true })
   await expect(editor.sheet.getByText('2017', { exact: true })).toHaveCount(4)
@@ -126,7 +126,7 @@ test('the card sits beside the sheet, whatever its size', async ({ editor, page 
     await editor.tool('Size')
     await page.getByRole('button', { name: size }).click()
     await page.keyboard.press('Escape')
-    await editor.openPart('Marks')
+    await editor.openPart('Lines and points')
     // Wait for the slide to end, then compare where both are.
     await expect.poll(async () => {
       const sheet = (await editor.sheet.boundingBox())!, card = (await editor.panel.boundingBox())!
@@ -233,8 +233,9 @@ test('every chart type can be chosen and exported', async ({ editor, page }) => 
   await editor.newChart('Year\tNorth\tSouth\tEast\n2021\t5\t3\t8\n2022\t6\t4\t7\n2023\t9\t2\t6')
   await editor.tool('Type')
   const types = page.locator('.types button')
-  await expect(types).toHaveCount(24)
-  for (let i = 0; i < 24; i++) {
+  const typesCount = 26
+  await expect(types).toHaveCount(typesCount)
+  for (let i = 0; i < typesCount; i++) {
     await types.nth(i).click()
     await expect(types.nth(i)).toHaveAttribute('aria-pressed', 'true')
     expect(await editor.sheet.locator('svg').innerHTML()).not.toMatch(/NaN|undefined|Infinity/)
@@ -309,4 +310,39 @@ test('typing after one click on a cell replaces it', async ({ editor, page }) =>
   await page.keyboard.press('ArrowRight')
   await page.keyboard.type('5')
   await expect(page.locator('[data-cell="1-1"]')).toHaveValue('95')
+})
+
+test('draw a series behind the lines as columns and undo', async ({ editor, page }) => {
+  await editor.sheet.locator('text', { hasText: /^Centre$/ }).click()
+  await editor.panel.getByRole('radio', { name: 'Columns', exact: true }).click()
+  const bars = editor.sheet.locator('[data-part="series:Centre"] rect')
+  await expect(bars).toHaveCount(9)
+  await page.keyboard.press('ControlOrMeta+z')
+  await expect(bars).toHaveCount(0)
+})
+
+test('find a control from the settings overview', async ({ editor, page }) => {
+  await editor.overview()
+  await expect(editor.panel.getByRole('heading', { name: 'Axes and numbers' })).toBeVisible()
+  await editor.panel.getByRole('button', { name: 'Find a setting' }).click()
+  await page.getByPlaceholder('Search').fill('line width')
+  await page.keyboard.press('Enter')
+  await expect(editor.panel.getByRole('heading', { name: 'Lines and points' })).toBeVisible()
+  await expect(editor.panel.getByRole('slider', { name: 'Line width' })).toBeFocused()
+})
+
+test('create a map, switch to circles and reopen it', async ({editor, page}) => {
+  const button = (name: string) => page.getByRole('button', { name, exact: true })
+  await button('New chart').click()
+  await button('Try a map').click()
+  await expect(button('Region map')).toHaveAttribute('aria-pressed', 'true')
+  await button('Create chart').click()
+  await editor.expectChart({ type: 'region-map' })
+  await editor.tool('Type')
+  await button('Symbol map').click()
+  await editor.expectChart({ type: 'symbol-map' })
+  await page.reload()
+  await expect(editor.sheet.locator('circle[data-tip]')).toHaveCount(15)
+  const [file] = await Promise.all([page.waitForEvent('download'), editor.exportAs('Download SVG')])
+  expect(file.suggestedFilename()).toMatch(/\.svg$/)
 })

@@ -1,4 +1,5 @@
 import { readTable } from './data'
+import { BASES } from './places'
 import { SIZE, TYPES, type Note, type Spec, type Style } from './types'
 
 export const FONTS = [
@@ -68,13 +69,13 @@ export function newSpec(patch: Partial<Spec> = {}): Spec {
     labels: { place: 'beside', min: '', max: '', scale: 'linear', show: true, title: '', line: true, spacing: 'auto', dates: 'typed', grid: false, edge: 'left' },
     format: { locale: 'en-US', decimals: 'auto', prefix: '', suffix: '', compact: false },
     marks: { thickness: 68, radius: 3, sort: 'none', numbers: 'auto', line: 2.5, curve: 'straight', points: false, fill: 14, hole: 58, dot: 6, limit: 0, size: '', trend: false, place: 'outside', split: false, ends: false, all: false, total: 'Total', bins: 0, each: false, group: '', tint: '', rules: false, track: false, arrow: false, join: false, middle: true, spark: true, path: false, symbol: 'circle', hollow: false, solid: 90 },
-    legend: 'auto', panels: false, across: 0, free: false, notes: [], lines: [], bands: [], overlays: [], fills: [], ...patch,
+    map: { base: 'auto', value: '', color: '', steps: 0, even: false, names: 'auto' }, legend: 'auto', panels: false, across: 0, free: false, notes: [], lines: [], bands: [], overlays: [], fills: [], ...patch,
   }
 }
 
 const HEX = /^#[0-9a-f]{6}$/i
 const CHOICES: Record<string, unknown[]> = {
-  type: TYPES.map((t) => t.id), font: FONTS.map((f) => f.value), locale: ['en-US', 'es-ES', 'fr-FR', 'de-CH'],
+  base: BASES.map(([id]) => id), names: ['auto', 'off', 'names', 'numbers', 'both'], type: TYPES.map((t) => t.id), font: FONTS.map((f) => f.value), locale: ['en-US', 'es-ES', 'fr-FR', 'de-CH'],
   align: ['left', 'center'], logoAt: ['bottom', 'top'], line: ['solid', 'dashed', 'dotted'], place: ['outside', 'inside', 'beside', 'above'],
   curve: ['straight', 'smooth', 'step'], sort: ['none', 'desc', 'asc'], numbers: ['auto', 'on', 'off'], axis: ['auto', 'on', 'off'],
   legend: ['auto', 'direct', 'top', 'none'], spacing: ['auto', 'even'], scale: ['linear', 'log'], mark: ['auto', '.', ','], dates: ['typed', 'year', 'month', 'day', 'full'], decimals: ['auto', '0', '1', '2'], symbol: ['circle', 'square', 'diamond', 'triangle'], edge: ['left', 'right'],
@@ -104,6 +105,7 @@ export function readSpec(raw: unknown): Spec | null {
   const spec = fit(newSpec(), raw)
   // Scatters used to take the third column as size without saying so.
   if (spec.type === 'scatter' && raw.marks?.size === undefined) spec.marks.size = readTable(raw.table.map((r: unknown[]) => r.map(String))).series[2]?.name ?? ''
+  if (spec.map.color && !HEX.test(spec.map.color)) spec.map.color = ''
   const palette = Array.isArray(raw.style?.palette) ? raw.style.palette.filter((c: unknown) => typeof c === 'string' && HEX.test(c)) : []
   return {
     ...spec,
@@ -113,7 +115,7 @@ export function readSpec(raw: unknown): Spec | null {
     style: { ...spec.style, logo: /^data:image\/(png|jpeg|webp);base64,[a-z0-9+/=]+$/i.test(spec.style.logo) ? spec.style.logo : '', logoRatio: Math.min(20, Math.max(0.1, spec.style.logoRatio)), palette: palette.length ? palette : spec.style.palette },
     series: isObj(raw.series) ? Object.fromEntries(Object.entries(raw.series).filter(([, v]) => isObj(v)).map(([k, v]) => [k, {
       ...(HEX.test(v.color) && { color: v.color }), ...(typeof v.width === 'number' && { width: num(v.width, 2.5) }),
-      ...(['solid', 'dashed', 'dotted'].includes(v.dash) && { dash: v.dash }), ...(v.hidden === true && { hidden: true }), ...(['number', 'bar', 'shade'].includes(v.show) && { show: v.show }),
+      ...(v.columns === true && { columns: true }), ...(['solid', 'dashed', 'dotted'].includes(v.dash) && { dash: v.dash }), ...(v.hidden === true && { hidden: true }), ...(['number', 'bar', 'shade'].includes(v.show) && { show: v.show }),
     }])) : {},
     highlight: Array.isArray(raw.highlight) ? raw.highlight.filter((h: unknown) => typeof h === 'string') : [],
     notes: list(raw.notes, (n) => newNote({
