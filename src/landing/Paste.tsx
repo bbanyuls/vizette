@@ -1,11 +1,12 @@
+import { ClipboardText } from '@phosphor-icons/react'
 import { useDeferredValue, useMemo, useRef, useState } from 'react'
-import { decimalMark, parseText, readPaste, readTable, sampleSize } from '../chart/data'
+import { decimalMark, parseText, readPaste, readTable, sampleSize, wordColumns } from '../chart/data'
 import { draft } from '../chart/draft'
 import { aboutOf, facing } from '../chart/long'
 import { findings } from '../chart/findings'
 import { mapOfWords } from '../chart/maps'
 import { totalColumn } from '../chart/render'
-import type { Spec } from '../chart/types'
+import { isMap, type Spec } from '../chart/types'
 import { openWith } from '../start'
 import { useMaps } from '../ui/Chart'
 import { Art } from '../picture/Art'
@@ -21,7 +22,7 @@ const TABLES = [
 
 /** How many rows are shown, and read aloud, as they were understood. */
 const SEEN = 40
-type Tag = { row: number; column?: number; kind: 'said' | 'read' | 'out'; label: string }
+type Tag = { row: number; columns?: number[]; kind: 'said' | 'read' | 'out'; label: string }
 
 /** The chart of a pasted table, and what was understood of its lines. */
 function read(text: string, rows: string[][]): { spec: Spec; tags: Tag[] } | null {
@@ -31,17 +32,22 @@ function read(text: string, rows: string[][]): { spec: Spec; tags: Tag[] } | nul
   const base = sampleSize(seen.table), sum = totalColumn(readTable(seen.table)), drawn = draft(seen.table)
   // A table without a name gets what stands out in it.
   const said = p.title || findings(drawn)[0]?.text, [by, ...what] = seen.table[0]
-  const spec: Spec = { ...drawn, title: said || what.join(', ') + (by && ` by ${by.toLowerCase()}`), description: said ? aboutOf(seen, p) : '', source: p.source, series: sum ? { ...drawn.series, [sum]: { hidden: true } } : drawn.series }
+  const spec: Spec = { ...drawn, title: said || (what.length > 3 ? `${what[0]} to ${what[what.length - 1]}` : what.join(', ')) + (by && ` by ${by.toLowerCase()}`), description: said ? aboutOf(seen, p) : '', source: p.source, series: sum ? { ...drawn.series, [sum]: { hidden: true } } : drawn.series }
   const head = rows.findIndex((r) => p.table[0].filter(Boolean).every((c) => r.includes(c)))
   // A table with its years across is turned to be drawn, and then a sum is one of its lines.
-  const at = (what?: string | null | false) => (what ? rows.findIndex((r) => r.join(' ').toLowerCase().includes(what.toLowerCase())) : -1), column = (name: string | null): Partial<Tag> => { const j = name ? (rows[head]?.indexOf(name) ?? -1) : -1; return j < 0 ? { row: name ? rows.findIndex((r) => r[0].trim() === name) : -1 } : { row: head, column: j } }
+  const at = (what?: string | null | false) => (what ? rows.findIndex((r) => r.join(' ').toLowerCase().includes(what.toLowerCase())) : -1), column = (name: string | null): Partial<Tag> => { const j = name ? (rows[head]?.indexOf(name) ?? -1) : -1; return j < 0 ? { row: name ? rows.findIndex((r) => r[0].trim() === name) : -1 } : { row: head, columns: [j] } }
   const none = rows[head]?.findIndex((_, j) => j > 0 && rows.slice(head + 1).filter((r) => r[j]?.trim()).every((r) => /^(n\.?\/?a\.?|[-–—.:]+)$/i.test(r[j].trim())) && rows.slice(head + 1).some((r) => r[j]?.trim())) ?? -1
+  // Words that no row, color or place is named by are not in the chart.
+  const words = isMap(spec.type) || spec.type === 'table' ? [] : wordColumns(spec).filter((x) => x.name !== spec.marks.tint && x.name !== spec.marks.group)
   const found: Tag[] = [
     { row: at(p.title), kind: 'said', label: 'Title' }, { row: at(p.about), kind: 'said', label: 'Subtitle' }, { row: spec.type === 'route-map' ? head : -1, kind: 'read', label: 'Drawn as a map' },
-    { row: -1, ...column(base), kind: 'out', label: 'People asked, left out' }, { row: -1, ...column(sum), kind: 'out', label: 'A sum, left out' }, { row: none > 0 ? head : -1, column: none, kind: 'out', label: 'No numbers, left out' }, { row: at(swapped), kind: 'read', label: 'Decimal commas' },
+    { row: -1, ...column(base), kind: 'out', label: 'People asked, left out' }, { row: -1, ...column(sum), kind: 'out', label: 'A sum, left out' }, { row: none > 0 ? head : -1, columns: [none], kind: 'out', label: 'No numbers, left out' }, ...words.map((x): Tag => ({ row: -1, ...column(x.name), kind: 'out', label: 'Words, left out' })), { row: at(swapped), kind: 'read', label: 'Decimal commas' },
     { row: seen.left ? rows.findIndex((r) => r[0].trim() === seen.left) : -1, kind: 'out', label: 'A sum, left out' }, ...p.left.map((x): Tag => ({ row: at(x), kind: 'out', label: 'Footnote' })), { row: at(p.source), kind: 'said', label: 'Source' },
   ]
-  return { spec, tags: found.filter((t, i) => t.row >= 0 && found.findIndex((x) => x.row === t.row) === i) }
+  const above = found.filter((t) => t.columns && t.row >= 0), columns = [...new Set(above.flatMap((t) => t.columns!))]
+  if (columns.length > 1) above[0] = { ...above[0], columns, label: `${columns.length} columns, left out` }
+  const all = [...found.filter((t) => !t.columns), ...above.slice(0, 1)]
+  return { spec, tags: all.filter((t, i) => t.row >= 0 && all.findIndex((x) => x.row === t.row) === i) }
 }
 
 // A visitor's table is still there when they come back from the editor.
@@ -55,14 +61,14 @@ export function Paste() {
   const take = (i: number) => { const empty = i === TABLES.length && !own; setShown(i); setTyping(empty); if (empty) field.current!.focus() }
   // The stops of the field stand as far apart as its longest cell needs.
   const stop = Math.max(6, ...rows.slice(0, 200).filter((r) => r.slice(1).some((c) => c.trim())).flatMap((r) => r.map((c) => Math.min(24, c.length)))) + 2
-  const wide = Math.max(1, ...rows.map((r) => r.length)), cells = rows.filter((r) => r.slice(1).some((c) => c.trim())), counted = Array.from({ length: wide }, (_, j) => j > 0 && cells.filter((r) => /\d/.test(r[j] ?? '') && !/\p{L}{4}/u.test(r[j])).length * 2 > cells.length), out = made?.tags.find((t) => t.column !== undefined)
+  const wide = Math.max(1, ...rows.map((r) => r.length)), cells = rows.filter((r) => r.slice(1).some((c) => c.trim())), counted = Array.from({ length: wide }, (_, j) => j > 0 && cells.filter((r) => /\d/.test(r[j] ?? '') && !/\p{L}{4}/u.test(r[j])).length * 2 > cells.length), out = made?.tags.find((t) => t.columns)
   // The picture keeps the last chart while there is none.
   const last = useRef(made?.spec); if (made) last.current = made.spec
   const chart = last.current, lines = useMemo(() => chart && linesOf(chart), [chart]), colors = useMemo(() => shades(chart ? colorIn(chart) : '#0b84a5'), [chart])
   return (
     <>
       <div className="bar">
-      <div className="picks" role="group" aria-label="Example table">{[...TABLES.map(([name]) => name), 'Your own'].map((name, i) => <button key={name} aria-pressed={i === shown} onClick={() => take(i)}>{name}</button>)}</div>
+      <div className="picks" role="group" aria-label="Example table">{TABLES.map(([name], i) => <button key={name} aria-pressed={i === shown} onClick={() => take(i)}>{name}</button>)}<button className="press small" aria-pressed={shown === TABLES.length} onClick={() => take(TABLES.length)}><ClipboardText />Paste your own</button></div>
       {made && <button className="press small editor" onClick={() => openWith(made.spec)}>Open this chart in the editor</button>}
       </div>
       <div className="desk">
@@ -71,9 +77,9 @@ export function Paste() {
         {/* What was read lies over the field until it is clicked. */}
         {!typing && text && <div className="seen" tabIndex={0} role="region" aria-label="What was read, scrolls" onClick={() => field.current!.focus()}><table aria-label="What was read"><tbody>
           {rows.slice(0, SEEN).map((r, i) => { const tag = made?.tags.find((t) => t.row === i), lone = r.slice(1).every((c) => !c.trim()); return (
-            <tr key={i} data-kind={tag && tag.column === undefined ? tag.kind : undefined}>
-              {lone ? <td colSpan={wide}>{r[0]}</td> : r.map((c, j) => <td key={j} className={counted[j] ? 'number' : undefined} data-kind={out && j === out.column && !made!.tags.some((t) => t.row === i && t.column === undefined) ? out.kind : undefined}>{c}</td>)}
-              <td className="tag" data-kind={tag?.kind}>{tag?.label.split(/(?=left out)/).map((x, k, all) => <span key={k} className={k < all.length - 1 ? 'long' : undefined}>{x}</span>)}</td>
+            <tr key={i} data-kind={tag && !tag.columns ? tag.kind : undefined}>
+              {lone ? <td colSpan={wide}>{r[0]}</td> : r.map((c, j) => <td key={j} className={counted[j] ? 'number' : undefined} data-kind={out?.columns!.includes(j) && !made!.tags.some((t) => t.row === i && !t.columns) ? out.kind : undefined}>{c}</td>)}
+              <td className="tag" data-kind={tag?.kind} data-above={tag?.columns && ''}>{tag?.label.split(/(?=left out)/).map((x, k, all) => <span key={k} className={k < all.length - 1 ? 'long' : undefined}>{x}</span>)}</td>
             </tr>) })}
           {rows.length > SEEN && <tr className="rest"><td colSpan={wide + 1}>{`And ${rows.length - SEEN} more rows`}</td></tr>}
         </tbody></table></div>}

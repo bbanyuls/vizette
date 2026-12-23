@@ -121,9 +121,7 @@ test('the tools stay off the circles and the lines of a ranking', async ({ page 
 
 test('shares that do not add up are not put on top of each other', async ({ page }) => {
   const stacked = page.locator('.dock').getByRole('button', { name: 'Stacked' })
-  await expect(stacked).toHaveAttribute('aria-disabled', 'true')
-  await stacked.click({ force: true })
-  await expect(page.locator('.dock').getByRole('button', { name: 'Lines' })).toHaveAttribute('aria-pressed', 'true')
+  await expect(stacked).toHaveCount(0)
   await page.getByRole('button', { name: 'Chart before' }).click()
   await expect(stacked).toHaveAttribute('aria-pressed', 'true')
 })
@@ -228,7 +226,7 @@ test('a table of their own is still there after looking at an example', async ({
   await page.getByLabel('Your table').fill('Region\tMale\tFemale\tTotal\nNorth\t120\t130\t250\nSouth\t90\t95\t185')
   await page.getByRole('button', { name: 'Budget' }).click()
   await expect(page.locator('#paste .sheet')).toContainText('What households spend')
-  await page.getByRole('button', { name: 'Your own' }).click()
+  await page.getByRole('button', { name: 'Paste your own' }).click()
   await expect(page.getByLabel('What was read', { exact: true })).toContainText('A sum, left out')
   await expect(page.locator('#paste .sheet')).toContainText('Female')
 })
@@ -322,4 +320,27 @@ test('the tools for a key stand beside it and hide no words', async ({ page }) =
   const bar = (await page.locator('.near').boundingBox())!, key = (await page.locator('#hero li[data-on] [data-part=legend]').boundingBox())!
   expect(Math.abs(bar.y + bar.height / 2 - key.y - key.height / 2)).toBeLessThan(12)
   expect(bar.x - key.x - key.width).toBeLessThan(24)
+})
+
+test('a visitor can take the chart along as a picture, or read its values on the exported page', async ({ page }) => {
+  await page.locator('#sizes').scrollIntoViewIfNeeded()
+  await page.getByRole('button', { name: 'Instagram post' }).click()
+  const picture = page.waitForEvent('download')
+  await page.getByRole('button', { name: 'Save PNG' }).click()
+  expect((await picture).suggestedFilename()).toBe('solar-overtook-wind-in-three-years-instagram-post.png')
+  await page.getByRole('button', { name: 'Web page' }).click()
+  const site = page.frameLocator('#sizes iframe')
+  await site.locator('[data-tip]:visible').first().hover()
+  await expect(site.locator('#t')).toContainText('2020')
+  const file = page.waitForEvent('download')
+  await page.getByRole('button', { name: 'Save page' }).click()
+  expect((await file).suggestedFilename()).toBe('solar-overtook-wind-in-three-years.html')
+})
+
+test('advice about a table without numbers fits a phone', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 740 })
+  await page.getByLabel('Your table').fill('only words here')
+  const [text, tile] = await page.evaluate(() => ['.empty', '.made'].map((s) => document.querySelector(s)!.getBoundingClientRect())).then((r) => r.map((x) => [x.left, x.right]))
+  expect(text[0]).toBeGreaterThanOrEqual(tile[0])
+  expect(text[1]).toBeLessThanOrEqual(tile[1])
 })

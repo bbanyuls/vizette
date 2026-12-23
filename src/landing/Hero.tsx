@@ -83,7 +83,7 @@ export function Hero() {
       </div>
       <div className="dock">
         <b className="kind" aria-hidden="true">{KINDS.find(([id]) => id === spec.type)?.[1]}</b>
-        <div role="group" aria-label="Type">{KINDS.map(([id, label, Sign]) => { const off = id === 'column-stacked' && apart(spec); return <button key={id} className="icon" title={off ? 'These shares do not add up' : label} aria-label={label} aria-disabled={off || undefined} aria-pressed={spec.type === id} onClick={() => { if (off) return; put(['type'], id); setPicked('') }}><Sign /></button> })}</div>
+        <div role="group" aria-label="Type">{KINDS.filter(([id]) => id !== 'column-stacked' || !apart(spec)).map(([id, label, Sign]) => <button key={id} className="icon" title={label} aria-label={label} aria-pressed={spec.type === id} onClick={() => { put(['type'], id); setPicked('') }}><Sign /></button>)}</div>
         <div role="group" aria-label="Look">{LOOKS.map((t) => <button key={t.id} className="look" title={t.name} aria-label={t.name} aria-pressed={spec.style.font === t.style.font && spec.style.background === t.style.background} style={{ background: t.style.background, color: mix(t.style.palette[0], t.style.text, 0.15), fontFamily: `'${t.style.font}'` }}
           onClick={() => edit((s) => ({ ...s, style: wear(s, t.style), series: {}, words: s.words.map((x) => ({ ...x, color: t.style.palette[0] })) }))}>Aa</button>)}</div>
         <button className="icon" aria-label="Start over" title="Start over" aria-disabled={spec === first[on]} onClick={() => { edit(() => first[on]); setPicked(on === FIRST ? START : '') }}><ArrowCounterClockwise /></button>
