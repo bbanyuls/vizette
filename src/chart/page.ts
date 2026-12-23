@@ -4,7 +4,7 @@ import { canTrend, named, sparkline } from './told'
 import { dataOf, wordColumns } from './data'
 import { drawn, tinted, render } from './render'
 import { together } from './tip'
-import { hasFills, hasOverlays, isFlat, isSingle, type Spec } from './types'
+import { canSplit, hasFills, hasOverlays, isFlat, isMap, isSingle, type Spec } from './types'
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)
 
@@ -51,6 +51,13 @@ addEventListener('pointermove',show);addEventListener('pointerdown',show);functi
 document.addEventListener('pointerleave',e=>{if(e.pointerType!=='touch')clearTip()});addEventListener('pointercancel',clearTip);addEventListener('resize',clearTip);
 ;(${inspect})(show,clearTip);(${zoomable})(clearTip)`
 
+/** Many panels stand below each other on a phone, and each needs a height it can be read at. */
+export function heightAt(s: Spec, w: number): number {
+  if (!s.panels || !canSplit(s.type) || isMap(s.type) || w >= 560 || w >= s.width) return s.height
+  const { cats, series } = drawn(s), one = isFlat(s.type) ? Math.min(cats.length, 24) * s.style.textSize * 1.3 + 50 : 130
+  return Math.max(s.height, Math.ceil(Math.ceil(series.length / 2) * one + 120))
+}
+
 /**
  * One self-contained page. The chart is drawn at several widths and CSS shows the one that fits,
  * so labels are laid out again for phones instead of shrinking.
@@ -64,7 +71,7 @@ function page(s: Spec, font: string): string {
   }).join('')
   // Wide titles need a smaller size on narrow sheets.
   const at = (w: number): Spec => (w >= 560 ? s : { ...s, style: { ...s.style, titleSize: Math.min(s.style.titleSize, w < 420 ? 20 : 24), padding: Math.min(s.style.padding, 16) } })
-  const charts = widths.map((w) => `<div class="w w${w}" style="max-width:${w}px">${render(at(w), { width: w, height: s.height, tips: true, listed: w < 560 && w < s.width })}</div>`).join('')
+  const charts = widths.map((w) => `<div class="w w${w}" style="max-width:${w}px">${render(at(w), { width: w, height: heightAt(s, w), tips: true, listed: w < 560 && w < s.width })}</div>`).join('')
   const [head, ...rows] = publicTable(s)
   const parsed = dataOf({ table: [head, ...rows], mark: s.mark })
   const values = new Map(parsed.series.map(x => [x.col, x.values]))

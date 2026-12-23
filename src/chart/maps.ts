@@ -1,7 +1,7 @@
 import { scaleLinear } from 'd3-scale'
 import { mix, onColor } from './color'
 import { bare, dataOf, readTable, wordColumns, type Data } from './data'
-import { esc, real, rect, type Kit } from './more'
+import { esc, real, rect, saying, type Kit } from './more'
 import ICONS from './atlas/icons.json'
 import { aboutOf, baseFor, baseFrom, citiesHere, citiesKnown, focusOf, globeAt, homeMap, isPosition, loadCities, loadMap, mapState, matchPlaces, positions, viewOf, whereAre, type Known } from './places'
 import { tintOf } from './render'
@@ -210,7 +210,7 @@ export function geographic(k: Kit) {
 function one(k: Kit, look: Look) {
   const { s, cats, cols, thumb } = k, st = s.style, fs = st.textSize, [L, , R, B] = k.box, site = siteOf(s, k.all, !thumb), state = site.coming ? 'coming' : mapState(site.base)
   let T = k.box[1]
-  if (state !== 'here' && !(thumb && site.coming)) return thumb ? undefined : k.put(k.text((L + R) / 2, (T + B) / 2, state === 'coming' ? 'Loading the map' : s.map.base.startsWith('own:') ? 'This map is not in this browser. Add its file again under Map' : 'The map could not be loaded. Trying again soon', { anchor: 'middle' }))
+  if (state !== 'here' && !(thumb && site.coming)) return thumb ? undefined : k.put(saying(k, (T + B) / 2, state === 'coming' ? 'Loading the map' : s.map.base.startsWith('own:') ? 'This map is not in this browser. Add its file again under Map' : 'The map could not be loaded. Trying again soon'))
   const bubbles = s.type !== 'region-map', pins = s.type === 'locator-map', route = s.type === 'route-map'
   const at = new Map((site.spots ?? []).map((q) => [q.name, q])), spots = site.spots && !route ? cats.flatMap((cat, i) => { const q = at.get(cat); return q ? [{ i, lon: q.lon, lat: q.lat }] : [] }) : null
   const rows = site.spots || bubbles && !(s.type === 'symbol-map') ? new Map<number, number>() : matchPlaces(cats, s.map.base).rows
@@ -270,7 +270,7 @@ function one(k: Kit, look: Look) {
   const zoomed = k.web && s.map.zoom, done = () => { if (zoomed) k.put('</g></g>'); globe() }
   if (zoomed) k.put(`<clipPath id="${id}-in"><rect x="${L}" y="${T}" width="${R - L}" height="${B - T}"/></clipPath><g clip-path="url(#${id}-in)"><g class="zoom" data-box="${[L, T, R, B].map((n) => n.toFixed(1)).join(' ')}"${about && s.map.globe === 'right' ? ` data-lift="${(wide + 6).toFixed(0)}"` : ''}><rect x="${L}" y="${T}" width="${R - L}" height="${B - T}" fill="transparent"/>`)
   k.put(k.part('marks', `${edge}<g transform="translate(${x0.toFixed(2)} ${y0.toFixed(2)}) scale(${z.toFixed(4)})"${edge && ` clip-path="url(#${id})"`} stroke="${esc(st.background)}" stroke-width="${((thumb ? 0.25 : view.regions.length > 1000 ? 0.25 : 0.7) / z).toFixed(2)}" stroke-linejoin="round">${land}${over}${view.frame && `<path d="${view.frame}" fill="none" stroke="${esc(st.muted)}" stroke-opacity=".5"/>`}</g>`))
-  if (!thumb && (route ? !links.length : none && !(pins && spots?.length))) { k.put(k.text((L + R) / 2, B - fs, route ? 'No two known places to join. Use a column for the start and one for the end' : site.spots ? 'No positions to show' : 'No places on this map match the table', { anchor: 'middle', fill: st.text, halo: true })); return done() }
+  if (!thumb && (route ? !links.length : none && !(pins && spots?.length))) { k.put(saying(k, B - fs, route ? 'No two known places to join. Use a column for the start and one for the end' : site.spots ? 'No positions to show' : 'No places on this map match the table', { fill: st.text, halo: true })); return done() }
 
   // ---- routes
   const place = (q: { lon: number; lat: number }) => { const p = view.at(q.lon, q.lat); return p && on(p) }

@@ -33,6 +33,8 @@ export function draft(table: string[][], type: ChartType = mapOfWords(table) ?? 
   // Every name needs a line of its own.
   if ((isFlat(type) || type === 'heatmap') && all.cats.length * spec.style.textSize * 1.3 > spec.height - 110) spec.height = Math.min(SIZE.height[1], Math.ceil((all.cats.length * spec.style.textSize * 1.6 + 130) / 10) * 10)
   Object.assign(spec.format, readUnit(table))
+  // Beyond ten billion the zeros hide the number.
+  if (all.series.some((x) => x.values.some((v) => v !== null && Math.abs(v) >= 1e10))) spec.format.compact = true
   // Show numbers the way the pasted data writes them.
   if (mark === 'auto' && decimalMark(table.slice(1).flatMap((r) => r.slice(1))) === ',') spec.format.locale = table.slice(1).some((r) => r.slice(1).some((c) => /\d[ \u00a0\u202f]\d{3}\b/.test(c))) ? 'fr-FR' : 'es-ES'
   return spec
