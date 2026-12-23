@@ -18,9 +18,10 @@ import { Sizes } from './Sizes'
 const at = (id: string) => document.getElementById(id)!
 createRoot(at('hero')).render(<Hero />)
 
-/** Charts further down are drawn when they come close. */
+/** Charts further down are drawn when they come close, or one by one while nothing else happens. */
 const later = new Map<Element, () => void>()
-const near = new IntersectionObserver((all) => { for (const e of all) if (e.isIntersecting) { near.unobserve(e.target); later.get(e.target)!() } }, { rootMargin: '800px' })
+const now = (el: Element) => { near.unobserve(el); later.get(el)?.(); later.delete(el) }
+const near = new IntersectionObserver((all) => { for (const e of all) if (e.isIntersecting) now(e.target) }, { rootMargin: '800px' })
 const when = (el: HTMLElement, into: HTMLElement, node: ReactNode) => { later.set(el, () => createRoot(into).render(node)); near.observe(el) }
 when(at('paste'), at('paste'), <Paste />)
 const looks = at('looks')
@@ -29,6 +30,10 @@ when(looks, looks.appendChild(document.createElement('div')), <Looks band={looks
 when(at('checks').parentElement!, at('checks'), <Checks />)
 when(at('sizes'), at('sizes'), <Sizes />)
 when(at('end').parentElement!, at('end'), <End />)
+
+const idle = window.requestIdleCallback ?? ((f: () => void) => setTimeout(f, 200))
+const rest = () => { const [next] = later.keys(); if (next) { now(next); idle(rest) } }
+setTimeout(() => idle(rest), 1500)
 
 for (const b of document.querySelectorAll('[data-share]')) b.addEventListener('click', async () => {
   const url = location.origin + '/', asked = 'Send the link to your computer', say = (t: string) => { document.querySelector('[data-shared]')!.textContent = t; b.textContent = t; setTimeout(() => { b.textContent = asked }, 4000) }

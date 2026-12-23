@@ -88,7 +88,7 @@ test('the tools stay where they are while the type changes', async ({ page }) =>
 
 test('the tools beside a part hide no data and no words', async ({ page }) => {
   const sheet = page.locator('#hero li[data-on] .sheet')
-  for (const type of ['Lines', 'Columns', 'Stacked', 'Ranking', 'Slope', 'Heatmap', 'Table']) {
+  for (const type of ['Lines', 'Columns', 'Ranking', 'Slope', 'Heatmap', 'Table']) {
     await page.locator('.dock').getByRole('button', { name: type }).click()
     await sheet.focus()
     const parts = await sheet.evaluate((s) => new Set([...s.querySelectorAll('[data-live]')].map((e) => e.getAttribute('data-part'))).size)
@@ -103,6 +103,45 @@ test('the tools beside a part hide no data and no words', async ({ page }) => {
         }).map(() => name)
       }), type).toEqual([])
     }
+  }
+})
+
+test('the tools stay off the circles and the lines of a ranking', async ({ page }) => {
+  await page.getByRole('button', { name: 'Chart after' }).click()
+  const sheet = page.locator('#hero li[data-on] .sheet')
+  await expect(sheet).toContainText('Lisbon climbed')
+  for (const name of ['Lisbon', 'Paris', 'Madrid', 'Berlin', 'Rome']) {
+    await sheet.locator(`[data-part="series:${name}"] text`).last().click()
+    await expect(page.getByRole('toolbar')).toContainText(name)
+    expect(await sheet.evaluate((s) => { const t = s.querySelector('.near')!.getBoundingClientRect(); return [...s.querySelectorAll('[data-part^="series:"] circle:not([fill=transparent])')].filter((c) => { const r = c.getBoundingClientRect(); return r.left < t.right && r.right > t.left && r.top < t.bottom && r.bottom > t.top }).length }), name).toBe(0)
+  }
+})
+
+test('shares that do not add up are not put on top of each other', async ({ page }) => {
+  const stacked = page.locator('.dock').getByRole('button', { name: 'Stacked' })
+  await expect(stacked).toHaveAttribute('aria-disabled', 'true')
+  await stacked.click({ force: true })
+  await expect(page.locator('.dock').getByRole('button', { name: 'Lines' })).toHaveAttribute('aria-pressed', 'true')
+  await page.getByRole('button', { name: 'Chart before' }).click()
+  await expect(stacked).toHaveAttribute('aria-pressed', 'true')
+})
+
+test('a changed chart is still there after a look at the editor', async ({ page }) => {
+  await page.locator('#hero li[data-on]').getByRole('button', { name: 'Color 3' }).click()
+  await page.getByRole('button', { name: 'Go on in the editor' }).click()
+  await expect(page.locator('.paper')).toContainText('Cycling took off')
+  await page.goBack()
+  await expect(page.locator('#hero li[data-on] [data-part="series:Harbour"] path').first()).toHaveAttribute('stroke', '#6a4ce2')
+  await page.getByRole('button', { name: 'Start over' }).click()
+  await page.reload()
+  await expect(page.locator('#hero li[data-on] [data-part="series:Harbour"] path').first()).toHaveAttribute('stroke', '#f0703a')
+})
+
+test('every sheet stays inside its picture', async ({ page }) => {
+  for (const width of [360, 390, 412, 820, 1280]) {
+    await page.setViewportSize({ width, height: 900 })
+    for (const id of ['paste', 'looks', 'checks', 'sizes']) { await page.locator('#' + id).scrollIntoViewIfNeeded(); await page.locator(`#${id} svg`).first().waitFor() }
+    await expect.poll(() => page.evaluate(() => [...document.querySelectorAll('#paste .sheet, #looks .sheet, #checks .sheet, #sizes .sheet')].filter((s) => { const a = s.getBoundingClientRect(), b = s.closest('.tile')!.getBoundingClientRect(); return a.left < b.left || a.right > b.right + 0.5 }).length), `${width}`).toBe(0)
   }
 })
 
@@ -225,7 +264,7 @@ test('each example table says what was read, and routes become a map', async ({ 
 test('one look goes on every chart, and a fix can be taken back', async ({ page }) => {
   await page.locator('#looks').scrollIntoViewIfNeeded()
   await page.locator('#looks').getByRole('button', { name: 'Journal' }).click()
-  await expect(page.locator('#looks')).toHaveCSS('background-color', 'rgb(243, 246, 244)')
+  await expect(page.locator('#looks')).toHaveCSS('background-color', 'rgb(200, 216, 225)')
   await expect(page.locator('#looks .sheet svg')).toHaveCount(5)
   await page.locator('#checks').scrollIntoViewIfNeeded()
   await page.getByRole('button', { name: 'Start at zero' }).click()

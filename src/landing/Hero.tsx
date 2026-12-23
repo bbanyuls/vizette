@@ -31,6 +31,8 @@ const charts = (): Spec[] => ['Solar overtook wind in three years', 'Cycling too
 
 /** Whether two versions of a chart look different. */
 const differ = (a: Spec, b: Spec) => { const draw = (s: Spec) => render(s, { width: 600, height: 400 }); return draw(a) !== draw(b) }
+/** Shares of different wholes, which mean nothing on top of each other. */
+const apart = (s: Spec) => s.format.suffix.trim() === '%' && s.table.slice(1).some((r) => { const sum = r.slice(1).reduce((n, c) => n + Number(c), 0); return sum < 98 || sum > 102 })
 /** What would change the picture of this type of chart. Other tools are not offered. */
 const known = new Map<string, boolean>()
 const acts = (spec: Spec, what: string, a: Spec, b = spec) => { const key = `${spec.id} ${spec.type} ${what}`; if (!known.has(key)) known.set(key, differ(a, b)); return known.get(key)! }
@@ -38,15 +40,20 @@ const acts = (spec: Spec, what: string, a: Spec, b = spec) => { const key = `${s
 /** The tools below the sheet are on the first screen too. */
 const room = Math.min(innerWidth < 1080 ? 500 : 760, Math.max(320, innerHeight - 444))
 
+// The changes are still there when a visitor comes back from the editor.
+const KEY = 'datahandle.tried'
+const keep = (specs: Spec[], first: Spec[]) => { try { if (specs.some((s, i) => s !== first[i])) sessionStorage.setItem(KEY, JSON.stringify(specs.map((s, i) => (s === first[i] ? null : s)))); else sessionStorage.removeItem(KEY) } catch { /* they last as long as the page */ } }
+const kept = (first: Spec[]): Spec[] => { try { const all = JSON.parse(sessionStorage.getItem(KEY) ?? '[]') as (Spec | null)[]; return first.map((s, i) => (all[i] ? { ...s, ...all[i] } : s)) } catch { return first } }
+
 /** The editor in small: a desk of charts, where every part can be clicked. */
 export function Hero() {
-  const [first] = useState(charts), [specs, setSpecs] = useState(first), [on, setOn] = useState(FIRST), [picked, setPicked] = useState(START), row = useRef<HTMLUListElement>(null)
+  const [first] = useState(charts), [specs, setSpecs] = useState(() => kept(first)), [on, setOn] = useState(FIRST), [picked, setPicked] = useState(START), row = useRef<HTMLUListElement>(null)
   const spec = specs[on], text = TEXTS.find((t) => t === picked), edit = (change: (s: Spec) => Spec) => setSpecs((all) => all.map((s, i) => (i === on ? change(s) : s))), put = (path: string[], value: unknown) => edit((s) => setAt(s, path, value))
   const go = (to: number, behavior: ScrollBehavior = matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth') => { const r = row.current!, el = r.children[to] as HTMLElement; r.scrollTo({ left: el.offsetLeft - (r.clientWidth - el.offsetWidth) / 2, behavior }) }
   // Another width moves every chart, so the one in the middle is put back there.
   const middle = useRef(FIRST); middle.current = on
   useLayoutEffect(() => { const seen = new ResizeObserver(() => go(middle.current, 'instant')); seen.observe(row.current!); return () => seen.disconnect() }, [])
-  useEffect(() => { if (spec !== first[on]) changed.set(spec) }, [spec])
+  useEffect(() => { if (spec !== first[on]) changed.set(spec); keep(specs, first) }, [spec])
   const settle = () => { const r = row.current!, mid = r.scrollLeft + r.clientWidth / 2, near = [...r.children].findIndex((c) => { const el = c as HTMLElement; return mid < el.offsetLeft + el.offsetWidth + 20 }); if (near >= 0 && near !== on) { setOn(near); setPicked('') } }
 
   // The picture behind the sheet is painted from the line that was picked last, in the color of the one that stands out.
@@ -67,15 +74,17 @@ export function Hero() {
           </li>
         ))}
       </ul>
+      <div className="turn" role="group" aria-label={`Chart ${on + 1} of ${specs.length}`}>
+        <button aria-label="Chart before" aria-disabled={!on} onClick={() => on && go(on - 1)}><CaretLeft /></button>
+        <button aria-label="Chart after" aria-disabled={on === specs.length - 1} onClick={() => on < specs.length - 1 && go(on + 1)}><CaretRight /></button>
+      </div>
       <div className="dock">
-        <button className="icon" aria-label="Chart before" aria-disabled={!on} onClick={() => on && go(on - 1)}><CaretLeft /></button>
         <b className="kind" aria-hidden="true">{KINDS.find(([id]) => id === spec.type)?.[1]}</b>
-        <div role="group" aria-label="Type">{KINDS.map(([id, label, Sign]) => <button key={id} className="icon" title={label} aria-label={label} aria-pressed={spec.type === id} onClick={() => { put(['type'], id); setPicked('') }}><Sign /></button>)}</div>
+        <div role="group" aria-label="Type">{KINDS.map(([id, label, Sign]) => { const off = id === 'column-stacked' && apart(spec); return <button key={id} className="icon" title={off ? 'These shares do not add up' : label} aria-label={label} aria-disabled={off || undefined} aria-pressed={spec.type === id} onClick={() => { if (off) return; put(['type'], id); setPicked('') }}><Sign /></button> })}</div>
         <div role="group" aria-label="Look">{LOOKS.map((t) => <button key={t.id} className="look" title={t.name} aria-label={t.name} aria-pressed={spec.style.font === t.style.font && spec.style.background === t.style.background} style={{ background: t.style.background, color: mix(t.style.palette[0], t.style.text, 0.15), fontFamily: `'${t.style.font}'` }}
           onClick={() => edit((s) => ({ ...s, style: wear(s, t.style), series: {}, words: s.words.map((x) => ({ ...x, color: t.style.palette[0] })) }))}>Aa</button>)}</div>
         <button className="icon" aria-label="Start over" title="Start over" aria-disabled={spec === first[on]} onClick={() => { edit(() => first[on]); setPicked(on === FIRST ? START : '') }}><ArrowCounterClockwise /></button>
         <button className="press small editor" onClick={() => openWith(spec)}>Go on in the editor</button>
-        <button className="icon" aria-label="Chart after" aria-disabled={on === specs.length - 1} onClick={() => on < specs.length - 1 && go(on + 1)}><CaretRight /></button>
       </div>
     </>
   )
@@ -107,6 +116,6 @@ function tools(spec: Spec, part: string, edit: (change: (s: Spec) => Spec) => vo
   return <>
     <b>{name}</b>
     {colors && spec.style.palette.slice(0, 6).map((c, i) => <button key={c} className="swatch" aria-label={`Color ${i + 1}`} aria-pressed={shown === c} style={{ '--color': c } as React.CSSProperties} onClick={() => edit((s) => painted(s, c))} />)}
-    {stands && <button className="stand" aria-label="Emphasize" aria-pressed={strong} onClick={() => put(['highlight'], turned)}><Highlighter /><span>Emphasize</span></button>}
+    {stands && <button className="stand" aria-label="Emphasize" aria-pressed={strong} onClick={() => put(['highlight'], turned)}><Highlighter weight={strong ? 'fill' : 'regular'} /><span>Emphasize</span></button>}
   </>
 }

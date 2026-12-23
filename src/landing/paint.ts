@@ -83,4 +83,4 @@ export function paint(canvas: HTMLCanvasElement, s: Scene) {
   gl.drawArrays(gl.TRIANGLES, 0, 3)
   canvas.getContext('2d')!.drawImage(own, 0, 0)
 }
-export const plain = (c: Lab[]) => `linear-gradient(200deg, ${css(c[2])}, ${css(c[3])} 48%, ${css(c[1])} 52%, ${css(c[0])})`
+export const plain = (c: Lab[]) => `linear-gradient(160deg, ${css(c[2])}, ${css(c[3])} 48%, ${css(c[1])} 52%, ${css(c[0])})`
