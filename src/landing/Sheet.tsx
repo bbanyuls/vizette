@@ -17,7 +17,8 @@ const useFont = (font: string) => {
 }
 
 const WORDS = new Set(['title', 'description', 'source']), AXES = new Set(['values', 'labels'])
-type Mark = { x: number; y: number; w: number; h: number; dot: boolean }
+/** `ring` is how large the circle is that a point already has, with a number in it. */
+type Mark = { x: number; y: number; w: number; h: number; dot: boolean; ring?: number }
 
 type Written = { label: string; value: string; set: (value: string) => void }
 type Line = { left: number; top: number; width: number; height: number; lineHeight: string; textIndent: number; fontFamily: string; fontSize: string; fontWeight: string; letterSpacing: string; color?: string }
@@ -48,7 +49,7 @@ export function Sheet({ spec, height, picked = '', can = () => true, onPick, bar
       const x = Math.min(...all.map((m) => m.x)), y = Math.min(...all.map((m) => m.y))
       return [{ x, y, w: Math.max(...all.map((m) => m.x + m.w)) - x, h: Math.max(...all.map((m) => m.y + m.h)) - y, dot: false }]
     }
-    return [...box.current!.querySelectorAll(`[data-part="${CSS.escape(part)}"]`)].flatMap((el) => { const dots = el.querySelectorAll('circle[fill=transparent][data-tip]'); return dots.length > 1 ? [...dots].map((c) => of(c, true)) : [of(el, false)] }).filter((m) => m.dot || m.w > 8)
+    return [...box.current!.querySelectorAll(`[data-part="${CSS.escape(part)}"]`)].flatMap((el) => { const dots = el.querySelectorAll('circle[fill=transparent][data-tip]'); const full = spec.type === 'bump' ? el.querySelector('circle:not([fill=transparent])')?.getBoundingClientRect().width : undefined; return dots.length > 1 ? [...dots].map((c) => ({ ...of(c, true), ring: full && full > 14 ? full + 8 : undefined })) : [of(el, false)] }).filter((m) => m.dot || m.w > 8)
   }
   /** Where the words are typed. The chart draws a single line, so the field over it is clear. Several lines are drawn by the field while they are typed, because it may break them elsewhere. */
   const place = (): Line | null => {
@@ -75,7 +76,14 @@ export function Sheet({ spec, height, picked = '', can = () => true, onPick, bar
     el.style.left = `${left}px`; el.style.top = `${side ? marks[0].y : AXES.has(picked) ? marks[0].y + marks[0].h + 10 : covers ? -50 : Math.max(-50, above)}px`
   }, [marks, width, bar, line])
   /** Clicked words can be typed at once. */
-  const wants = useRef(false), type = () => { if (wants.current) box.current!.querySelector<HTMLElement>('.typed')?.focus(); wants.current = false }
+  const wants = useRef<number | null>(null), type = () => { const el = box.current!.querySelector<HTMLTextAreaElement>('.typed'); if (el && wants.current !== null) { el.focus(); el.setSelectionRange(wants.current, wants.current) } wants.current = null }
+  /** Between which letters the words were clicked. */
+  const letter = (e: React.MouseEvent, part: string) => {
+    const texts = [...box.current!.querySelectorAll<SVGTextElement>(`[data-part=${part}] text`)], line = Math.max(0, texts.findIndex((t, i) => i === texts.length - 1 || e.clientY < t.getBoundingClientRect().bottom)), t = texts[line]
+    if (!t) return 0
+    const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(t.getScreenCTM()!.inverse()), at = Array.from({ length: t.getNumberOfChars() }, (_, i) => t.getExtentOfChar(i)).filter((q) => p.x > q.x + q.width / 2).length
+    return Math.max(0, texts.slice(0, line).reduce((n, x) => n + x.getNumberOfChars() + 1, at) - (part === 'source' ? 8 : 0))
+  }
   useLayoutEffect(type, [line, marks])
   const at = (t: EventTarget) => { const id = (t as Element).closest('[data-part]')?.getAttribute('data-part'); return id && id !== 'chart' && can(id) ? id : '' }
   const keys = (e: React.KeyboardEvent) => {
@@ -87,17 +95,17 @@ export function Sheet({ spec, height, picked = '', can = () => true, onPick, bar
       const all = [...new Set([...box.current!.querySelectorAll('[data-part]')].map((x) => x.getAttribute('data-part')!))].filter((x) => x !== 'chart' && can(x)), now = all.indexOf(picked)
       e.preventDefault(); onPick!(all[now < 0 && step < 0 ? all.length - 1 : (now + step + all.length) % all.length])
     }
-    if (e.key === 'Enter') { e.preventDefault(); box.current!.querySelector<HTMLElement>('.typed, .near button')?.focus() }
+    if (e.key === 'Enter') { e.preventDefault(); const el = box.current!.querySelector<HTMLElement>('.typed, .near button'); el?.focus(); if (el instanceof HTMLTextAreaElement) el.select() }
   }
 
   return (
     <div ref={box} className="sheet" data-live={onPick ? '' : undefined} style={{ height: tall || undefined, background: spec.style.background }}
       {...(onPick && { tabIndex: 0, role: 'group', 'aria-label': 'Chart. The arrow keys go through its parts, Enter changes one', onKeyDown: keys,
-        onClick: (e: React.MouseEvent) => { const id = at(e.target); wants.current = WORDS.has(id); onPick(id); if (id === picked) type() },
+        onClick: (e: React.MouseEvent) => { const id = at(e.target); wants.current = WORDS.has(id) ? letter(e, id) : null; onPick(id); if (id === picked) type() },
         onPointerOver: (e: React.PointerEvent) => { const id = e.pointerType === 'mouse' ? at(e.target) : ''; setOver(id && id !== picked ? find(id) : []) }, onPointerLeave: () => setOver([]) })}>
       <div role="img" aria-label={`${spec.title}. ${spec.description}`} dangerouslySetInnerHTML={html} />
       {onPick && <span className="said" role="status">{picked.replace('series:', '')}</span>}
-      {[...over.map((m) => ({ m, on: false })), ...marks.map((m) => ({ m, on: true }))].map(({ m, on }, i) => <i key={i} className={m.dot ? 'vertex' : 'frame'} data-on={on || undefined} style={{ left: m.x, top: m.y, width: m.dot ? undefined : m.w, height: m.dot ? undefined : m.h }} />)}
+      {[...over.map((m) => ({ m, on: false })), ...marks.map((m) => ({ m, on: true }))].map(({ m, on }, i) => <i key={i} className={m.ring ? 'frame ring' : m.dot ? 'vertex' : 'frame'} data-on={on || undefined} style={m.ring ? { left: m.x - m.ring / 2, top: m.y - m.ring / 2, width: m.ring, height: m.ring } : { left: m.x, top: m.y, width: m.dot ? undefined : m.w, height: m.dot ? undefined : m.h }} />)}
       {/* One field all the time, so that typing goes on when the words need another line. */}
       {written && <textarea key={picked} className="typed" data-lines={line?.color ? '' : undefined} rows={1} aria-label={written.label} spellCheck={false} value={written.value} onChange={(e) => written.set(e.target.value.replace(/\n/g, ' '))} onClick={(e) => e.stopPropagation()} style={{ ...line, background: line?.color && spec.style.background }} />}
       {bar && marks.length > 0 && <div ref={near} className="near" role="toolbar" aria-label={`Tools for ${picked.replace('series:', '')}`} onClick={(e) => e.stopPropagation()}>{bar}</div>}

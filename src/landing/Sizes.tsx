@@ -25,13 +25,15 @@ export function Sizes() {
     const step = (t: number) => { const k = Math.min(1, Math.max(0, t - start) / 420), e = 1 - (1 - k) ** 4, mid = (a: number, b: number) => a + (b - a) * e; put({ w: mid(from.w, to.w), h: mid(from.h, to.h), clear: mid(from.clear, to.clear) }); if (k < 1) moving.current = requestAnimationFrame(step) }
     moving.current = requestAnimationFrame(step)
   }
-  const wide = useRef(0)
+  const wide = useRef(0), per = useRef(1)
   useLayoutEffect(() => { const seen = new ResizeObserver(() => { if (stage.current!.clientWidth !== wide.current) { wide.current = stage.current!.clientWidth; go(last.current, true) } }); seen.observe(stage.current!); return () => seen.disconnect() }, [])
   const last = useRef(place); if (place >= 0) last.current = place
   useEffect(() => () => cancelAnimationFrame(moving.current), [])
   /** Any size that fits here. It is no longer the one of a place. */
   const free = (w: number, h: number) => { const m = most(); cancelAnimationFrame(moving.current); setPlace(-1); put({ w: Math.min(m.w, Math.max(240, w)), h: Math.min(m.h, Math.max(240, h)), clear: 0 }) }
-  const p = SHOWN[place], above = size.h * ABOVE * size.clear, below = size.h * BELOW * size.clear, said = p ? `${p.width * p.scale} × ${p.height * p.scale}` : `${Math.round(size.w)} × ${Math.round(size.h)}`
+  // A pulled sheet goes on in the pixels of the place it was pulled from.
+  const p = SHOWN[place]; if (p && size.w) per.current = (SHOWN[place].width * SHOWN[place].scale) / Math.max(1, size.w)
+  const above = size.h * ABOVE * size.clear, below = size.h * BELOW * size.clear, said = p ? `${p.width * p.scale} × ${p.height * p.scale}` : `${Math.round(size.w * per.current)} × ${Math.round(size.h * per.current)}`
   return (
     <>
       <div className="wrap bar">

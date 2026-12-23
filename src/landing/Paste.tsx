@@ -12,7 +12,7 @@ import { Sheet } from './Sheet'
 const TABLES = [
   ['Budget', 'Table 3.2: What households spend\n€ million\nItem\t2023\t2024\nHousing\t1.204,5\t1.318,2*\nFood\t892,0\t941,7\nTransport\t610,4\t588,9\nLeisure\t301,8\t344,1\nTotal\t3.008,7\t3.192,9\n* Provisional\nSource: Sample data, not real figures'],
   ['Survey', 'Table 7. Are the buses on time?\n\tAlways\tOften\tRarely\tNever\tBase\nAll\t12%\t41%\t33%\t14%\t2,014\n18–34\t9%\t36%\t38%\t17%\t512\n35–54\t11%\t42%\t33%\t14%\t701\n55+\t16%\t45%\t28%\t11%\t801\nSource: Sample data, not real figures'],
-  ['Flights', 'Where people fly\nFrom\tTo\tPassengers\nMadrid\tNew York\t1,204,000\nMadrid\tBogotá\t980,000\nBarcelona\tDubai\t410,000\nLisbon\tSão Paulo\t760,000\nLondon\tMadrid\t1,900,000\nSource: Sample data, not real figures'],
+  ['Flights', 'Where people fly from Madrid\nFrom\tTo\tPassengers\nMadrid\tNew York\t1,204,000\nMadrid\tBogotá\t980,000\nMadrid\tSão Paulo\t760,000\nMadrid\tDubai\t410,000\nMadrid\tTokyo\t240,000\nSource: Sample data, not real figures'],
 ] as const
 
 type Tag = { row: number; column?: number; kind: 'said' | 'read' | 'out'; label: string }
@@ -30,16 +30,19 @@ function read(text: string, rows: string[][]): { spec: Spec; tags: Tag[] } | nul
   const found: Tag[] = [
     { row: at(p.title), kind: 'said', label: 'Title' }, { row: at(p.about), kind: 'said', label: 'Subtitle' }, { row: spec.type === 'route-map' ? head : -1, kind: 'read', label: 'Drawn as a map' },
     { row: -1, ...column(base), kind: 'out', label: 'People asked, left out' }, { row: -1, ...column(sum), kind: 'out', label: 'A sum, left out' }, { row: at(swapped), kind: 'read', label: 'Decimal commas' },
-    { row: seen.left ? rows.findIndex((r) => r[0].trim() === seen.left) : -1, kind: 'out', label: 'A sum, left out' }, { row: at(p.left[0]), kind: 'out', label: 'Footnote' }, { row: at(p.source), kind: 'said', label: 'Source' },
+    { row: seen.left ? rows.findIndex((r) => r[0].trim() === seen.left) : -1, kind: 'out', label: 'A sum, left out' }, ...p.left.map((x): Tag => ({ row: at(x), kind: 'out', label: 'Footnote' })), { row: at(p.source), kind: 'said', label: 'Source' },
   ]
   return { spec, tags: found.filter((t, i) => t.row >= 0 && found.findIndex((x) => x.row === t.row) === i) }
 }
 
+// A visitor's table is still there when they come back from the editor.
+const KEY = 'datahandle.pasted', kept = () => { try { return sessionStorage.getItem(KEY) ?? '' } catch { return '' } }
+
 export function Paste() {
-  const [shown, setShown] = useState(0), [own, setOwn] = useState(''), text = TABLES[shown]?.[1] ?? own, settled = useDeferredValue(text), maps = useMaps(), [typing, setTyping] = useState(false), field = useRef<HTMLTextAreaElement>(null)
+  const [own, setOwn] = useState(kept), [shown, setShown] = useState(own ? TABLES.length : 0), text = TABLES[shown]?.[1] ?? own, settled = useDeferredValue(text), maps = useMaps(), [typing, setTyping] = useState(false), field = useRef<HTMLTextAreaElement>(null)
   const { rows, made } = useMemo(() => { const rows = parseText(settled); try { return { rows, made: read(settled, rows) } } catch { return { rows, made: null } } }, [settled, maps])
   /** Changing an example makes it the visitor's own table, which is kept. */
-  const setText = (t: string) => { setOwn(t); setShown(TABLES.length) }
+  const setText = (t: string) => { try { sessionStorage.setItem(KEY, t) } catch { /* it lasts as long as the page */ } setOwn(t); setShown(TABLES.length) }
   const take = (i: number) => { const empty = i === TABLES.length && !own; setShown(i); setTyping(empty); if (empty) field.current!.focus() }
   // The stops of the field stand as far apart as its longest cell needs.
   const stop = Math.max(6, ...rows.slice(0, 200).filter((r) => r.slice(1).some((c) => c.trim())).flatMap((r) => r.map((c) => Math.min(24, c.length)))) + 2

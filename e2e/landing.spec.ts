@@ -72,6 +72,22 @@ test('typing goes on when a title needs another line, on a phone too', async ({ 
   }
 })
 
+test('a click in the title puts the caret between the letters', async ({ page }) => {
+  const title = page.locator('#hero li[data-on] [data-part=title] text').first(), box = (await title.boundingBox())!
+  await page.mouse.click(box.x + box.width - 1, box.y + box.height / 2)
+  await page.keyboard.type('s')
+  await expect(page.getByLabel('Title', { exact: true })).toHaveValue('Cycling took off in the Harbour districts')
+  await page.keyboard.press('Escape')
+  await page.mouse.click(box.x + 4, box.y + box.height / 2)
+  await page.keyboard.type('Bi')
+  await expect(page.getByLabel('Title', { exact: true })).toHaveValue('BiCycling took off in the Harbour districts')
+})
+
+test('the tools stay where they are while the type changes', async ({ page }) => {
+  const table = page.locator('.dock').getByRole('button', { name: 'Table' }), at = (await table.boundingBox())!.x
+  for (const name of ['Columns', 'Heatmap', 'Ranking']) { await page.locator('.dock').getByRole('button', { name }).click(); expect((await table.boundingBox())!.x).toBe(at) }
+})
+
 test('only tools that change the picture are offered', async ({ page }) => {
   const middle = page.locator('#hero li[data-on]'), tools = middle.getByRole('toolbar')
   await expect(tools).toContainText('Harbour')
@@ -96,6 +112,14 @@ test('the page takes the color of the line that is painted', async ({ page }) =>
   await expect.poll(ground).toBe(before)
 })
 
+test('every word on the page can be read on the sky of light and dark colors', async ({ page }) => {
+  for (const color of ['Color 1', 'Color 4', 'Color 5']) {
+    await page.getByRole('button', { name: color }).click()
+    const found = await new AxeBuilder({ page }).include('.dock').include('.near').withRules(['color-contrast']).analyze()
+    expect(found.violations).toEqual([])
+  }
+})
+
 test('a visitor pastes a table of their own', async ({ page }) => {
   const table = page.getByLabel('Your table')
   await table.fill('Fruit sold in May\nFruit\tKilos\nApples\t120\nPears\t80\nTotal\t200\nSource: The shop')
@@ -103,6 +127,11 @@ test('a visitor pastes a table of their own', async ({ page }) => {
   await expect(page.locator('#paste .sheet')).toContainText('Fruit sold in May')
   await expect(page.getByLabel('What was read', { exact: true })).toContainText('A sum, left out')
   await expect(page.locator('#paste .sheet')).not.toContainText('Total')
+  await table.fill('Region\t2023\t2024\nNorth\t120\t130\nSouth\t80\t85\n¹ Includes evening visits\n2 Counted by hand')
+  await table.blur()
+  await expect(page.getByLabel('What was read', { exact: true }).getByText('Footnote')).toHaveCount(2)
+  await page.reload()
+  await expect(table).toHaveValue(/Counted by hand/)
   await table.fill('nothing to see')
   await expect(page.locator('#paste')).toContainText('No column of numbers yet')
 })
@@ -157,7 +186,7 @@ test('each example table says what was read, and routes become a map', async ({ 
   await page.getByRole('button', { name: 'Survey' }).click()
   await expect(page.getByLabel('What was read', { exact: true })).toContainText('People asked, left out')
   await page.getByRole('button', { name: 'Flights' }).click()
-  await expect(page.locator('#paste .sheet')).toContainText('Bogotá')
+  await expect(page.locator('#paste .sheet')).toContainText('Tokyo')
 })
 
 test('one look goes on every chart, and a fix can be taken back', async ({ page }) => {

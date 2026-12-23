@@ -1,4 +1,4 @@
-import { ArrowCounterClockwise, CaretLeft, CaretRight, ChartBar, ChartLine, GridNine, Highlighter, LineSegment, Ranking, StackSimple, Table, type Icon } from '@phosphor-icons/react'
+import { ArrowCounterClockwise, CaretLeft, CaretRight, ChartBar, ChartLine, GridNine, Highlighter, LineSegment, Shuffle, StackSimple, Table, type Icon } from '@phosphor-icons/react'
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { setAt } from '../chart/settings'
 import { colorOf, drawn, render } from '../chart/render'
@@ -11,7 +11,7 @@ import { changed } from './changed'
 import { ground } from './ground'
 import { Sheet } from './Sheet'
 
-const KINDS: [ChartType, string, Icon][] = [['line', 'Lines', ChartLine], ['column', 'Columns', ChartBar], ['column-stacked', 'Stacked', StackSimple], ['bump', 'Ranking', Ranking], ['slope', 'Slope', LineSegment], ['heatmap', 'Heatmap', GridNine], ['table', 'Table', Table]]
+const KINDS: [ChartType, string, Icon][] = [['line', 'Lines', ChartLine], ['column', 'Columns', ChartBar], ['column-stacked', 'Stacked', StackSimple], ['bump', 'Ranking', Shuffle], ['slope', 'Slope', LineSegment], ['heatmap', 'Heatmap', GridNine], ['table', 'Table', Table]]
 /** A few that differ most. All of them are further down the page. */
 const LOOKS = THEMES.filter((t) => ['paper', 'journal', 'graphite', 'harbour', 'signal'].includes(t.id))
 const TEXTS = ['title', 'description', 'source'] as const
@@ -32,7 +32,7 @@ const known = new Map<string, boolean>()
 const acts = (spec: Spec, what: string, a: Spec, b = spec) => { const key = `${spec.id} ${spec.type} ${what}`; if (!known.has(key)) known.set(key, differ(a, b)); return known.get(key)! }
 
 /** The tools below the sheet are on the first screen too. */
-const room = Math.min(620, Math.max(360, innerHeight - 398))
+const room = Math.min(620, Math.max(360, innerHeight - 404))
 
 /** The editor in small: a desk of charts, where every part can be clicked. */
 export function Hero() {
@@ -56,14 +56,15 @@ export function Hero() {
       <ul className="row" ref={row} onScroll={settle}>
         {specs.map((s, i) => (
           <li key={s.id} data-on={i === on || undefined}>
-            <Sheet spec={s} height={(w) => (w < 640 ? 400 : room)} {...(i === on && { picked, onPick: setPicked, can: (part: string) => part !== 'chart', bar: tools(s, picked, edit, put), written: text && { label: NAMES[text], value: spec[text], set: (v: string) => put([text], v) } })} />
+            <Sheet spec={s} height={(w) => (w < 640 ? 330 : room)} {...(i === on && { picked, onPick: setPicked, can: (part: string) => part !== 'chart', bar: tools(s, picked, edit, put), written: text && { label: NAMES[text], value: spec[text], set: (v: string) => put([text], v) } })} />
             {i === on ? ['tl', 'tr', 'bl', 'br'].map((c) => <i key={c} className={`crop ${c}`} />) : <button className="reach" tabIndex={-1} aria-label={s.title} onClick={() => go(i)} />}
           </li>
         ))}
       </ul>
       <div className="dock">
         <button className="icon" aria-label="Chart before" disabled={!on} onClick={() => go(on - 1)}><CaretLeft /></button>
-        <div role="group" aria-label="Type">{KINDS.map(([id, label, Sign]) => <button key={id} className="icon" title={label} aria-label={label} aria-pressed={spec.type === id} onClick={() => { put(['type'], id); setPicked('') }}><Sign />{spec.type === id && <span>{label}</span>}</button>)}</div>
+        <b className="kind" aria-hidden="true">{KINDS.find(([id]) => id === spec.type)?.[1]}</b>
+        <div role="group" aria-label="Type">{KINDS.map(([id, label, Sign]) => <button key={id} className="icon" title={label} aria-label={label} aria-pressed={spec.type === id} onClick={() => { put(['type'], id); setPicked('') }}><Sign /></button>)}</div>
         <div role="group" aria-label="Look">{LOOKS.map((t) => <button key={t.id} className="look" title={t.name} aria-label={t.name} aria-pressed={spec.style.font === t.style.font && spec.style.background === t.style.background} style={{ background: t.style.background, color: t.style.palette[0], fontFamily: `'${t.style.font}'` }}
           onClick={() => edit((s) => ({ ...s, style: wear(s, t.style), series: {}, words: s.words.map((x) => ({ ...x, color: t.style.palette[0] })) }))}>Aa</button>)}</div>
         <button className="icon" aria-label="Start over" title="Start over" disabled={spec === first[on]} onClick={() => { edit(() => first[on]); setPicked(on === FIRST ? START : '') }}><ArrowCounterClockwise /></button>
