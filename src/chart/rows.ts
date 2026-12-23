@@ -51,6 +51,7 @@ export function strip(k: Kit) {
     if (lab) { const lines = k.fitted(q.name, lab - 12, 3), body = lines.map((t, j) => k.text(L, cy + fs * 0.35 + (j - (lines.length - 1) / 2) * fs * 1.15, t, { fill: st.text, weight: 600 })).join(''); k.put(k.part(q.id ?? 'labels', body)) }
     const lit = (cat: string) => s.highlight.includes(cat)
     pts.map((p, j) => ({ p, j })).sort((a, b) => +lit(a.p.cat) - +lit(b.p.cat)).forEach(({ p, j }) => {
+      if (!thumb) k.spot(p.cat, xs[j], cy + ys[j], by ? cols[0].name : q.name)
       const color = k.paint(p.cat), big = lit(p.cat) ? r * 1.35 : r
       k.put(k.part('series:' + p.cat, `<circle cx="${xs[j].toFixed(1)}" cy="${(cy + ys[j]).toFixed(1)}" r="${big.toFixed(1)}" ${mk.hollow && !thumb ? `fill="${esc(st.background)}" stroke="${esc(color)}" stroke-width="1.5"` : `fill="${esc(color)}" fill-opacity="${mk.solid / 100}" stroke="${esc(st.background)}" stroke-width="${thumb ? 0.3 : 0.8}"`}${k.tip(`${p.cat}\n${by ? cols[0].name : q.name}: ${k.num(p.v)}`)}/>`))
       if (lit(p.cat) && !thumb) names.push(k.part('series:' + p.cat, k.text(xs[j], cy + ys[j] - big - 5, p.cat, { anchor: 'middle', fill: st.text, weight: 700, halo: true })))
@@ -90,6 +91,7 @@ export function days(k: Kit) {
   const blocks = !thumb && !long && to - from > 120 && fit(halves) > fit(parts) ? halves : parts
   const cell = fit(blocks), gap = thumb ? 0.4 : Math.min(2.5, cell * 0.14)
   const deep = cell * 7 + head + (named ? fs * 0.6 : 0)
+  const rowOf = new Map(cats.map((c, i) => [when ? when[i] : -1, c]))
   const written = mk.numbers === 'on' && !thumb && Math.max(...range.map((v) => k.w(k.num(v), fs, 500))) < cell - gap - 4
   blocks.forEach((q, i) => {
     const y0 = T + deep * i + head, x0 = L + lab, start = monday(q[0])
@@ -104,6 +106,7 @@ export function days(k: Kit) {
         // A month that has only its last days here would crowd the name of the next.
         if (date.getUTCDate() < 22) { k.put(k.part('labels', k.text(x0 + (row && date.getUTCDate() === 1 ? col + 1 : col) * cell, y0 - fs * 0.5, write(d, { month: 'short', ...(dated && { year: 'numeric' }) })))); last = x + (dated ? k.w('2025 ') : 0) }
       }
+      if (!thumb && v !== undefined) k.spot(rowOf.get(d)!, x + (cell - gap) / 2, y + (cell - gap) / 2)
       const fill = v === undefined ? mix(st.background, st.muted, 0.09) : shade(v, range)
       body += rect(x, y, cell - gap, cell - gap, fill, ` rx="${thumb ? 0 : Math.min(mk.radius, cell / 3)}"${v === undefined ? '' : k.tip(`${write(d, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}\n${cols[0].name}: ${k.num(v)}`)}`)
       if (written && v !== undefined) body += k.text(x + (cell - gap) / 2, y + (cell - gap) / 2 + fs * 0.35, k.num(v), { anchor: 'middle', weight: 500, fill: onColor(fill) })
@@ -123,7 +126,7 @@ export function table(k: Kit) {
     }
     return
   }
-  const pad = fs * 1.3, trend = mk.spark && inOrder(cols.map((c) => c.name))
+  const pad = fs * 1.3, trend = mk.spark && cols.length > 1 && inOrder(cols.map((c) => c.name))
   const fair = (t: string) => Math.max(...t.split(/\s+/).map((q) => k.w(q, fs, 600)))
   /** Room for a flag before each name. */
   const mast = s.labels.flags && cats.some(hasFlag) ? fs * 1.9 : 0
@@ -197,6 +200,7 @@ export function table(k: Kit) {
         body = (mk.track ? rect(sx(lo), y + (h - th) / 2, sx(hi) - sx(lo), th, mix(st.background, st.muted, 0.1), ` rx="${Math.min(mk.radius, th / 2)}"`) : '')
           + rect(a, y + (h - th) / 2, Math.max(1, z - a), th, v < 0 && mk.split ? st.palette[1] ?? c.color : c.color, ` rx="${Math.min(mk.radius, th / 2)}"`) + k.text(v < 0 ? a - 6 : z + 6, mid, c.cells[i], { anchor: v < 0 ? 'end' : 'start', fill: st.text, weight: own })
       } else body = k.text(c.at + c.wide * (c.kind === 'bar' ? 0 : 1), mid, c.cells[i], { anchor: c.kind === 'bar' ? 'start' : 'end', fill: v === null ? st.muted : st.text, weight: own })
+      if (c.v.length) k.spot(cats[i], c.kind === 'bar' || c.kind === 'shade' ? c.at + c.wide / 2 : c.at + c.wide - k.w(c.cells[i]) / 2, y + h / 2, c.head)
       k.put(k.part(c.id, body))
     }
   }

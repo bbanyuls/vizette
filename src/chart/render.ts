@@ -1,7 +1,7 @@
 import { scaleLinear, scaleLog } from 'd3-scale'
 import { arc, area, curveLinear, curveMonotoneX, curveStep, line } from 'd3-shape'
 import { mix, onColor } from './color'
-import { bare, calendar, closesMonths, decimalMark, dataOf, isTime, timesOf, wordColumns, momentIn, sayCats, writeDates, toNumber, type Data } from './data'
+import { bare, calendar, closesMonths, decimalMark, dataOf, isTime, timesOf, wordColumns, momentIn, sayCats, writeDates, toNumber, type Data, unitOf } from './data'
 import { bump, butterfly, heatmap, histogram, treemap, waffle, type Kit } from './more'
 import { baseOf, geographic, regionColor, emptyColor, hasGaps } from './maps'
 import { isPosition, placeName } from './places'
@@ -157,7 +157,7 @@ const limited = (s: Spec) => s.marks.limit > 0 && canSort(s.type)
 /** The table without hidden series. Scatters and donuts colour rows, so nothing is hidden there. */
 const visible = (s: Spec, table: Data): Data => {
   // A waterfall adds up its own total, and parts of a whole are the whole, so a total at the end of the table would count twice.
-  const d = (s.type === 'column-waterfall' || isParts(s.type)) && hasTotal(table) ? { cats: table.cats.slice(0, -1), series: table.series.map((x) => ({ ...x, values: x.values.slice(0, -1) })) } : table
+  const sum = totalRow(table), d = (s.type === 'column-waterfall' || isParts(s.type)) && sum !== null ? { cats: table.cats.filter((_, i) => i !== sum), series: table.series.map((x) => ({ ...x, values: x.values.filter((_, i) => i !== sum) })) } : table
   if (isMap(s.type)) {
     const column = d.series.find((c) => c.name === s.map.value) ?? d.series.find((c) => !isPosition(c.name)) ?? d.series[0]
     // A map can show words alone, such as who won in each state.
@@ -173,11 +173,11 @@ export function totalColumn({ series }: Data): string | null {
   if (!last || before.length < 2 || !TOTAL.test(last.name)) return null
   return last.values.every((v, i) => { const sum = before.reduce((a, x) => a + (x.values[i] ?? 0), 0); return Math.abs(sum - (v ?? 0)) <= Math.abs(sum) * 1e-3 }) ? last.name : null
 }
-/** The last row is called a total and is the sum of the rows above it. */
-export function hasTotal({ cats, series: [first] }: Data): boolean {
-  if (!first || cats.length < 3 || !TOTAL.test(cats.at(-1)!)) return false
-  const sum = first.values.slice(0, -1).reduce<number>((a, v) => a + (v ?? 0), 0), last = first.values.at(-1)!
-  return last !== null && Math.abs(sum - last) <= Math.abs(sum) * 1e-6
+/** The row that is called a total and is the sum of all others. */
+export function totalRow({ cats, series: [first] }: Data): number | null {
+  if (!first || cats.length < 3) return null
+  const sum = first.values.reduce<number>((a, v) => a + (v ?? 0), 0), at = cats.findIndex((c, i) => TOTAL.test(c) && first.values[i] !== null && Math.abs(sum - 2 * first.values[i]!) <= Math.abs(sum) * 2e-3)
+  return at < 0 ? null : at
 }
 
 /** Rows in the order they are drawn, without the ones that are left out. */
@@ -573,6 +573,8 @@ export function render(input: Spec, o: Options = {}): string {
   out.push(...late)
 
   if (!thumb && !o.listed) for (const raw of s.notes) {
+    // What a tied note is about may be gone from the data. Anywhere else it would say something false.
+    if (raw.on && spots.size && !spotOf(spots, raw.on)) continue
     const n = settled(raw, spots, { width: W, height: H })
     const weight = n.bold ? 700 : 500, fill = n.color || st.text
     const lines = wrap(n.text || 'New note', W * n.wide * slack, fs, weight, false), wide = Math.max(...lines.map((l) => w(l, fs, weight)))
@@ -1226,7 +1228,7 @@ export function render(input: Spec, o: Options = {}): string {
         const y = at.get(e)!
         const moved = Math.abs(y - e.y) > 3
         out.push(part('series:' + e.c.name, (moved ? rule(r + 2, e.y, r + 9, y, e.c.color) : '') +
-          (e.x < r - 1 ? `<line x1="${e.x + 6}" y1="${e.y}" x2="${r}" y2="${e.y}" stroke="${esc(e.c.color)}" stroke-dasharray="1 4" stroke-linecap="round"/>` : '') +
+          (e.x < r - 1 ? `<line x1="${e.x + 6}" y1="${e.y}" x2="${r}" y2="${e.y}" stroke="${esc(mix(st.muted, st.background, 0.6))}"/>` : '') +
           text(r + 12, y + fs * 0.35, tail(e.c, R - r - 10)[0], { tail: tail(e.c, R - r - 10)[1], fill: strong(e.c.name) || !s.highlight.length ? st.text : st.muted, weight: strong(e.c.name) ? 700 : 500 })))
       }
     }
@@ -1244,7 +1246,9 @@ export function render(input: Spec, o: Options = {}): string {
     const nums = (c: typeof cx) => c.v.filter((x): x is number => x !== null)
     const x = (logs(sideways(s), nums(cx)) ? scaleLog() : scaleLinear()).domain(domain(sideways(s), nums(cx)))
     const y = (log ? scaleLog() : scaleLinear()).domain(dom)
-    const fx = formatter(s, nums(cx)), fy = formatter(s, nums(cy))
+    // Each axis has the unit of its own column.
+    const own = (c: typeof cx): Spec['format'] => { const u = s.format.prefix || s.format.suffix ? null : unitOf(s, c.name); return u ? { ...s.format, prefix: u.prefix, suffix: u.suffix } : s.format }
+    const fx = formatter({ format: own(cx) }, nums(cx)), fy = formatter({ format: own(cy) }, nums(cy))
     const big = cr ? Math.max(0, ...nums(cr)) || 1 : 1
     /** Area follows the value. Zero, negative and missing sizes are drawn as a small ring. */
     const radius = (n: number) => Math.max(thumb ? 1.5 : 2.5, Math.sqrt(n / big) * Math.min(mk.dot * 3.5, Math.min(W, H) * 0.08 * (mk.dot / 6)))
@@ -1274,10 +1278,10 @@ export function render(input: Spec, o: Options = {}): string {
       b -= s.labels.show ? fs * 3.1 : 0
     }
     y.range([b - edge, T + edge])
-    const ys = ticksFor(y, s.values.ticks, false)
+    const ys = ticksFor(y, s.values.ticks, false, own(cy))
     if (!thumb && s.values.axis !== 'off') l += Math.max(...ys.ticks.map((t) => w(ys.say(t)))) + 10
     x.range([l + edge, R - Math.max(edge, thumb ? 0 : 8)])
-    const xs = ticksFor(x, 6, true, format, false)
+    const xs = ticksFor(x, 6, true, own(cx), false)
     if (!thumb && s.values.axis !== 'off') out.push(part('values', hit(L, T, l - L, b - T) + ys.ticks.map((t) =>
       (s.values.grid ? gridline(l, y(t), R, y(t)) : '') + text(l - 10, y(t) + fs * 0.35, ys.say(t), { anchor: 'end' })).join('')))
     if (!thumb && s.labels.show) out.push(part('labels', hit(l, b, R - l, B - b) + xs.ticks.map((t) =>
@@ -1364,6 +1368,7 @@ export function render(input: Spec, o: Options = {}): string {
       if (!val) return
       const b = a + (val / total) * Math.PI * 2, mid = (a + b) / 2
       out.push(part('series:' + names[k], `<path transform="translate(${cx},${cy})" d="${make({ a, b })}" fill="${esc(shade(k))}" stroke="${esc(st.background)}" stroke-width="${thumb ? 0.6 : 2}"${tipAttr(`${names[k]}: ${num(val)}\n${share(val / total)} of total`)}/>`))
+      if (!thumb && k < kept.length) spots.set(spotKey(names[k], cols[0].name), [cx + Math.sin(mid) * rad * 0.8, cy - Math.cos(mid) * rad * 0.8])
       const ax = cx + Math.sin(mid) * (rad + 4), ay = cy - Math.cos(mid) * (rad + 4)
       tags.push({ cat: names[k], right: Math.sin(mid) >= 0, y: cy - Math.cos(mid) * (rad + 16), ax, ay, txt: mk.numbers === 'off' ? '' : mk.numbers === 'on' ? num(val) : share(val / total) })
       a = b

@@ -29,7 +29,7 @@ function parts(raw: string, short = false): Parts | null {
   const money = /[€$£¥]/.exec(raw)?.[0] ?? ''
   let c = raw.replace(MARKED, '$1').replace(/[\s\u00a0\u202f€$£¥'’]/g, '').replace('−', '-')
   // Accounting tables write negatives in brackets.
-  if (/^\([\d.,]+%?\)$/.test(c)) c = '-' + c.slice(1, -1)
+  if (/^\([\d.,]+[a-z%]{0,3}\)$/i.test(c)) c = '-' + c.slice(1, -1)
   const m = /^([-+]?[\d.,]*\d[\d.,]*?)(?:e([-+]?\d+))?(%|[a-zµ°²³/]{0,8})$/i.exec(c)
   if (!m || month(m[3].toLowerCase()) >= 0) return null
   const [, digits, e, word] = m
@@ -200,6 +200,28 @@ export function readUnit(table: string[][]): { prefix: string; suffix: string; c
   }).filter((x) => x !== null)
   const same = new Set(read.map((x) => x.prefix + '|' + x.suffix)).size === 1
   return { prefix: same ? read[0].prefix : '', suffix: same ? read[0].suffix : '', compact: read.length > 0 && read.every((x) => x.short) }
+}
+
+/** The unit a heading gives, as in Rent (€) or Share of GDP, %. */
+export const headingUnit = (name: string) => (/[([]([^()[\]]{1,24})[)\]]\s*$/.exec(name)?.[1] ?? /,\s*(%|[€$£¥][a-z]{0,2}|[a-zµ°]{1,3}\d?)$/i.exec(name)?.[1] ?? (/%/.test(name) ? '%' : '')).trim()
+/** The different units of the columns, each with the first column that has it. Fewer than two when they can share an axis. */
+export function unitsOf(s: { table: string[][]; mark: Mark | 'auto' }, names: string[]): { unit: string; name: string }[] {
+  const all = names.flatMap((name) => { const u = unitOf(s, name), unit = headingUnit(name) || (u ? u.prefix + u.suffix : '').trim(); return unit ? [{ unit, name }] : [] })
+  return all.filter((x, i) => all.findIndex((y) => y.unit.toLowerCase() === x.unit.toLowerCase()) === i)
+}
+const LOW = /\b(low|lower|lo|min|minimum|lcl|inferior|untere?|basse?|p5|p10)\b/i, HIGH = /\b(high|upper|hi|max|maximum|ucl|superior|obere?|haute?|p90|p95)\b/i
+/** An estimate with the ends of its range beside it: the columns and which is which. */
+export function interval(d: Data): { value: string; low: string; high: string } | null {
+  const low = d.series.filter((x) => LOW.test(x.name)), high = d.series.filter((x) => HIGH.test(x.name)), rest = d.series.filter((x) => !low.includes(x) && !high.includes(x))
+  if (low.length !== 1 || high.length !== 1 || !rest.length) return null
+  const fits = rest[0].values.every((v, i) => { const [a, b] = [low[0].values[i], high[0].values[i]]; return v === null || a === null || b === null || (a <= v && v <= b) })
+  return fits ? { value: rest[0].name, low: low[0].name, high: high[0].name } : null
+}
+/** Percentages, prices and averages. Adding them up means nothing, so they are no parts of a whole. */
+export function isRate(s: { table: string[][]; mark: Mark | 'auto' }, x: Data['series'][number]): boolean {
+  const u = headingUnit(x.name) || (unitOf(s, x.name)?.suffix ?? readUnit(s.table).suffix).trim(), sum = x.values.reduce<number>((a, v) => a + (v ?? 0), 0)
+  if (/^%|percent|per cent/.test(u)) return sum < 97 || sum > 103
+  return /\b(rate|per|average|avg|mean|median|index|price|rent|density|tasa|tasas|media|precio|alquiler|[íi]ndice|taux|prix|moyenne|quote|preis|miete)\b/i.test(x.name) || /\//.test(u)
 }
 
 /** The unit of one column, for tables whose columns are in different units. */
@@ -431,17 +453,23 @@ export function suggestTypes(table: string[][]): ChartType[] {
   const positive = series.every((x) => x.values.every((v) => v === null || v >= 0))
   if (isWeek(cats)) return n === 1 ? ['column', 'line', 'bar'] : ['line', 'column', 'heatmap', 'column-stacked']
   if (isTime(cats)) {
+    if (unitsOf({ table, mark: 'auto' }, series.map((x) => x.name)).length > 1 || interval({ cats, series })) return ['line', 'column']
     if (rows === 2) return n > 1 ? ['slope', 'dots', 'column', 'bar'] : ['column', 'bar']
     return n === 1 ? rows > 27 && isDaily(cats) ? ['line', 'calendar', 'column', 'area'] : ['line', 'column', 'area', 'bar'] : positive ? rows > 3 && n > 3 ? ['line', 'bump', 'area-stacked', 'heatmap'] : ['line', 'area-stacked', 'column-stacked', 'column'] : ['line', 'column', 'bar']
   }
   if (whole) return ['bar-share', 'heatmap', 'bar', 'dots']
   if (n === 2 && rows > 3 && series.every((x) => SEX.test(x.name)) && cats.filter((c) => /^(\d+\s*([-–]|to|a)\s*\d+|\d+\s*\+|[<>≥]\s*\d+|\d+)\b/.test(c)).length > rows / 2) return ['butterfly', 'bar', 'dots', 'column']
+  const s = { table, mark: 'auto' as const }
+  if (interval({ cats, series })) return ['bar', 'column', 'dots']
+  if (unitsOf(s, series.map((x) => x.name)).length > 1) return rows > 7 ? ['scatter', 'bar', 'column'] : ['bar', 'column', 'scatter']
   if (n > 1 && rows > 2 && unlike({ series })) return ['scatter', 'bar', 'column', 'dots']
   // Parts that are all about the same size say nothing as areas.
   const even = n === 1 && Math.max(...series[0].values.map((v) => v ?? 0)) < 2 * Math.min(...series[0].values.filter((v) => v !== null))
   if (n === 1 && positive && even && rows > 6 && rows <= 40) return ['bar', 'bar-lollipop', 'column', 'strip']
+  if (n === 1 && positive && isRate(s, series[0])) return rows > 40 ? ['histogram', 'strip', 'bar'] : ['bar', 'bar-lollipop', 'column', 'strip']
   if (n === 1) return rows > 40 ? ['histogram', 'strip', 'bar', 'treemap'] : positive ? rows <= 6 ? ['bar', 'column', 'donut', 'waffle'] : ['bar', 'bar-lollipop', 'treemap', 'column'] : ['bar', 'column', 'column-waterfall']
   if (n === 2) return rows >= 8 ? ['scatter', 'dots', 'butterfly', 'bar'] : ['dots', 'bar', 'column', 'scatter']
   if (n > 3 && rows > 3) return positive && !apart ? ['heatmap', 'bar-stacked', 'bar-share', 'dots'] : ['heatmap', 'bar', 'column', 'dots']
-  return positive && !apart ? ['bar-stacked', 'bar-share', 'column', 'dots'] : ['bar', 'column', 'dots']
+  // Bars side by side are true for any numbers. Stacks are not, so they never come first.
+  return positive && !apart ? [rows > 8 ? 'dots' : 'bar', 'bar-stacked', 'bar-share', 'column'] : ['bar', 'column', 'dots']
 }

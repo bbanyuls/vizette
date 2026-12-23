@@ -113,3 +113,30 @@ test('units and missing headers are understood when pasting', async ({ editor })
   await editor.expectChart({ format: { suffix: '%' }, table: [['', 'Value'], ['Madrid', '12%'], ['Paris', '30%'], ['Rome', '9%']] })
   await expect(editor.sheet.getByText('30%')).toBeVisible()
 })
+
+test('the first picture holds every word, also with letters from two fonts', async ({ editor, page }) => {
+  await editor.newChart('İl\tOran\nİstanbul\t15.7\nAnkara\t5.8\nİzmir\t4.5\nŞanlıurfa\t2.2')
+  await page.keyboard.press('Escape')
+  // Black dots in the picture: only words are that dark.
+  const ink = async () => {
+    const wait = page.waitForEvent('download')
+    await editor.exportAs('Download PNG')
+    const data = (await readFile(await (await wait).path())).toString('base64')
+    return page.evaluate(async (src) => {
+      const img = new Image()
+      img.src = 'data:image/png;base64,' + src
+      await img.decode()
+      const c = document.createElement('canvas'), g = c.getContext('2d')!
+      c.width = img.width; c.height = img.height
+      g.drawImage(img, 0, 0)
+      const d = g.getImageData(0, 0, c.width, c.height).data
+      let n = 0
+      for (let i = 0; i < d.length; i += 4) if (d[i] < 60 && d[i + 1] < 60 && d[i + 2] < 60) n++
+      return { n, size: [img.width, img.height] }
+    }, data)
+  }
+  const first = await ink()
+  expect(first.size).toEqual([1440, 920])
+  expect(first.n).toBeGreaterThan(2000)
+  expect(await ink()).toEqual(first)
+})

@@ -29,7 +29,7 @@ export function NewChart({ data, onData, shelf, onMade }: { data: Incoming | nul
   const settled = useDeferredValue(text ?? '')
   /** Which numbers to draw, when the table holds several. */
   const [about, setAbout] = useState<string>()
-  const { raw, table, total, named, ready, turned, by, latest, choice: several, topic, source, full } = useMemo(() => {
+  const { raw, table, total, named, ready, turned, by, latest, left, choice: several, topic, source, full } = useMemo(() => {
     const read = readPaste(settled), ready = isTable(read.table) && (readTable(read.table, mark).series.length > 0 || wordsOnMap(read.table))
     const seen: Facing = ready ? facing(read.full, about) : { table: read.table, turned: false }
     return { ...read, by: undefined, ...seen, topic: topicOf(seen), raw: read.table, ready, table: seen.table.slice(0, MAX_ROWS + 1), total: seen.turned ? seen.table.length - 1 : read.total }
@@ -72,7 +72,7 @@ export function NewChart({ data, onData, shelf, onMade }: { data: Incoming | nul
               <textarea className="field data" aria-label="Your data" value={text ?? ''} spellCheck={false} placeholder="Paste cells from Excel or Google Sheets" onChange={(e) => onText(e.target.value)} onPaste={(e) => { const el = e.currentTarget; requestAnimationFrame(() => { el.scrollLeft = 0 }) }} />
               {several && <label className="several"><span>{several.label}</span><Pick label={`${several.label} to draw`} value={several.value} options={several.options.map((o) => ({ value: o, label: o }))} onChange={setAbout} /></label>}
               <p className="hint" role="status">{!settled.trim() ? 'Or drop a CSV or Excel file here' : !ready ? 'Needs a column of labels and a column of numbers, or places and words for a map'
-                : total > MAX_ROWS ? `Using the first ${MAX_ROWS.toLocaleString('en-US')} of ${total.toLocaleString('en-US')} rows` : `${total} ${total === 1 ? 'row' : 'rows'}, ${table[0].length - 1} ${table[0].length === 2 ? 'column' : 'columns'}${latest ? `. Only ${latest} is drawn` : by ? `. Each ${by} got a column of its own` : turned ? '. The dates across the top now run down' : ''}${source ? '. The last line became the source' : ''}${named ? '. No names in the first row, so some were added' : ''}`}</p>
+                : total > MAX_ROWS ? `Using the first ${MAX_ROWS.toLocaleString('en-US')} of ${total.toLocaleString('en-US')} rows` : `${total} ${total === 1 ? 'row' : 'rows'}, ${table[0].length - 1} ${table[0].length === 2 ? 'column' : 'columns'}${latest ? `. Only ${latest} is drawn` : by ? `. Each ${by} got a column of its own` : turned ? '. The dates across the top now run down' : ''}${source ? '. The last line became the source' : ''}${left ? `. ${left} is the sum of the others and is not drawn` : ''}${named ? '. No names in the first row, so some were added' : ''}`}</p>
             </div>
             <div className="options" role="group" aria-label="Charts that suit your data">
               {options.map((o) => (

@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
 import { runChecks } from './checks'
-import { dataOf, dayOrder, isTime, readPaste, readTable, readUnit, sayCats, timesOf } from './data'
+import { dataOf, dayOrder, isTime, readPaste, readTable, readUnit, sayCats, suggestTypes, timesOf } from './data'
 import { draft } from './draft'
 import { facing } from './long'
 import { matchPlaces } from './places'
@@ -144,4 +144,46 @@ test('places by the codes and the double names of statistics offices', () => {
   expect(matchPlaces(['ES', 'EL', 'UK'], 'europe').missing).toEqual([])
   expect(matchPlaces(['02 Albacete', '03 Alicante/Alacant', '12 Castellón/Castelló', 'Valencia/València'], 'spain').missing).toEqual([])
   expect(matchPlaces(['01 Andalucía', '13 Madrid, Comunidad de', '17 Rioja, La'], 'spain-regions').missing).toEqual([])
+})
+
+describe('numbers that do not belong together', () => {
+  const first = (text: string) => { const f = facing(readPaste(text).full); return draft(f.table) }, has = (s: ReturnType<typeof first>, id: string) => runChecks(s).some((c) => c.id === id)
+  const CITIES = 'City\tCommute (min)\tPass (€)\tPeople (million)\nParis\t52\t88\t2.1\nBerlin\t34\t58\t3.7\nMadrid\t40\t33\t3.3'
+  test('columns in different units get a scale each, and stacking them is a serious problem', () => {
+    const s = first(CITIES)
+    expect([s.type, s.panels, s.free]).toEqual(['bar', true, true])
+    expect(suggestTypes(s.table).some((t) => /stacked|share/.test(t))).toBe(false)
+    expect(has(s, 'units')).toBe(false)
+    const check = runChecks({ ...s, type: 'bar-stacked', panels: false }).find((c) => c.id === 'units')!
+    expect(check.serious).toBe(true)
+    expect(runChecks(check.fix!.apply({ ...s, type: 'bar-stacked', panels: false })).some((c) => c.serious)).toBe(false)
+  })
+  test('the ends of a range become error bars, or a band around a line', () => {
+    const s = first('Region\tPoverty rate\t95% CI low\t95% CI high\nNorth\t21.4\t19.8\t23\nSouth\t17.2\t15.1\t19.3')
+    expect(drawn(s).series.map((x) => x.name)).toEqual(['Poverty rate'])
+    expect(s.overlays).toMatchObject([{ column: '95% CI low', to: '95% CI high', look: 'error' }])
+    expect(first('Year\tEstimate\tLower\tUpper\n2019\t21\t19\t23\n2020\t24\t21\t27\n2021\t23\t20\t26').fills).toMatchObject([{ from: 'Lower', to: 'Upper' }])
+  })
+  test('rates are no parts of a whole', () => {
+    const s = first('Country\tWomen in parliament (%)\nRwanda\t63.8\nCuba\t55.7\nMexico\t50.2')
+    expect(suggestTypes(s.table).some((t) => /treemap|donut|waffle/.test(t))).toBe(false)
+    expect(has({ ...s, type: 'treemap' }, 'rates')).toBe(true)
+    expect(has({ ...first('Part\tShare (%)\nA\t60\nB\t30\nC\t10'), type: 'donut' }, 'rates')).toBe(false)
+  })
+  test('a row of totals is not drawn beside its parts, wherever it stands', () => {
+    expect(seen('Place\tVotes\nTotal\t10\nA\t7\nB\t3')).toMatchObject({ left: 'Total', table: [['Place', 'Votes'], ['A', '7'], ['B', '3']] })
+    expect(seen('Place\tVotes\nTotal\t11\nA\t7\nB\t3').left).toBeUndefined()
+  })
+  test('amounts in brackets with a unit are negative', () => expect(readTable([['', 'V'], ['a', '(£8.6m)'], ['b', '£4.0m']]).series[0].values).toEqual([-8.6e6, 4e6]))
+  test('names win over numbers that stand for them', () => expect(seen('FIPS\tCounty\tPeople\n1001\tAutauga\t59\n1003\tBaldwin\t24').table[1]).toEqual(['Autauga', '59']))
+  test('a table of one column has no small lines', () => expect(render(newSpec({ type: 'table', table: readPaste('Sector\tJobs since 2020\nA\t1\nB\t2').table }))).not.toMatch(/NaN| to Jobs/))
+  test('each axis of a scatter has its own unit', () => {
+    const svg = render(newSpec({ type: 'scatter', table: readPaste('S\tGrowth\tJobs\nA\t2.1%\t10\nB\t4%\t30\nC\t3%\t20').table }))
+    expect(svg).toMatch(/>3(\.0)?%</)
+    expect(svg).toMatch(/>30</)
+  })
+  test('the first chart is tall enough for every name', () => {
+    const s = first('Country\tV\n' + Array.from({ length: 33 }, (_, i) => `Land ${i}\t${i + 1}`).join('\n')), svg = render(s)
+    expect(Array.from({ length: 33 }, (_, i) => i).filter((i) => !svg.includes(`>Land ${i}<`))).toEqual([])
+  })
 })

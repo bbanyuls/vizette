@@ -21,17 +21,20 @@ const FILES: Record<string, string> = {
 
 /** Letters outside western Europe live in files of their own, which travel along only when a chart needs them. */
 const MORE = import.meta.glob<string>('/node_modules/@fontsource-variable/{schibsted-grotesk,source-serif-4,sofia-sans-condensed,figtree,ibm-plex-sans,newsreader,bricolage-grotesque}/files/*-{latin-ext,cyrillic,greek}-wght-normal.woff2', { query: '?url', import: 'default' })
-const LETTERS: [string, RegExp, string][] = [
-  ['latin-ext', /[\u0100-\u0130\u0132-\u0151\u0154-\u02ba\u1e00-\u1e9f\u1ef2-\u1eff\u20a0-\u20ab\u20ad-\u20c0]/, 'U+0100-0130,U+0132-0151,U+0154-02BA,U+1E00-1E9F,U+1EF2-1EFF,U+20A0-20AB,U+20AD-20C0'],
-  ['cyrillic', /[\u0400-\u045f\u0490-\u0491]/, 'U+0301,U+0400-045F,U+0490-0491,U+04B0-04B1,U+2116'],
-  ['greek', /[\u0370-\u03ff]/, 'U+0370-03FF'],
+const LETTERS: [name: string, used: RegExp, range: string, sample: string][] = [
+  ['latin-ext', /[\u0100-\u0130\u0132-\u0151\u0154-\u02ba\u1e00-\u1e9f\u1ef2-\u1eff\u20a0-\u20ab\u20ad-\u20c0]/, 'U+0100-0130,U+0132-0151,U+0154-02BA,U+1E00-1E9F,U+1EF2-1EFF,U+20A0-20AB,U+20AD-20C0', 'Ł'],
+  ['cyrillic', /[\u0400-\u045f\u0490-\u0491]/, 'U+0301,U+0400-045F,U+0490-0491,U+04B0-04B1,U+2116', 'Ж'],
+  ['greek', /[\u0370-\u03ff]/, 'U+0370-03FF', 'Ω'],
 ]
 const face = (s: Spec, data: string, range = '') => `@font-face{font-family:"${s.style.font}";src:url(${data}) format("woff2");font-weight:100 900${range && `;unicode-range:${range}`}}`
 
+/** The letters outside western Europe that a chart uses. */
+const letters = (s: Spec) => { const said = JSON.stringify([s.table, s.title, s.description, s.source, s.notes, s.values, s.labels, s.lines, s.bands, s.points, s.format, s.overlays, s.fills, s.map.missing]); return LETTERS.filter(([, used]) => used.test(said)) }
+
 /** The style that brings the font of a chart along. */
 async function fontCss(s: Spec) {
-  const main = FILES[s.style.font], folder = /([a-z0-9-]+?)-latin-wght-normal/.exec(main)?.[1] ?? '', said = JSON.stringify([s.table, s.title, s.description, s.source, s.notes, s.values, s.labels, s.lines, s.bands, s.points, s.format, s.overlays, s.fills, s.map.missing])
-  const more = await Promise.all(LETTERS.filter(([, r]) => r.test(said)).flatMap(([name, , range]) => { const get = Object.entries(MORE).find(([p]) => p.endsWith(`/${folder}-${name}-wght-normal.woff2`))?.[1]; return get ? [get().then(fontData).then((d) => face(s, d, range))] : [] }))
+  const main = FILES[s.style.font], folder = /([a-z0-9-]+?)-latin-wght-normal/.exec(main)?.[1] ?? ''
+  const more = await Promise.all(letters(s).flatMap(([name, , range]) => { const get = Object.entries(MORE).find(([p]) => p.endsWith(`/${folder}-${name}-wght-normal.woff2`))?.[1]; return get ? [get().then(fontData).then((d) => face(s, d, range))] : [] }))
   return [face(s, await fontData(main)), ...more].join('')
 }
 
@@ -51,16 +54,40 @@ export async function toSvg(s: Spec, bare = false) {
   return render(s, { bare }).replace('>', `><style>${css}</style>`)
 }
 
-export async function toPng(s: Spec, scale = 2, bare = false) {
-  const url = URL.createObjectURL(new Blob([await toSvg(s, bare)], { type: 'image/svg+xml' }))
-  try {
+/** How far below the sheet the test letters stand. */
+const BELOW = 60, ROOM = 40
+/**
+ * A browser calls a picture ready before all the fonts inside it are, and leaves out the words of the others.
+ * Each font therefore writes one letter below the sheet, and the picture is used once all of them can be seen.
+ */
+async function drawable(url: string, s: Spec, faces: number): Promise<HTMLImageElement> {
+  const c = document.createElement('canvas'), g = c.getContext('2d', { willReadFrequently: true })!
+  c.width = faces * ROOM
+  c.height = ROOM
+  for (let tries = 0; ; tries++) {
     const img = new Image()
     img.src = url
     await img.decode()
+    g.clearRect(0, 0, c.width, c.height)
+    g.drawImage(img, 0, -(s.height + BELOW - ROOM), s.width, s.height + BELOW)
+    const seen = (i: number) => g.getImageData(i * ROOM, 0, ROOM, ROOM).data.some((v, k) => k % 4 === 3 && v > 0)
+    if (Array.from({ length: faces }, (_, i) => i).every(seen)) return img
+    if (tries === 60) throw new Error('The font did not load')
+    await new Promise((ok) => setTimeout(ok, 50))
+  }
+}
+
+export async function toPng(s: Spec, scale = 2, bare = false) {
+  const said = letters(s), faces = said.length + 1, high = s.height + BELOW
+  const svg = (await toSvg(s, bare)).replace(/viewBox="0 0 (\S+) \S+" width="(\S+)" height="\S+"/, `viewBox="0 0 $1 ${high}" width="$2" height="${high}"`)
+    .replace(/<\/svg>$/, ['H', ...said.map((x) => x[3])].map((t, i) => `<text x="${i * ROOM + 8}" y="${high - 10}" font-size="24">${t}</text>`).join('') + '</svg>')
+  const url = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' }))
+  try {
+    const img = await drawable(url, s, faces)
     const c = document.createElement('canvas')
     c.width = s.width * scale
     c.height = s.height * scale
-    c.getContext('2d')!.drawImage(img, 0, 0, c.width, c.height)
+    c.getContext('2d')!.drawImage(img, 0, 0, c.width, high * scale)
     return await new Promise<Blob>((ok, no) => c.toBlob((b) => (b ? ok(b) : no(new Error('PNG failed'))), 'image/png'))
   } finally { URL.revokeObjectURL(url) }
 }
