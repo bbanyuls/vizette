@@ -2,8 +2,6 @@
 
 # Vizette
 
-Created in [T3 Code](https://t3.codes).
-
 A desktop chart editor. Paste a table or open an Excel file, click any part of the chart to change it, then export an image or put an interactive version on a website.
 
 Try it at [vizette.vercel.app](https://vizette.vercel.app). There is no account and no server: charts and their tables stay in your browser.
